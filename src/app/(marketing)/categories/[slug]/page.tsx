@@ -1,4 +1,5 @@
-﻿import Link from 'next/link';
+﻿import { Suspense } from 'react';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cacheLife, cacheTag } from 'next/cache';
 import type { Metadata } from 'next';
@@ -47,21 +48,7 @@ async function getOpenTasksForCategory(categoryId: string) {
     .limit(24);
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
-  const { slug } = await params;
-  const category = await getCategoryBySlug(slug);
-  return {
-    title: category
-      ? `${category.name} tasks — Task 4 Cash`
-      : 'Category not found — Task 4 Cash',
-  };
-}
-
-export default async function CategoryPage({
+async function CategoryContent({
   params,
 }: {
   params: Promise<{ slug: string }>;
@@ -74,11 +61,7 @@ export default async function CategoryPage({
   const openTasks = await getOpenTasksForCategory(category.id);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10">
-      <Link href="/categories" className="text-sm text-[#087F5B] hover:underline">
-        ← All categories
-      </Link>
-
+    <>
       <div className="mt-4">
         <h1 className="text-3xl font-bold text-[#172B3A]">{category.name}</h1>
         {category.description && (
@@ -108,6 +91,62 @@ export default async function CategoryPage({
           </div>
         )}
       </div>
+    </>
+  );
+}
+
+function CategorySkeleton() {
+  return (
+    <>
+      <div className="mt-4">
+        <div className="h-8 w-64 rounded bg-slate-200" />
+        <div className="mt-3 h-4 w-96 rounded bg-slate-100" />
+      </div>
+      <div className="mt-8">
+        <div className="mb-4 h-6 w-32 rounded bg-slate-200" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-40 rounded-xl border border-slate-200 bg-white p-5">
+              <div className="h-4 w-3/4 rounded bg-slate-200" />
+              <div className="mt-3 h-3 w-full rounded bg-slate-100" />
+              <div className="mt-1 h-3 w-5/6 rounded bg-slate-100" />
+              <div className="mt-6 h-4 w-1/2 rounded bg-slate-200" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const category = await getCategoryBySlug(slug);
+  return {
+    title: category
+      ? `${category.name} tasks — Task 4 Cash`
+      : 'Category not found — Task 4 Cash',
+  };
+}
+
+export default function CategoryPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-10">
+      <Link href="/categories" className="text-sm text-[#087F5B] hover:underline">
+        ← All categories
+      </Link>
+
+      <Suspense fallback={<CategorySkeleton />}>
+        <CategoryContent params={params} />
+      </Suspense>
     </div>
   );
 }
