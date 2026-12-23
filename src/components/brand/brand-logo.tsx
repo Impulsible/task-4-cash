@@ -12,10 +12,10 @@ export interface BrandLogoProps {
 }
 
 const sizeMap = {
-  sm: { icon: 32, text: "text-lg", cursive: "text-xl", sub: "text-[9px]", gap: "gap-2" },
-  md: { icon: 40, text: "text-xl", cursive: "text-2xl", sub: "text-[10px]", gap: "gap-2.5" },
-  lg: { icon: 48, text: "text-2xl", cursive: "text-3xl", sub: "text-xs", gap: "gap-3" },
-  xl: { icon: 60, text: "text-3xl", cursive: "text-4xl", sub: "text-xs", gap: "gap-3.5" },
+  sm: { icon: 28, text: "text-base sm:text-lg", cursive: "text-lg sm:text-xl", sub: "text-[9px]", gap: "gap-2" },
+  md: { icon: 36, text: "text-lg sm:text-xl", cursive: "text-xl sm:text-2xl", sub: "text-[10px]", gap: "gap-2" },
+  lg: { icon: 44, text: "text-xl sm:text-2xl", cursive: "text-2xl sm:text-3xl", sub: "text-xs", gap: "gap-2.5" },
+  xl: { icon: 54, text: "text-2xl sm:text-3xl", cursive: "text-3xl sm:text-4xl", sub: "text-xs", gap: "gap-3" },
 };
 
 export function BrandLogo({
@@ -32,44 +32,45 @@ export function BrandLogo({
   const content = (
     <div
       className={cn(
-        "group inline-flex items-center select-none",
+        "group inline-flex items-center select-none shrink-0",
         gap,
         className
       )}
     >
-      {/* SVG Icon Emblem */}
+      {/* SVG Icon Emblem (showText={false} PREVENTS DUPLICATION) */}
       <div className="relative transition-transform duration-300 ease-out group-hover:scale-105 shrink-0">
         <Task4CashLogo
           size={icon}
+          showText={false}
           variant={isDark ? "monochrome-white" : "full-color"}
         />
       </div>
 
       {/* Typography with Cursive 'Cash' Accent */}
-      <div className="flex flex-col">
+      <div className="flex flex-col leading-none">
         <div className="flex items-baseline leading-none tracking-tight">
           {/* Main "TASK" */}
           <span
             className={cn(
               "font-heading font-black tracking-tight transition-colors",
               text,
-              isDark ? "text-white" : "text-navy group-hover:text-slate-900"
+              isDark ? "text-white" : "text-navy-950 dark:text-white"
             )}
           >
             TASK
           </span>
 
           {/* Accent Gold "4" */}
-          <span className="text-gold font-extrabold mx-0.5 text-base sm:text-lg">
+          <span className="text-amber-500 font-black mx-0.5 text-base sm:text-lg">
             4
           </span>
 
           {/* Cursive Brand Accent "Cash" */}
           <span
             className={cn(
-              "font-cursive font-normal tracking-wide transition-colors ml-0.5",
+              "font-cursive font-bold tracking-wide transition-colors ml-0.5",
               cursive,
-              isDark ? "text-emerald-400" : "text-brand"
+              isDark ? "text-emerald-400" : "text-emerald-600 dark:text-emerald-400"
             )}
           >
             Cash
@@ -80,9 +81,9 @@ export function BrandLogo({
         {showTagline && (
           <span
             className={cn(
-              "font-sans font-medium uppercase tracking-widest mt-1",
+              "font-sans font-semibold uppercase tracking-widest mt-1 text-left",
               sub,
-              isDark ? "text-slate-300" : "text-slate-500"
+              isDark ? "text-slate-300" : "text-slate-500 dark:text-slate-400"
             )}
           >
             Post • Get Done • Get Paid
@@ -98,7 +99,7 @@ export function BrandLogo({
     <Link
       href={href}
       onClick={onClick}
-      className="inline-flex items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+      className="inline-flex items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 shrink-0"
       aria-label="Task 4 Cash Homepage"
     >
       {content}

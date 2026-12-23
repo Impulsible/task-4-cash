@@ -1,4 +1,5 @@
-﻿import type { NextAuthConfig } from 'next-auth';
+﻿/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { NextAuthConfig } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';

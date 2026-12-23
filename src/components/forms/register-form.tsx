@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Loader2, Briefcase, UserCheck } from 'lucide-react';
 import { registerAction } from '@/actions/auth.actions';
 
@@ -14,15 +15,14 @@ export function RegisterForm({
   initialRole = 'customer',
   redirectTo,
 }: RegisterFormProps) {
+  const router = useRouter();
   const [role, setRole] = useState<'customer' | 'tasker'>(initialRole);
   const [error, setError] = useState<string | null>(null);
-  const [devVerifyUrl, setDevVerifyUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    setDevVerifyUrl(null);
     setLoading(true);
 
     const formData = new FormData(e.currentTarget);
@@ -48,12 +48,14 @@ export function RegisterForm({
 
       if (!res.success) {
         setError(res.error || 'Failed to create account.');
-      } else if (res.devVerificationUrl) {
-        setDevVerifyUrl(res.devVerificationUrl);
+        setLoading(false);
+      } else {
+        // Automatically logged in and created: redirect to dashboard
+        router.push(res.redirectTo || redirectTo || (role === 'tasker' ? '/dashboard?welcome=tasker' : '/dashboard'));
+        router.refresh();
       }
     } catch {
       setError('An unexpected network error occurred.');
-    } finally {
       setLoading(false);
     }
   }
@@ -87,19 +89,6 @@ export function RegisterForm({
           <span>Work (Tasker)</span>
         </button>
       </div>
-
-      {/* Dev Verification Link */}
-      {devVerifyUrl && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs space-y-1.5">
-          <p className="font-bold">Development Mode: Verification Link</p>
-          <a
-            href={devVerifyUrl}
-            className="inline-block px-3 py-1.5 rounded-lg bg-brand text-white font-semibold hover:bg-emerald-700"
-          >
-            Click to Verify Account →
-          </a>
-        </div>
-      )}
 
       {/* Form Fields */}
       <form onSubmit={handleSubmit} className="space-y-3.5">

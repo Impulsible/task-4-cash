@@ -34,23 +34,29 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
-  // 5. CHECK AUTH TOKEN
+  // 5. CHECK SESSION COOKIES (From loginAction / registerAction)
+  const sessionUserId = req.cookies.get('session_user_id')?.value;
+  const sessionUserRole = req.cookies.get('session_user_role')?.value || 'customer';
+
+  // 6. CHECK NEXTAUTH JWT TOKEN (From Social Auth / NextAuth)
   const token = await getToken({
     req,
     secret: process.env.AUTH_SECRET,
     secureCookie: process.env.NODE_ENV === 'production',
   });
 
-  if (!token) {
+  const isAuthenticated = Boolean(sessionUserId || token);
+
+  // If neither cookie nor token exists, redirect to login
+  if (!isAuthenticated) {
     const loginUrl = new URL('/login', req.url);
     loginUrl.searchParams.set('redirect', pathname);
     return NextResponse.redirect(loginUrl);
   }
 
-  const roles = (token.roles as string[] | undefined) ?? [];
-
-  // 6. ROLE CHECK FOR ADMIN
+  // 7. ROLE CHECK FOR ADMIN
   if (isAdminRoute) {
+    const roles = (token?.roles as string[] | undefined) ?? [sessionUserRole];
     if (!roles.some((r) => ['admin', 'support', 'moderator', 'finance'].includes(r))) {
       return NextResponse.redirect(new URL('/', req.url));
     }
