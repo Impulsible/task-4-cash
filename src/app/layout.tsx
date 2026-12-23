@@ -1,7 +1,9 @@
 ﻿import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Inter, Manrope, Playfair_Display } from "next/font/google";
 import { Toaster } from "sonner";
 import { AppProviders } from "@/components/providers/app-providers";
+import { ScrollToTop } from "@/components/layout/scroll-to-top";
 import "./globals.css";
 
 // ── Headings: Manrope (Bold, Modern Geometric Sans) ──────────────────────────
@@ -95,7 +97,6 @@ export const metadata: Metadata = {
       "max-snippet": -1,
     },
   },
-  // ── Unified to /favicon.png across all platforms & devices ────────────────
   icons: {
     icon: [
       { url: "/favicon.png", type: "image/png", sizes: "any" },
@@ -185,6 +186,11 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-cream font-sans text-ink antialiased selection:bg-brand/10 selection:text-brand">
+        {/* Automatic scroll restoration to top on all page transitions */}
+        <Suspense fallback={null}>
+          <ScrollToTop />
+        </Suspense>
+
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>

@@ -15,6 +15,7 @@ import {
   Briefcase,
 } from 'lucide-react';
 
+// Fallback canonical Lagos categories for instant prerendering and fast first paint
 const DEFAULT_HOMEPAGE_CATEGORIES = [
   { id: 'cat-cleaning', name: 'Home & Office Cleaning', slug: 'home-cleaning', description: 'Deep cleaning, move-in sanitization, and regular maid service across Lagos.' },
   { id: 'cat-electrical', name: 'Electrical & AC Repairs', slug: 'electrical-ac', description: 'Inverter setups, generator maintenance, and certified air conditioner servicing.' },
@@ -30,6 +31,8 @@ async function getHomepageCategories() {
   cacheTag('homepage', 'categories');
 
   try {
+    if (!db) return DEFAULT_HOMEPAGE_CATEGORIES;
+
     const data = await db
       .select({
         id: categories.id,
@@ -46,8 +49,7 @@ async function getHomepageCategories() {
       return data;
     }
     return DEFAULT_HOMEPAGE_CATEGORIES;
-  } catch (error) {
-    console.error('[DATABASE_ERROR] Failed to fetch homepage categories, using canonical catalog:', error);
+  } catch {
     return DEFAULT_HOMEPAGE_CATEGORIES;
   }
 }
@@ -58,6 +60,8 @@ async function getRecentOpenTasks() {
   cacheTag('homepage', 'tasks');
 
   try {
+    if (!db) return [];
+
     const data = await db
       .select({
         id: tasks.id,
@@ -75,9 +79,8 @@ async function getRecentOpenTasks() {
       .orderBy(desc(tasks.createdAt))
       .limit(4);
 
-    return data;
-  } catch (error) {
-    console.error('[DATABASE_ERROR] Failed to fetch homepage open tasks:', error);
+    return data || [];
+  } catch {
     return [];
   }
 }
@@ -95,7 +98,7 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-screen bg-cream">
-      {/* ── 1. SIDE-BY-SIDE HERO WITH INTERACTIVE MULTI-IMAGE CAROUSEL ── */}
+      {/* ── 1. HERO WITH MOBILE-FIRST 2-COLUMN BUTTONS & INTERACTIVE CAROUSEL ── */}
       <HeroCarousel />
 
       {/* ── 2. SERVICE DISTRICTS BAR ── */}
@@ -123,7 +126,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ── 3. POPULAR CATEGORIES (WITH VERIFIED LAGOS SERVICE PHOTOGRAPHY) ── */}
+      {/* ── 3. POPULAR CATEGORIES ── */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
         <div className="flex flex-col justify-between gap-4 border-b border-slate-200/80 pb-6 sm:flex-row sm:items-end">
           <div>
@@ -275,7 +278,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ── 5. RECENT OPEN TASKS (REAL DATABASE ONLY) ── */}
+      {/* ── 5. RECENT OPEN TASKS ── */}
       <section className="bg-navy py-16 text-white sm:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 border-b border-slate-800 pb-6 sm:flex-row sm:items-end">
@@ -306,7 +309,7 @@ export default async function HomePage() {
               </p>
               <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
                 <Link
-                  href="/login?redirect=/tasks/create"
+                  href="/tasks/create"
                   className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-3 text-sm font-bold text-white hover:bg-emerald-800"
                 >
                   <PlusCircle className="h-4 w-4" />
@@ -408,7 +411,7 @@ export default async function HomePage() {
             </div>
             <div className="relative z-10 mt-8">
               <Link
-                href="/login?redirect=/tasks/create"
+                href="/tasks/create"
                 className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-3.5 text-sm font-bold text-white transition-all hover:bg-emerald-800 active:scale-[0.98]"
               >
                 <PlusCircle className="h-4 w-4" />
