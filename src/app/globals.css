@@ -1,31 +1,262 @@
 ﻿@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ---------------------------------- */
+/* 1. shadcn / semantic tokens         */
+/* ---------------------------------- */
+:root {
+  --background: #f7f8f6;
+  --foreground: #263746;
+
+  --card: #ffffff;
+  --card-foreground: #263746;
+  --popover: #ffffff;
+  --popover-foreground: #263746;
+
+  --primary: #087f5b;
+  --primary-foreground: #ffffff;
+  --secondary: #172b3a;
+  --secondary-foreground: #ffffff;
+  --muted: #eaeef0;
+  --muted-foreground: #5b6b7a;
+  --accent: #f4a340;
+  --accent-foreground: #172b3a;
+
+  --destructive: #c0362c;
+  --destructive-foreground: #ffffff;
+  --success: #087f5b;
+  --warning: #b46415;
+  --info: #1d5bb0;
+
+  --border: #dfe6ea;
+  --input: #d3dde2;
+  --ring: #087f5b;
+
+  --radius: 0.75rem;
+
+  --chart-1: #087f5b;
+  --chart-2: #172b3a;
+  --chart-3: #f4a340;
+  --chart-4: #5e86a0;
+  --chart-5: #044433;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #263746;
+  --sidebar-primary: #087f5b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f0f4f7;
+  --sidebar-accent-foreground: #172b3a;
+  --sidebar-border: #dfe6ea;
+  --sidebar-ring: #087f5b;
+}
+
+.dark {
+  --background: #0a141b;
+  --foreground: #f7f8f6;
+  --card: #111f29;
+  --card-foreground: #f7f8f6;
+  --popover: #111f29;
+  --popover-foreground: #f7f8f6;
+  --primary: #14a376;
+  --primary-foreground: #ffffff;
+  --secondary: #dce6ed;
+  --secondary-foreground: #0a141b;
+  --muted: #1b2f3e;
+  --muted-foreground: #9db0bf;
+  --accent: #f4a340;
+  --accent-foreground: #0a141b;
+  --destructive: #e0655a;
+  --destructive-foreground: #ffffff;
+  --border: #23394c;
+  --input: #2b465c;
+  --ring: #14a376;
+  --sidebar: #111f29;
+  --sidebar-foreground: #f7f8f6;
+  --sidebar-primary: #14a376;
+  --sidebar-accent: #1b2f3e;
+  --sidebar-border: #23394c;
+}
+
+/* ---------------------------------- */
+/* 2. Tailwind v4 theme — Brand        */
+/* Trust & Opportunity                 */
+/* ---------------------------------- */
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-manrope), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Deep Navy #172B3A */
+  --color-navy: #172b3a;
+  --color-navy-50: #f0f4f7;
+  --color-navy-100: #dce6ed;
+  --color-navy-200: #b9cbd8;
+  --color-navy-300: #8dabbE;
+  --color-navy-400: #5e86a0;
+  --color-navy-500: #3a647d;
+  --color-navy-600: #254a61;
+  --color-navy-700: #1b3a4e;
+  --color-navy-800: #172b3a;
+  --color-navy-900: #111f29;
+  --color-navy-950: #0a141b;
+
+  /* Emerald / Brand #087F5B */
+  --color-brand: #087f5b;
+  --color-brand-50: #eaf6f0;
+  --color-brand-100: #d1ebdd;
+  --color-brand-200: #a3d7be;
+  --color-brand-300: #6dbd9a;
+  --color-brand-400: #35a37a;
+  --color-brand-500: #0e8f66;
+  --color-brand-600: #087f5b;
+  --color-brand-700: #066747;
+  --color-brand-800: #05543c;
+  --color-brand-900: #044433;
+  --color-brand-950: #022a20;
+
+  /* Amber / Gold #F4A340 */
+  --color-gold: #f4a340;
+  --color-gold-50: #fffaf0;
+  --color-gold-100: #fef0d7;
+  --color-gold-200: #fde0ae;
+  --color-gold-300: #fbcb7e;
+  --color-gold-400: #f8b654;
+  --color-gold-500: #f4a340;
+  --color-gold-600: #d97f1e;
+  --color-gold-700: #b46415;
+  --color-gold-800: #8f4e18;
+  --color-gold-900: #744116;
+
+  /* Warm white + Ink */
+  --color-cream: #f7f8f6;
+  --color-ink: #263746;
+  --color-ink-soft: #5b6b7a;
+  --color-ink-faint: #8ea0af;
+
+  --shadow-card: 0 1px 2px rgb(23 43 58 / 0.06), 0 8px 24px -12px rgb(23 43 58 / 0.18);
+  --shadow-lifted: 0 16px 40px -16px rgb(8 127 91 / 0.28), 0 8px 24px -12px rgb(23 43 58 / 0.2);
+  --shadow-gold: 0 10px 30px -10px rgb(244 163 64 / 0.55);
+
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --animate-fade-up: fade-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-scale-in: scale-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-shimmer: shimmer 2s linear infinite;
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes scale-in {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+  }
+}
 
 @theme inline {
-  --color-navy: #172B3A;
-  --color-emerald: #087F5B;
-  --color-amber: #F4A340;
-  --color-warm-white: #F7F8F6;
-  --color-slate: #263746;
-
-  --font-heading: var(--font-manrope);
-  --font-body: var(--font-inter);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 }
 
-:root {
-  --background: #F7F8F6;
-  --foreground: #263746;
+/* ---------------------------------- */
+/* 3. Base                             */
+/* ---------------------------------- */
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "cv11", "ss01";
+    text-rendering: optimizeLegibility;
+    min-height: 100dvh;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  p { text-wrap: pretty; }
+  ::selection {
+    background: #087f5b;
+    color: #fff;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  /* Refined scrollbar */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: #b9cbd8;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover { background-color: #8dabbE; background-clip: content-box; }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-body), system-ui, sans-serif;
+@layer components {
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    z-index: 100;
+    background: #172b3a;
+    color: #fff;
+    padding: 0.75rem 1.25rem;
+    border-radius: 0 0 0.75rem 0;
+    font-weight: 600;
+  }
+  .skip-link:focus { left: 0; }
+  .skeleton-shimmer {
+    background: linear-gradient(90deg, #eaeef0 25%, #f7f8f6 50%, #eaeef0 75%);
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+  }
+  .tnum, .tabular-nums { font-variant-numeric: tabular-nums; }
 }
 
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-heading), system-ui, sans-serif;
-}
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

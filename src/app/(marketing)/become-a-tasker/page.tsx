@@ -1,32 +1,24 @@
-﻿import Link from 'next/link';
+﻿import type { Metadata } from 'next';
+import { BecomeATaskerView } from '@/components/marketing/become-a-tasker-view';
 
-export const metadata = { title: 'Become a tasker — Task 4 Cash' };
+export const metadata: Metadata = {
+  title: 'Become a Tasker | Earn with Guaranteed Escrow Payouts | TASK 4 CASH',
+  description:
+    'Join TASK 4 CASH as a verified tasker in Lagos. Get access to high-demand trade jobs, zero upfront bidding fees, guaranteed escrow funding, and same-day bank payouts.',
+  openGraph: {
+    title: 'Earn as a Verified Tasker in Lagos | TASK 4 CASH',
+    description:
+      'Turn your trade skills into daily income with 100% escrow protection and direct bank settlements across Lagos.',
+    url: 'https://task4cash.ng/become-a-tasker',
+    type: 'website',
+  },
+};
 
 export default function BecomeATaskerPage() {
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12">
-      <h1 className="text-3xl font-bold text-[#172B3A]">Earn on Task 4 Cash</h1>
-      <p className="mt-4 text-sm leading-relaxed text-slate-600">
-        Turn your skills into income. Whether you're an artisan, student, freelancer, or
-        part-time worker, Task 4 Cash lets you find tasks in Lagos that match your abilities
-        and get paid securely.
-      </p>
-
-      <h2 className="mt-10 text-xl font-semibold text-[#172B3A]">Why task on Task 4 Cash</h2>
-      <ul className="mt-4 space-y-3 text-sm text-slate-600">
-        <li><strong className="text-[#172B3A]">Flexible work.</strong> Choose tasks that fit your skills and schedule.</li>
-        <li><strong className="text-[#172B3A]">Transparent earnings.</strong> See exactly what you'll earn before you accept.</li>
-        <li><strong className="text-[#172B3A]">Secure payouts.</strong> Request withdrawals to your verified bank account.</li>
-        <li><strong className="text-[#172B3A]">Build your reputation.</strong> Reviews and completed tasks help you win more work.</li>
-      </ul>
-
-      <div className="mt-10">
-        <Link
-          href="/register"
-          className="inline-block rounded-lg bg-[#087F5B] px-6 py-3 text-sm font-semibold text-white hover:bg-[#066347]"
-        >
-          Create your account
-        </Link>
+    <div className="min-h-screen bg-cream">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        <BecomeATaskerView />
       </div>
     </div>
   );

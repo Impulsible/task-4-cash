@@ -1,32 +1,24 @@
-﻿export const metadata = { title: 'How it works — Task 4 Cash' };
+﻿import type { Metadata } from 'next';
+import { HowItWorksView } from '@/components/marketing/how-it-works-view';
+
+export const metadata: Metadata = {
+  title: 'How It Works | Escrow-Protected Marketplace | TASK 4 CASH',
+  description:
+    'Learn how TASK 4 CASH connects Lagos residents with verified taskers using bank-grade escrow protection, identity verification, and same-day bank payouts.',
+  openGraph: {
+    title: 'How It Works | TASK 4 CASH',
+    description:
+      'Post a task. Get it done. Guaranteed escrow payouts across Lagos, Nigeria.',
+    url: 'https://task4cash.ng/how-it-works',
+    type: 'website',
+  },
+};
 
 export default function HowItWorksPage() {
   return (
-    <div className="mx-auto max-w-4xl px-4 py-12">
-      <h1 className="text-3xl font-bold text-[#172B3A]">How Task 4 Cash works</h1>
-
-      <div className="mt-8 grid gap-8 md:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-6">
-          <h2 className="text-lg font-semibold text-[#172B3A]">For customers</h2>
-          <ol className="mt-4 space-y-3 text-sm text-slate-600">
-            <li><strong className="text-[#172B3A]">1.</strong> Create a task with a clear description, budget, and location.</li>
-            <li><strong className="text-[#172B3A]">2.</strong> Review applications and compare taskers' profiles and offers.</li>
-            <li><strong className="text-[#172B3A]">3.</strong> Select a tasker and confirm the booking.</li>
-            <li><strong className="text-[#172B3A]">4.</strong> Pay securely through our payment providers.</li>
-            <li><strong className="text-[#172B3A]">5.</strong> Track progress, confirm completion, and leave a review.</li>
-          </ol>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-6">
-          <h2 className="text-lg font-semibold text-[#172B3A]">For taskers</h2>
-          <ol className="mt-4 space-y-3 text-sm text-slate-600">
-            <li><strong className="text-[#172B3A]">1.</strong> Create your profile with skills, services, and verification.</li>
-            <li><strong className="text-[#172B3A]">2.</strong> Browse open tasks and apply with a proposed price.</li>
-            <li><strong className="text-[#172B3A]">3.</strong> Get accepted, confirm the booking, and do the work.</li>
-            <li><strong className="text-[#172B3A]">4.</strong> Submit completion evidence for the customer's confirmation.</li>
-            <li><strong className="text-[#172B3A]">5.</strong> Track your earnings and request a payout to your bank.</li>
-          </ol>
-        </div>
+    <div className="min-h-screen bg-cream">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        <HowItWorksView />
       </div>
     </div>
   );

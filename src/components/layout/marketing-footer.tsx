@@ -1,60 +1,254 @@
-﻿import Link from 'next/link';
-import { cacheLife } from 'next/cache';
+﻿import Link from "next/link";
+import {
+  ShieldCheck,
+  MapPin,
+  Mail,
+  Phone,
+  ArrowUpRight,
+  CheckCircle2,
+  Lock,
+} from "lucide-react";
+import { BrandLogo } from "@/components/brand/brand-logo";
+import { CurrentYear } from "@/components/shared/current-year";
 
-async function getCurrentYear() {
-  'use cache';
-  cacheLife('max');
-  return new Date().getFullYear();
-}
-
-export async function MarketingFooter() {
-  const year = await getCurrentYear();
-
+export function MarketingFooter() {
   return (
-    <footer className="mt-16 border-t border-slate-200 bg-white">
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:grid-cols-4">
-        <div>
-          <p className="text-lg font-bold text-[#172B3A]">Task 4 Cash</p>
-          <p className="mt-2 text-sm text-slate-600">
-            Post a task. Get it done. Get paid.
-          </p>
-          <p className="mt-4 text-xs text-slate-500">
-            Lagos, Nigeria
-          </p>
-        </div>
+    <footer
+      className="border-t border-navy-800/20 bg-navy-900 text-navy-100"
+      role="contentinfo"
+      aria-labelledby="footer-heading"
+    >
+      <h2 id="footer-heading" className="sr-only">
+        Task 4 Cash Footer Navigation and Company Details
+      </h2>
 
-        <div>
-          <p className="text-sm font-semibold text-[#172B3A]">Marketplace</p>
-          <ul className="mt-3 space-y-2 text-sm text-slate-600">
-            <li><Link href="/tasks" className="hover:text-[#087F5B]">Browse tasks</Link></li>
-            <li><Link href="/categories" className="hover:text-[#087F5B]">Categories</Link></li>
-            <li><Link href="/taskers" className="hover:text-[#087F5B]">Find taskers</Link></li>
-            <li><Link href="/become-a-tasker" className="hover:text-[#087F5B]">Become a tasker</Link></li>
-          </ul>
-        </div>
+      {/* 1. Value Proposition & Trust Ribbon */}
+      <div className="border-b border-navy-800 bg-navy-950/70 py-8">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-brand-500/20 bg-brand-500/10 text-brand-400">
+                <ShieldCheck className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="font-display text-sm font-semibold text-cream">
+                  Verified Identity
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-navy-300">
+                  Government ID &amp; skill-vetted taskers across Lagos.
+                </p>
+              </div>
+            </div>
 
-        <div>
-          <p className="text-sm font-semibold text-[#172B3A]">Company</p>
-          <ul className="mt-3 space-y-2 text-sm text-slate-600">
-            <li><Link href="/about" className="hover:text-[#087F5B]">About us</Link></li>
-            <li><Link href="/how-it-works" className="hover:text-[#087F5B]">How it works</Link></li>
-            <li><Link href="/trust-and-safety" className="hover:text-[#087F5B]">Trust & Safety</Link></li>
-            <li><Link href="/contact" className="hover:text-[#087F5B]">Contact</Link></li>
-          </ul>
-        </div>
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-brand-500/20 bg-brand-500/10 text-brand-400">
+                <Lock className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="font-display text-sm font-semibold text-cream">
+                  Traceable Payments
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-navy-300">
+                  Ledger-backed payments released on confirmed completion.
+                </p>
+              </div>
+            </div>
 
-        <div>
-          <p className="text-sm font-semibold text-[#172B3A]">Support</p>
-          <ul className="mt-3 space-y-2 text-sm text-slate-600">
-            <li><Link href="/help" className="hover:text-[#087F5B]">Help centre</Link></li>
-            <li><Link href="/faqs" className="hover:text-[#087F5B]">FAQs</Link></li>
-            <li><Link href="/terms" className="hover:text-[#087F5B]">Terms of Service</Link></li>
-            <li><Link href="/privacy" className="hover:text-[#087F5B]">Privacy Policy</Link></li>
-          </ul>
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-gold-500/20 bg-gold-500/10 text-gold-400">
+                <CheckCircle2 className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="font-display text-sm font-semibold text-cream">
+                  Transparent Reviews
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-navy-300">
+                  Genuine ratings strictly tied to completed bookings.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-brand-500/20 bg-brand-500/10 text-brand-400">
+                <MapPin className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="font-display text-sm font-semibold text-cream">
+                  Lagos Metro Coverage
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-navy-300">
+                  Island, Mainland, Lekki, Ikeja, Yaba &amp; surrounding hubs.
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
-      <div className="border-t border-slate-200 py-4 text-center text-xs text-slate-500">
-        © {year} Task 4 Cash. All rights reserved.
+
+      {/* 2. Main Navigation Links */}
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-5">
+          <div className="lg:col-span-2">
+            <BrandLogo size="lg" variant="dark" showTagline />
+
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-navy-300">
+              Nigeria&apos;s two-sided task marketplace built on Trust &amp;
+              Opportunity. Post any task, compare qualified local taskers, and
+              transact with complete peace of mind.
+            </p>
+
+            <div className="mt-6 flex flex-col gap-2.5 text-xs text-navy-300">
+              <div className="flex items-center gap-2.5">
+                <MapPin className="h-4 w-4 shrink-0 text-brand-400" />
+                <span>Victoria Island &amp; Ikeja, Lagos State, Nigeria</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Mail className="h-4 w-4 shrink-0 text-brand-400" />
+                <a
+                  href="mailto:support@task4cash.ng"
+                  className="transition-colors hover:text-white"
+                >
+                  support@task4cash.ng
+                </a>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Phone className="h-4 w-4 shrink-0 text-brand-400" />
+                <span className="tabular-nums">+234 (0) 1 888 4242</span>
+              </div>
+            </div>
+          </div>
+
+          <nav aria-label="Marketplace Navigation">
+            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-cream">
+              Marketplace
+            </h3>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              <li>
+                <Link
+                  href="/tasks"
+                  className="text-navy-300 transition-colors hover:text-white"
+                >
+                  Browse Tasks
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/categories"
+                  className="text-navy-300 transition-colors hover:text-white"
+                >
+                  Categories
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/taskers"
+                  className="text-navy-300 transition-colors hover:text-white"
+                >
+                  Find Taskers
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/become-a-tasker"
+                  className="inline-flex items-center gap-1 font-semibold text-gold-400 transition-colors hover:text-gold-300"
+                >
+                  Become a Tasker <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              </li>
+            </ul>
+          </nav>
+
+          <nav aria-label="Company Navigation">
+            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-cream">
+              Company
+            </h3>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              <li>
+                <Link
+                  href="/about"
+                  className="text-navy-300 transition-colors hover:text-white"
+                >
+                  About Us
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/how-it-works"
+                  className="text-navy-300 transition-colors hover:text-white"
+                >
+                  How It Works
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/trust-and-safety"
+                  className="text-navy-300 transition-colors hover:text-white"
+                >
+                  Trust &amp; Safety
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/contact"
+                  className="text-navy-300 transition-colors hover:text-white"
+                >
+                  Contact
+                </Link>
+              </li>
+            </ul>
+          </nav>
+
+          <nav aria-label="Support Navigation">
+            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-cream">
+              Support
+            </h3>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              <li>
+                <Link
+                  href="/help"
+                  className="text-navy-300 transition-colors hover:text-white"
+                >
+                  Help Centre
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/faqs"
+                  className="text-navy-300 transition-colors hover:text-white"
+                >
+                  FAQs
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/terms"
+                  className="text-navy-300 transition-colors hover:text-white"
+                >
+                  Terms of Service
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/privacy"
+                  className="text-navy-300 transition-colors hover:text-white"
+                >
+                  Privacy Policy (NDPA)
+                </Link>
+              </li>
+            </ul>
+          </nav>
+        </div>
+
+        {/* 3. Bottom Legal Bar */}
+        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-navy-800 pt-8 text-xs text-navy-400 sm:flex-row">
+          <p>
+            © <CurrentYear fallback={2025} /> Task 4 Cash. All rights reserved.
+          </p>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-brand-400" />
+            <span className="text-navy-300">Lagos Marketplace Active</span>
+          </div>
+        </div>
       </div>
     </footer>
   );
