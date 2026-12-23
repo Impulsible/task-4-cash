@@ -68,7 +68,6 @@ const LAGOS_DISTRICTS = [
   'Festac & Amuwo',
 ];
 
-// Hydration-safe mount hook
 const emptySubscribe = () => () => {};
 function useIsMounted() {
   return useSyncExternalStore(
@@ -94,7 +93,6 @@ export function HeroCarousel() {
     setCurrentSlide((prev) => (prev - 1 + LAGOS_SLIDES.length) % LAGOS_SLIDES.length);
   }, []);
 
-  // Auto-play interval with pause on hover
   useEffect(() => {
     if (isPaused) return;
     const interval = setInterval(() => {
@@ -103,6 +101,7 @@ export function HeroCarousel() {
     return () => clearInterval(interval);
   }, [isPaused, nextSlide]);
 
+  // PUBLIC SEARCH — NO LOGIN REQUIRED
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const params = new URLSearchParams();
@@ -114,20 +113,35 @@ export function HeroCarousel() {
   const activeSlideData = LAGOS_SLIDES[currentSlide];
 
   return (
-    <section className="relative overflow-hidden bg-navy pt-10 pb-16 text-white sm:pt-16 sm:pb-24 lg:pt-18 lg:pb-32">
-      {/* ── 1. TOP ACCENT GRADIENT LINE ── */}
-      <div className="absolute top-0 right-0 left-0 h-0.5 bg-linear-to-r from-transparent via-emerald-400/80 to-transparent" />
+    <section className="relative overflow-hidden bg-navy pt-12 pb-20 text-white sm:pt-20 sm:pb-28 lg:pt-24 lg:pb-36">
+      
+      {/* ── TOP CURVED WAVE DIVIDER ── */}
+      <div className="absolute top-0 right-0 left-0 -translate-y-px text-white fill-current pointer-events-none z-20">
+        <svg
+          viewBox="0 0 1440 48"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className="w-full h-6 sm:h-10 preserve-3d"
+        >
+          <path
+            d="M0 0H1440V24C1200 4 960 0 720 14C480 28 240 8 0 24V0Z"
+            fill="currentColor"
+          />
+        </svg>
+      </div>
 
-      {/* ── 2. TOP SUBTLE GLOW RADIALS ── */}
+      <div className="absolute top-0 right-0 left-0 h-0.5 bg-linear-to-r from-transparent via-emerald-400/80 to-transparent z-30" />
+
+      {/* ── BACKGROUND GLOW ── */}
       <div className="pointer-events-none absolute inset-0">
-        <div className="absolute top-0 left-1/3 -translate-x-1/2 h-96 w-160 rounded-full bg-brand/15 blur-[120px]" />
-        <div className="absolute top-1/4 right-10 h-80 w-80 rounded-full bg-gold/15 blur-[110px]" />
+        <div className="absolute top-1/4 left-1/4 -translate-x-1/2 -translate-y-1/2 h-120 w-160 rounded-full bg-brand/20 blur-[130px]" />
+        <div className="absolute top-1/3 right-10 h-80 w-80 rounded-full bg-gold/15 blur-[110px]" />
       </div>
 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-10">
           
-          {/* ── LEFT COLUMN: HEADLINE, GLOVO SEARCH & CTAS ── */}
+          {/* ── LEFT COLUMN ── */}
           <div className="text-center lg:col-span-7 lg:text-left">
             <div className="inline-flex items-center gap-2 rounded-full border border-brand/30 bg-brand/15 px-4 py-1.5 text-xs font-bold text-emerald-300 backdrop-blur-md">
               <ShieldCheck className="h-3.5 w-3.5 text-brand" />
@@ -146,24 +160,22 @@ export function HeroCarousel() {
               Connect with vetted artisans, domestic pros, and freelancers across Lagos. Compare offers, hire with confidence, and pay securely through traceable escrow protection.
             </p>
 
-            {/* GLOVO-STYLE LOCATION & TASK SEARCH BAR */}
+            {/* 1. PUBLIC SEARCH BAR (LEADS TO /tasks — NO LOGIN) */}
             <form
               onSubmit={handleSearchSubmit}
               className="mt-7 flex flex-col gap-2 rounded-2xl bg-white p-2 shadow-2xl sm:flex-row sm:items-center sm:gap-2"
             >
-              {/* Task search input */}
               <div className="relative flex flex-1 items-center">
                 <Search className="absolute left-3.5 h-4 w-4 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="What task do you need done? (e.g. AC repair, generator fix)"
+                  placeholder="What task do you need done? (e.g. AC fix, deep cleaning)"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full rounded-xl bg-transparent py-3 pr-3 pl-10 text-sm font-medium text-navy placeholder-slate-400 focus:outline-none"
                 />
               </div>
 
-              {/* Lagos District Selector */}
               <div className="relative flex items-center border-t border-slate-200 pt-2 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-2">
                 <MapPin className="absolute left-2.5 h-4 w-4 text-brand sm:left-4" />
                 <select
@@ -179,7 +191,6 @@ export function HeroCarousel() {
                 </select>
               </div>
 
-              {/* Search Submit Button */}
               <button
                 type="submit"
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-sm font-bold text-white shadow-md transition-all hover:bg-emerald-800 active:scale-[0.98]"
@@ -188,21 +199,21 @@ export function HeroCarousel() {
               </button>
             </form>
 
-            {/* ACTION BUTTONS */}
-            <div className="mt-6 flex flex-col items-center justify-center gap-3.5 sm:flex-row lg:justify-start">
+            {/* 2 & 3. DISTINCT ACTION BUTTONS (CLEAN 2-COL ON MOBILE) */}
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-md">
               <Link
-                href="/login?redirect=/tasks/create"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 rounded-xl bg-brand px-7 py-3.5 text-base font-bold text-white shadow-xl shadow-brand/30 transition-all hover:bg-emerald-800 active:scale-[0.98]"
+                href="/tasks/create"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand/20 transition-all hover:bg-emerald-800 active:scale-[0.98]"
               >
-                <PlusCircle className="h-5 w-5" />
+                <PlusCircle className="h-4 w-4 shrink-0" />
                 <span>Post a Task — Free</span>
               </Link>
 
               <Link
                 href="/register?role=tasker"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-gold/50 bg-gold/10 px-6 py-3.5 text-base font-bold text-gold transition-all hover:bg-gold/20 active:scale-[0.98]"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-gold/50 bg-gold/10 px-5 py-3.5 text-sm font-bold text-gold transition-all hover:bg-gold/20 active:scale-[0.98]"
               >
-                <Briefcase className="h-5 w-5 text-gold" />
+                <Briefcase className="h-4 w-4 shrink-0 text-gold" />
                 <span>Earn as a Tasker</span>
               </Link>
             </div>
@@ -240,8 +251,6 @@ export function HeroCarousel() {
             onMouseLeave={() => setIsPaused(false)}
           >
             <div className="relative mx-auto w-full max-w-md lg:max-w-none">
-              
-              {/* Slider Main Box */}
               <div className="relative h-110 sm:h-125 lg:h-130 w-full overflow-hidden rounded-3xl border border-white/15 bg-slate-900 shadow-2xl">
                 {LAGOS_SLIDES.map((slide, index) => {
                   const isActive = index === currentSlide;
@@ -265,7 +274,6 @@ export function HeroCarousel() {
                   );
                 })}
 
-                {/* Top Badge: Verified Location */}
                 <div className="absolute top-4 left-4 z-20">
                   <div className="flex items-center gap-1.5 rounded-full border border-white/20 bg-navy/85 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
                     <MapPin className="h-3.5 w-3.5 text-brand" />
@@ -273,7 +281,6 @@ export function HeroCarousel() {
                   </div>
                 </div>
 
-                {/* Top Right: Prev / Next Arrow Controls */}
                 <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5">
                   <button
                     onClick={prevSlide}
@@ -291,7 +298,6 @@ export function HeroCarousel() {
                   </button>
                 </div>
 
-                {/* Bottom Overlay Card with Trade Info */}
                 <div className="absolute right-4 bottom-4 left-4 z-20">
                   <div className="rounded-2xl border border-white/15 bg-navy/90 p-4 backdrop-blur-md">
                     <div className="flex items-center justify-between">
@@ -311,7 +317,6 @@ export function HeroCarousel() {
                       {activeSlideData.tagline}
                     </p>
 
-                    {/* Trade Selector Pills */}
                     <div className="mt-3 flex items-center gap-1.5 border-t border-white/10 pt-2.5">
                       {LAGOS_SLIDES.map((slide, idx) => (
                         <button
@@ -332,8 +337,8 @@ export function HeroCarousel() {
         </div>
       </div>
 
-      {/* ── 3. SMOOTH BOTTOM CURVED WAVE DIVIDER ── */}
-      <div className="absolute right-0 bottom-0 left-0 translate-y-px text-cream fill-current">
+      {/* ── BOTTOM CURVED WAVE DIVIDER ── */}
+      <div className="absolute right-0 bottom-0 left-0 translate-y-px text-cream fill-current pointer-events-none z-20">
         <svg
           viewBox="0 0 1440 48"
           fill="none"
