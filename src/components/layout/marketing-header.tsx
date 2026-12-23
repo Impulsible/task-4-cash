@@ -59,6 +59,7 @@ const NAV_LINKS: NavItem[] = [
  * cascading re-render warnings or hydration mismatches.
  */
 function subscribeToAuthEvents(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
   window.addEventListener("focus", callback);
   window.addEventListener("storage", callback);
   return () => {
@@ -137,71 +138,62 @@ export function MarketingHeader() {
             : "border-b border-navy-900/5 bg-cream/90 backdrop-blur-xs dark:border-white/5 dark:bg-navy-950/90"
         )}
       >
-        <div className="mx-auto flex h-16 sm:h-18 max-w-7xl items-center justify-between px-3 sm:px-6 lg:px-8">
-          {/* ── 1. Brand Logo & Center Navigation Bar ──────────────────────── */}
-          <div className="flex items-center gap-3 xl:gap-6">
-            {/* Note: No outer <Link> wrapper here to prevent nested <a> tags */}
-            <div className="shrink-0">
-              <BrandLogo size="md" />
-            </div>
-
-            {/* Segmented Desktop Navigation Pills */}
-            <nav
-              className="hidden lg:flex items-center gap-1 rounded-2xl border border-navy-900/8 bg-navy-900/4 p-1 backdrop-blur-xs dark:border-white/10 dark:bg-white/5"
-              aria-label="Main Navigation"
-            >
-              {NAV_LINKS.map((item) => {
-                const isActive =
-                  pathname === item.href ||
-                  (item.href !== "/" && pathname.startsWith(`${item.href}/`));
-                const Icon = item.icon;
-
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={isActive ? "page" : undefined}
-                    className={cn(
-                      "group relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 xl:px-3.5 py-1.5 text-xs xl:text-sm font-bold transition-all duration-150 active:scale-[0.98]",
-                      isActive
-                        ? "bg-white text-navy-950 shadow-2xs ring-1 ring-navy-900/8 dark:bg-navy-900 dark:text-white dark:ring-white/15"
-                        : "text-ink/80 hover:bg-white/70 hover:text-navy-950 hover:shadow-2xs dark:text-navy-300 dark:hover:bg-navy-800/80 dark:hover:text-white"
-                    )}
-                  >
-                    <Icon
-                      className={cn(
-                        "h-3.5 w-3.5 transition-colors",
-                        isActive
-                          ? "text-brand-600 dark:text-brand-400"
-                          : "text-navy-400 group-hover:text-navy-700 dark:text-navy-400 dark:group-hover:text-navy-200"
-                      )}
-                    />
-                    <span>{item.label}</span>
-
-                    {/* Animated LIVE radar beacon badge for Browse Tasks */}
-                    {item.badge === "live" && (
-                      <span className="relative ml-0.5 inline-flex items-center gap-1 rounded-full bg-brand-500/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-brand-700 ring-1 ring-brand-500/20 dark:bg-brand-400/20 dark:text-brand-300">
-                        <span className="relative flex h-1.5 w-1.5">
-                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-500 opacity-75" />
-                          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-brand-600" />
-                        </span>
-                        Live
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
-            </nav>
+        <div className="mx-auto flex h-16 sm:h-18 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          
+          {/* ── 1. Brand Logo (Left) ── */}
+          <div className="flex shrink-0 items-center">
+            <BrandLogo size="md" />
           </div>
 
-          {/* ── 2. Desktop Actions: Become a Tasker + Sign In + Post Task ────── */}
-          <div className="hidden lg:flex items-center gap-2 xl:gap-2.5">
+          {/* ── 2. Minimalist, Space-Saving Desktop Navigation ── */}
+          <nav
+            className="hidden lg:flex items-center gap-5 xl:gap-7"
+            aria-label="Main Navigation"
+          >
+            {NAV_LINKS.map((item) => {
+              const isActive =
+                pathname === item.href ||
+                (item.href !== "/" && pathname.startsWith(`${item.href}/`));
+
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isActive ? "page" : undefined}
+                  className={cn(
+                    "group relative inline-flex items-center gap-1.5 py-1 text-xs xl:text-sm font-semibold tracking-tight transition-colors duration-150",
+                    isActive
+                      ? "font-bold text-brand-600 dark:text-brand-400"
+                      : "text-navy-900/75 hover:text-navy-950 dark:text-navy-200/80 dark:hover:text-white"
+                  )}
+                >
+                  <span>{item.label}</span>
+
+                  {/* Sleek, space-saving pulsing live dot */}
+                  {item.badge === "live" && (
+                    <span className="relative flex h-2 w-2 items-center justify-center">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                    </span>
+                  )}
+
+                  {/* Micro active underline indicator */}
+                  {isActive && (
+                    <span className="absolute -bottom-1 left-0 right-0 h-0.5 rounded-full bg-brand-600 dark:bg-brand-400" />
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* ── 3. Desktop Actions with Ample Breathing Room (Right) ── */}
+          <div className="hidden lg:flex items-center gap-2 xl:gap-2.5 shrink-0 ml-6">
             {!isAuthenticated ? (
               <>
                 {/* Supply-Side: Become a Tasker */}
                 <Link
                   href="/become-a-tasker"
-                  className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-gold-500/25 bg-gold-500/10 px-2.5 xl:px-3.5 py-2 text-xs xl:text-sm font-bold text-navy-900 shadow-2xs transition-all duration-150 hover:bg-gold-500/20 hover:border-gold-500/40 hover:text-navy-950 active:scale-[0.98] dark:border-gold-500/30 dark:bg-gold-500/15 dark:text-gold-200"
+                  className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-gold-500/25 bg-gold-500/10 px-3 xl:px-3.5 py-2 text-xs xl:text-sm font-bold text-navy-900 shadow-2xs transition-all duration-150 hover:bg-gold-500/20 hover:border-gold-500/40 hover:text-navy-950 active:scale-[0.98] dark:border-gold-500/30 dark:bg-gold-500/15 dark:text-gold-200"
                 >
                   <Briefcase className="h-3.5 w-3.5 text-gold-600 transition-transform duration-200 group-hover:scale-110 dark:text-gold-400" />
                   <span>Become a Tasker</span>
@@ -239,9 +231,8 @@ export function MarketingHeader() {
             </Link>
           </div>
 
-          {/* ── 3. Mobile Header Controls ─────────────────────────────────── */}
+          {/* ── 4. Mobile Header Controls ── */}
           <div className="flex items-center gap-2 lg:hidden">
-            {/* Mobile Post Task Button */}
             <Link
               href={postTaskHref}
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-linear-to-b from-brand-500 to-brand-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs ring-1 ring-inset ring-white/20 transition-all hover:from-brand-600 hover:to-brand-700 active:scale-[0.97]"
@@ -250,7 +241,6 @@ export function MarketingHeader() {
               <span>Post Task</span>
             </Link>
 
-            {/* Hamburger Toggle */}
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
@@ -268,7 +258,7 @@ export function MarketingHeader() {
         </div>
       </header>
 
-      {/* ── 4. Mobile Navigation Drawer ─────────────────────────────────── */}
+      {/* ── 5. Mobile Navigation Drawer ── */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           {/* Backdrop */}

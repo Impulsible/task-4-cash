@@ -31,7 +31,7 @@ const playfair = Playfair_Display({
 });
 
 const siteUrl =
-  process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://task-4-cash.vercel.app/";
+  process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://task-4-cash.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -70,10 +70,10 @@ export const metadata: Metadata = {
       "Find reliable help or earn doing tasks in Lagos. Verified taskers, secure escrow settlement, and transparent reviews.",
     images: [
       {
-        url: "/images/og/og-cover.png",
-        width: 1200,
-        height: 630,
-        alt: "Task 4 Cash — Lagos' Premier Task & Services Marketplace",
+        url: "/favicon.png",
+        width: 512,
+        height: 512,
+        alt: "Task 4 Cash Logo",
       },
     ],
   },
@@ -82,7 +82,7 @@ export const metadata: Metadata = {
     title: "Task 4 Cash — Post a task. Get it done. Get paid.",
     description:
       "Lagos' trusted marketplace for tasks & services. Post a task, hire verified taskers, and release payment only when satisfied.",
-    images: ["/images/og/og-cover.png"],
+    images: ["/favicon.png"],
   },
   robots: {
     index: true,
@@ -98,7 +98,9 @@ export const metadata: Metadata = {
   // ── Unified to /favicon.png across all platforms & devices ────────────────
   icons: {
     icon: [
-      { url: "/favicon.png", type: "image/png" },
+      { url: "/favicon.png", type: "image/png", sizes: "any" },
+      { url: "/favicon.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon.png", sizes: "16x16", type: "image/png" },
     ],
     shortcut: ["/favicon.png"],
     apple: [
@@ -171,6 +173,11 @@ export default function RootLayout({
       className={`${manrope.variable} ${inter.variable} ${playfair.variable}`}
     >
       <head>
+        {/* Explicit direct icon link tags for instant browser recognition */}
+        <link rel="icon" href="/favicon.png" type="image/png" sizes="any" />
+        <link rel="shortcut icon" href="/favicon.png" type="image/png" />
+        <link rel="apple-touch-icon" href="/favicon.png" sizes="180x180" />
+
         {/* Safe JSON-LD Schema in <head> to prevent body hydration warnings */}
         <script
           type="application/ld+json"
