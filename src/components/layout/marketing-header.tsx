@@ -11,10 +11,6 @@ import {
   Plus,
   Briefcase,
   LayoutDashboard,
-  Search,
-  Grid3X3,
-  Users2,
-  HelpCircle,
   ChevronRight,
   ShieldCheck,
   ArrowRight,
@@ -26,7 +22,6 @@ import { cn } from "@/lib/utils";
 interface NavItem {
   href: string;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
   badge?: "live" | "new";
 }
 
@@ -34,30 +29,33 @@ const NAV_LINKS: NavItem[] = [
   {
     href: "/tasks",
     label: "Browse Tasks",
-    icon: Search,
     badge: "live",
   },
   {
     href: "/categories",
     label: "Categories",
-    icon: Grid3X3,
   },
   {
     href: "/taskers",
     label: "Find Taskers",
-    icon: Users2,
   },
   {
     href: "/how-it-works",
     label: "How It Works",
-    icon: HelpCircle,
   },
 ];
 
-/**
- * Subscribes to browser cookie updates safely without triggering
- * cascading re-render warnings or hydration mismatches.
- */
+/* ─── Client Mount / Auth Snapshot (Prevents Hydration Mismatch & ESLint warnings) ─── */
+const emptySubscribe = () => () => {};
+
+function useIsMounted(): boolean {
+  return React.useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+}
+
 function subscribeToAuthEvents(callback: () => void) {
   if (typeof window === "undefined") return () => {};
   window.addEventListener("focus", callback);
@@ -79,35 +77,26 @@ function getServerSnapshot(): boolean {
   return false;
 }
 
-/**
- * Resilient hook supporting both NextAuth & cookie-based sessions
- * in strict compliance with React 19 Hook rules.
- */
-function useSafeAuth(): boolean {
+export function MarketingHeader() {
+  const isMounted = useIsMounted();
   const { status } = useSession();
   const nextAuthAuthed = status === "authenticated";
-
   const cookieAuthed = React.useSyncExternalStore(
     subscribeToAuthEvents,
     getCookieSnapshot,
     getServerSnapshot
   );
 
-  return nextAuthAuthed || cookieAuthed;
-}
-
-export function MarketingHeader() {
-  const isAuthenticated = useSafeAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [scrolled, setScrolled] = React.useState(false);
   const pathname = usePathname();
 
-  // Intent routing for task creation
+  const isAuthenticated = isMounted && (nextAuthAuthed || cookieAuthed);
+
   const postTaskHref = isAuthenticated
     ? "/tasks/create"
     : "/login?redirect=/tasks/create";
 
-  // Dynamic elevation on scroll
   React.useEffect(() => {
     const handleScroll = () => {
       setScrolled(window.scrollY > 8);
@@ -116,7 +105,6 @@ export function MarketingHeader() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Lock body scroll when mobile drawer is open
   React.useEffect(() => {
     if (mobileMenuOpen) {
       document.body.style.overflow = "hidden";
@@ -145,15 +133,15 @@ export function MarketingHeader() {
             <BrandLogo size="md" />
           </div>
 
-          {/* ── 2. Minimalist, Space-Saving Desktop Navigation ── */}
+          {/* ── 2. Desktop Navigation (Center) ── */}
           <nav
-            className="hidden lg:flex items-center gap-5 xl:gap-7"
+            className="hidden lg:flex items-center gap-6 xl:gap-8"
             aria-label="Main Navigation"
           >
             {NAV_LINKS.map((item) => {
               const isActive =
                 pathname === item.href ||
-                (item.href !== "/" && pathname.startsWith(`${item.href}/`));
+                (item.href !== "/" && pathname?.startsWith(`${item.href}/`));
 
               return (
                 <Link
@@ -169,7 +157,6 @@ export function MarketingHeader() {
                 >
                   <span>{item.label}</span>
 
-                  {/* Sleek, space-saving pulsing live dot */}
                   {item.badge === "live" && (
                     <span className="relative flex h-2 w-2 items-center justify-center">
                       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
@@ -177,7 +164,6 @@ export function MarketingHeader() {
                     </span>
                   )}
 
-                  {/* Micro active underline indicator */}
                   {isActive && (
                     <span className="absolute -bottom-1 left-0 right-0 h-0.5 rounded-full bg-brand-600 dark:bg-brand-400" />
                   )}
@@ -186,11 +172,10 @@ export function MarketingHeader() {
             })}
           </nav>
 
-          {/* ── 3. Desktop Actions with Ample Breathing Room (Right) ── */}
+          {/* ── 3. Desktop Actions (Right) ── */}
           <div className="hidden lg:flex items-center gap-2 xl:gap-2.5 shrink-0 ml-6">
             {!isAuthenticated ? (
               <>
-                {/* Supply-Side: Become a Tasker */}
                 <Link
                   href="/become-a-tasker"
                   className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-gold-500/25 bg-gold-500/10 px-3 xl:px-3.5 py-2 text-xs xl:text-sm font-bold text-navy-900 shadow-2xs transition-all duration-150 hover:bg-gold-500/20 hover:border-gold-500/40 hover:text-navy-950 active:scale-[0.98] dark:border-gold-500/30 dark:bg-gold-500/15 dark:text-gold-200"
@@ -199,7 +184,6 @@ export function MarketingHeader() {
                   <span>Become a Tasker</span>
                 </Link>
 
-                {/* Returning Users: Dedicated Sign In Button */}
                 <Link
                   href="/login"
                   className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-navy-900/10 bg-white/70 px-3 xl:px-3.5 py-2 text-xs xl:text-sm font-bold text-navy-900 shadow-2xs transition-all duration-150 hover:border-navy-900/20 hover:bg-white hover:text-navy-950 hover:shadow-xs active:scale-[0.98] dark:border-navy-700 dark:bg-navy-900 dark:text-navy-100 dark:hover:bg-navy-800"
@@ -209,7 +193,6 @@ export function MarketingHeader() {
                 </Link>
               </>
             ) : (
-              /* Authenticated User: Dashboard */
               <Link
                 href="/dashboard"
                 className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-navy-900/8 bg-white/80 px-3.5 py-2 text-xs xl:text-sm font-bold text-navy-900 shadow-2xs transition-all duration-150 hover:bg-white hover:shadow-xs dark:border-navy-700 dark:bg-navy-900 dark:text-navy-100"
@@ -219,7 +202,6 @@ export function MarketingHeader() {
               </Link>
             )}
 
-            {/* Demand-Side CTA: Post a Task */}
             <Link
               href={postTaskHref}
               className="group relative inline-flex items-center justify-center gap-1.5 xl:gap-2 whitespace-nowrap rounded-xl bg-linear-to-b from-brand-500 to-brand-600 px-3.5 xl:px-4.5 py-2 xl:py-2.5 text-xs xl:text-sm font-bold text-white shadow-sm shadow-brand-900/20 ring-1 ring-inset ring-white/25 transition-all duration-200 hover:from-brand-600 hover:to-brand-700 hover:shadow-md hover:shadow-brand-900/30 active:scale-[0.97]"
@@ -231,20 +213,12 @@ export function MarketingHeader() {
             </Link>
           </div>
 
-          {/* ── 4. Mobile Header Controls ── */}
-          <div className="flex items-center gap-2 lg:hidden">
-            <Link
-              href={postTaskHref}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-linear-to-b from-brand-500 to-brand-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs ring-1 ring-inset ring-white/20 transition-all hover:from-brand-600 hover:to-brand-700 active:scale-[0.97]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Post Task</span>
-            </Link>
-
+          {/* ── 4. Mobile Header Controls (Clean: Only Hamburger) ── */}
+          <div className="flex items-center lg:hidden">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-navy-900/10 bg-white p-1.5 text-navy-800 shadow-2xs transition-colors hover:bg-navy-50 active:scale-[0.95] focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-navy-800 dark:bg-navy-900 dark:text-navy-100"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-navy-900/10 bg-white p-2 text-navy-800 shadow-2xs transition-colors hover:bg-navy-50 active:scale-[0.95] focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-navy-800 dark:bg-navy-900 dark:text-navy-100"
               aria-expanded={mobileMenuOpen}
               aria-label="Toggle navigation menu"
             >
@@ -261,14 +235,12 @@ export function MarketingHeader() {
       {/* ── 5. Mobile Navigation Drawer ── */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          {/* Backdrop */}
           <div
             className="fixed inset-0 bg-navy-950/60 backdrop-blur-xs transition-opacity duration-200 animate-in fade-in"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
 
-          {/* Drawer Menu */}
           <div className="fixed inset-x-0 top-16 sm:top-18 z-50 max-h-[calc(100dvh-4.5rem)] overflow-y-auto border-b border-navy-900/10 bg-white px-5 py-6 shadow-2xl dark:border-navy-800 dark:bg-navy-950 animate-in slide-in-from-top-2 duration-200">
             {/* Quick Hero Banner inside mobile menu */}
             <div className="mb-5 rounded-2xl bg-linear-to-br from-navy-900 via-navy-800 to-navy-950 p-4 text-white shadow-md">
@@ -303,8 +275,7 @@ export function MarketingHeader() {
                 {NAV_LINKS.map((item) => {
                   const isActive =
                     pathname === item.href ||
-                    (item.href !== "/" && pathname.startsWith(`${item.href}/`));
-                  const Icon = item.icon;
+                    (item.href !== "/" && pathname?.startsWith(`${item.href}/`));
 
                   return (
                     <Link
@@ -318,19 +289,7 @@ export function MarketingHeader() {
                           : "text-navy-800 hover:bg-navy-50 dark:text-navy-200 dark:hover:bg-navy-900"
                       )}
                     >
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={cn(
-                            "flex h-8 w-8 items-center justify-center rounded-lg",
-                            isActive
-                              ? "bg-brand-600 text-white"
-                              : "bg-navy-100/70 text-navy-700 dark:bg-navy-800 dark:text-navy-300"
-                          )}
-                        >
-                          <Icon className="h-4 w-4" />
-                        </div>
-                        <span>{item.label}</span>
-                      </div>
+                      <span>{item.label}</span>
 
                       {item.badge === "live" ? (
                         <span className="flex items-center gap-1 rounded-full bg-brand-500/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-brand-700 dark:bg-brand-400/20 dark:text-brand-300">
