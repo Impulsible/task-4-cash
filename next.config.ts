@@ -4,9 +4,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
 
   // Enable Next.js 16 Cache Components ('use cache' directive)
-  experimental: {
-    cacheComponents: true,
-  },
+  cacheComponents: true,
 
   // Lagos marketplace image domains (Cloudinary user uploads + Unsplash stock assets)
   images: {
@@ -24,10 +22,15 @@ const nextConfig: NextConfig = {
         hostname: "images.unsplash.com",
         pathname: "/**",
       },
+      {
+        protocol: "https",
+        hostname: "avatar.vercel.sh",
+        pathname: "/**",
+      },
     ],
   },
 
-  // Security headers per Section 13 specs
+  // Security headers
   async headers() {
     return [
       {
