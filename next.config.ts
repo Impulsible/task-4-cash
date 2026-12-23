@@ -30,7 +30,7 @@ const nextConfig: NextConfig = {
     ],
   },
 
-  // Security headers
+  // Security headers conforming to NDPA 2023 & financial safety standards
   async headers() {
     return [
       {

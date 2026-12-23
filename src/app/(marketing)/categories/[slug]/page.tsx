@@ -1,5 +1,4 @@
-﻿/* eslint-disable @typescript-eslint/no-unused-vars */
-import { Suspense } from 'react';
+﻿import { Suspense } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
@@ -14,7 +13,6 @@ import {
   ShieldCheck,
   ShieldAlert,
   MapPin,
-  Calendar,
   ArrowRight,
   PlusCircle,
   CheckCircle2,
@@ -25,17 +23,121 @@ import {
   HelpCircle,
 } from 'lucide-react';
 
-/* ─── Deterministic Date Formatter ─── */
-function formatTaskDate(date: Date | null | undefined): string {
-  if (!date) return 'Recently';
+/* ─── Canonical Lagos Categories Fallback & Static Params ─── */
+const CANONICAL_CATEGORY_SLUGS = [
+  'home-cleaning',
+  'ac-repair-installation',
+  'electrical-wiring',
+  'plumbing-drainage',
+  'generator-repair-solar',
+  'carpentry-furniture',
+  'painting-masonry',
+  'dispatch-errands',
+  'laundry-dry-cleaning',
+  'moving-relocation',
+  'auto-mechanic-towing',
+  'tech-cctv-installation',
+] as const;
+
+interface CategoryFallback {
+  name: string;
+  description: string;
+  isHighRisk: boolean;
+}
+
+const CANONICAL_CATEGORIES: Record<string, CategoryFallback> = {
+  'home-cleaning': {
+    name: 'Home & Office Cleaning',
+    description:
+      'Deep residential cleaning, post-construction cleanup, fumigation, and weekly office janitorial services across Lagos.',
+    isHighRisk: false,
+  },
+  'ac-repair-installation': {
+    name: 'AC Repair & Servicing',
+    description:
+      'Inverter AC diagnostics, refrigerant gas refilling, split unit installation, and routine maintenance.',
+    isHighRisk: true,
+  },
+  'electrical-wiring': {
+    name: 'Electrical & Inverter Wiring',
+    description:
+      'Certified residential rewiring, distribution board repairs, changeover switch setup, and solar inverter integration.',
+    isHighRisk: true,
+  },
+  'plumbing-drainage': {
+    name: 'Plumbing & Water Systems',
+    description:
+      'Water pump installation, overhead tank piping, leak detection, drainage clearing, and bathroom fixture fitting.',
+    isHighRisk: true,
+  },
+  'generator-repair-solar': {
+    name: 'Generator & Solar Maintenance',
+    description:
+      'Diesel and petrol generator overhauling, soundproof servicing, solar panel array mounting, and battery bank maintenance.',
+    isHighRisk: true,
+  },
+  'carpentry-furniture': {
+    name: 'Carpentry & Woodwork',
+    description:
+      'Custom kitchen cabinets, wardrobe construction, door hanging, wooden bed repairs, and bespoke Lagos woodwork.',
+    isHighRisk: false,
+  },
+  'painting-masonry': {
+    name: 'Painting & POP Ceiling',
+    description:
+      'Interior and exterior wall painting, screeding, POP ceiling casting, tile laying, and masonry restoration.',
+    isHighRisk: false,
+  },
+  'dispatch-errands': {
+    name: 'Dispatch Riders & Errands',
+    description:
+      'Same-day parcel delivery, grocery market sourcing, document drops, and logistics across Island and Mainland.',
+    isHighRisk: false,
+  },
+  'laundry-dry-cleaning': {
+    name: 'Laundry & Dry Cleaning',
+    description:
+      'Wash, dry, press, stain removal, and bulk linen laundry with scheduled doorstep pickup and drop-off.',
+    isHighRisk: false,
+  },
+  'moving-relocation': {
+    name: 'Relocation & Heavy Lifting',
+    description:
+      'Apartment moving, office relocation, furniture dismantling, loading vans, and careful packing assistance.',
+    isHighRisk: false,
+  },
+  'auto-mechanic-towing': {
+    name: 'Auto Mechanic & Towing',
+    description:
+      'Mobile engine diagnostics, brake replacement, electrical troubleshooting, and emergency breakdown towing in Lagos.',
+    isHighRisk: true,
+  },
+  'tech-cctv-installation': {
+    name: 'Tech & CCTV Installation',
+    description:
+      'Smart security camera mounting, Starlink/Wi-Fi router setup, TV wall mounting, and biometric access control.',
+    isHighRisk: true,
+  },
+};
+
+/* ─── Static Prerender Generation ─── */
+export async function generateStaticParams() {
   try {
-    return new Intl.DateTimeFormat('en-NG', {
-      month: 'short',
-      day: 'numeric',
-    }).format(new Date(date));
-  } catch {
-    return 'Recently';
+    const dbCategories = await db
+      .select({ slug: categories.slug })
+      .from(categories)
+      .where(eq(categories.isActive, true));
+
+    if (dbCategories.length > 0) {
+      return dbCategories.map((c: { slug: string }) => ({
+        slug: c.slug,
+      }));
+    }
+  } catch (error) {
+    console.warn('[STATIC_PARAMS] DB not ready during build; using canonical slugs:', error);
   }
+
+  return CANONICAL_CATEGORY_SLUGS.map((slug) => ({ slug }));
 }
 
 /* ─── Cached Database Queries ─── */
@@ -58,11 +160,25 @@ async function getCategoryBySlug(slug: string) {
       .where(eq(categories.slug, slug))
       .limit(1);
 
-    return category ?? null;
+    if (category) return category;
   } catch (error) {
     console.error(`[DATABASE_ERROR] Failed to fetch category "${slug}":`, error);
-    return null;
   }
+
+  // Graceful fallback to canonical definition during seeding or initial cold-start
+  const fallback = CANONICAL_CATEGORIES[slug];
+  if (fallback) {
+    return {
+      id: slug,
+      name: fallback.name,
+      slug: slug,
+      description: fallback.description,
+      isHighRisk: fallback.isHighRisk,
+      isActive: true,
+    };
+  }
+
+  return null;
 }
 
 async function getOpenTasksForCategory(categoryId: string) {
@@ -166,7 +282,7 @@ async function CategoryContent({
       <nav aria-label="Breadcrumb" className="text-xs font-medium text-slate-500">
         <ol className="flex items-center space-x-1.5 sm:space-x-2">
           <li>
-            <Link href="/" className="hover:text-brand transition-colors">
+            <Link href="/" className="hover:text-brand-600 transition-colors">
               Home
             </Link>
           </li>
@@ -174,22 +290,21 @@ async function CategoryContent({
             <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
           </li>
           <li>
-            <Link href="/categories" className="hover:text-brand transition-colors">
+            <Link href="/categories" className="hover:text-brand-600 transition-colors">
               Categories
             </Link>
           </li>
           <li>
             <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
           </li>
-          <li className="font-semibold text-navy truncate max-w-40 sm:max-w-none" aria-current="page">
+          <li className="font-semibold text-navy-950 truncate max-w-40 sm:max-w-none" aria-current="page">
             {category.name}
           </li>
         </ol>
       </nav>
 
       {/* ── Category Hero Banner (Mobile-First) ── */}
-      <section className="relative overflow-hidden rounded-3xl bg-navy text-white shadow-xl">
-        {/* Real photography background */}
+      <section className="relative overflow-hidden rounded-3xl bg-navy-950 text-white shadow-xl">
         <div className="relative h-64 sm:h-80 lg:h-96 w-full">
           <Image
             src={catalog.heroImage || catalog.cardImage}
@@ -199,12 +314,12 @@ async function CategoryContent({
             sizes="(max-width: 768px) 100vw, (max-width: 1280px) 90vw, 1200px"
             className="object-cover brightness-75"
           />
-          <div className="absolute inset-0 bg-linear-to-t from-navy via-navy/60 to-navy/20" />
+          <div className="absolute inset-0 bg-linear-to-t from-navy-950 via-navy-950/60 to-navy-950/20" />
 
           {/* Overlay Content */}
           <div className="absolute inset-0 flex flex-col justify-end p-5 sm:p-8 lg:p-10">
             <div className="flex flex-wrap items-center gap-2 mb-3">
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-2.5 py-1 text-xs font-bold text-white shadow-xs">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-bold text-white shadow-xs">
                 <CategoryIcon className="h-3.5 w-3.5" />
                 <span>{catalog.badge}</span>
               </span>
@@ -229,7 +344,7 @@ async function CategoryContent({
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
                 href={`/login?redirect=/tasks/create?category=${category.slug}`}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-emerald-800 active:scale-[0.98]"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-brand-700 active:scale-[0.98]"
               >
                 <PlusCircle className="h-4 w-4" />
                 <span>Post a Task in this Category</span>
@@ -256,9 +371,9 @@ async function CategoryContent({
             {catalog.popularSubServices.map((service, index) => (
               <span
                 key={index}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-navy shadow-2xs"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-navy-950 shadow-2xs"
               >
-                <CheckCircle2 className="h-3.5 w-3.5 text-brand" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-brand-600" />
                 <span>{service}</span>
               </span>
             ))}
@@ -268,7 +383,7 @@ async function CategoryContent({
 
       {/* ── High-Risk Regulatory Compliance Banner ── */}
       {category.isHighRisk && (
-        <section className="rounded-2xl border border-gold/40 bg-gold/10 p-4 sm:p-6 text-navy">
+        <section className="rounded-2xl border border-gold-400/40 bg-gold-400/10 p-4 sm:p-6 text-navy-950">
           <div className="flex items-start gap-3">
             <ShieldAlert className="h-5 w-5 shrink-0 text-amber-700 mt-0.5" />
             <div className="space-y-1">
@@ -290,10 +405,10 @@ async function CategoryContent({
         <section className="lg:col-span-8 space-y-6">
           <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
             <div className="flex items-center gap-2">
-              <h2 className="font-heading text-xl font-bold text-navy">
+              <h2 className="font-heading text-xl font-bold text-navy-950">
                 Open Tasks in Lagos
               </h2>
-              <span className="rounded-full bg-brand/10 px-2.5 py-0.5 text-xs font-extrabold text-brand tabular-nums">
+              <span className="rounded-full bg-brand-500/10 px-2.5 py-0.5 text-xs font-extrabold text-brand-700 tabular-nums">
                 {openTasks.length}
               </span>
             </div>
@@ -307,17 +422,17 @@ async function CategoryContent({
             /* ── Empty State ── */
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 sm:p-12 text-center shadow-xs">
               <FolderOpen className="mx-auto h-12 w-12 text-slate-300" />
-              <h3 className="font-heading mt-4 text-base font-bold text-navy sm:text-lg">
+              <h3 className="font-heading mt-4 text-base font-bold text-navy-950 sm:text-lg">
                 No open tasks in {category.name} right now
               </h3>
               <p className="mx-auto mt-2 max-w-sm text-xs text-slate-500 leading-relaxed sm:text-sm">
-                Need something done? Be the first to request a quote. Verified Lagos taskers are waiting to submit competitive offers.
+                Need something done? Be the first to request a quote. Verified Lagos taskers are ready to submit competitive offers.
               </p>
 
               <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <Link
                   href={`/login?redirect=/tasks/create?category=${category.slug}`}
-                  className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 transition"
+                  className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-xs font-bold text-white shadow-xs hover:bg-brand-700 transition"
                 >
                   <PlusCircle className="h-4 w-4" />
                   <span>Post the First Task</span>
@@ -325,9 +440,9 @@ async function CategoryContent({
 
                 <Link
                   href="/tasks"
-                  className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-xs font-semibold text-navy hover:bg-slate-100 transition"
+                  className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-xs font-semibold text-navy-950 hover:bg-slate-100 transition"
                 >
-                  <Zap className="h-3.5 w-3.5 text-gold" />
+                  <Zap className="h-3.5 w-3.5 text-gold-500" />
                   <span>Browse All Active Tasks</span>
                 </Link>
               </div>
@@ -352,13 +467,13 @@ async function CategoryContent({
                 return (
                   <article
                     key={task.id}
-                    className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md"
+                    className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-brand-500/50 hover:shadow-md"
                   >
                     <div>
                       {/* Top Meta Strip */}
                       <div className="flex items-center justify-between text-xs text-slate-500">
                         <span className="inline-flex items-center gap-1 font-medium capitalize text-slate-600">
-                          <MapPin className="h-3.5 w-3.5 text-brand" />
+                          <MapPin className="h-3.5 w-3.5 text-brand-600" />
                           <span>{task.city || 'Lagos'}</span>
                         </span>
                         <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600">
@@ -368,7 +483,7 @@ async function CategoryContent({
 
                       {/* Title */}
                       <Link href={`/tasks/${task.id}`} className="block mt-2.5 focus:outline-none">
-                        <h3 className="font-heading text-base font-bold text-navy line-clamp-2 transition-colors group-hover:text-brand">
+                        <h3 className="font-heading text-base font-bold text-navy-950 line-clamp-2 transition-colors group-hover:text-brand-600">
                           {task.title}
                         </h3>
                       </Link>
@@ -385,14 +500,14 @@ async function CategoryContent({
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                           Client Budget
                         </span>
-                        <p className="font-heading text-sm font-extrabold text-navy tabular-nums">
+                        <p className="font-heading text-sm font-extrabold text-navy-950 tabular-nums">
                           {budgetDisplay}
                         </p>
                       </div>
 
                       <Link
                         href={`/tasks/${task.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-navy px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+                        className="inline-flex items-center gap-1 rounded-lg bg-navy-950 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
                       >
                         <span>View Task</span>
                         <ArrowRight className="h-3 w-3" />
@@ -409,15 +524,15 @@ async function CategoryContent({
         <aside className="lg:col-span-4 space-y-6">
           {/* Trust Safeguards Box */}
           <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-4">
-            <h3 className="font-heading text-sm font-bold uppercase tracking-wider text-navy">
+            <h3 className="font-heading text-sm font-bold uppercase tracking-wider text-navy-950">
               Task 4 Cash Guarantee
             </h3>
 
             <div className="space-y-3.5 text-xs text-slate-600">
               <div className="flex items-start gap-2.5">
-                <Lock className="h-4 w-4 shrink-0 text-brand mt-0.5" />
+                <Lock className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" />
                 <div>
-                  <p className="font-bold text-navy">100% Escrow Protection</p>
+                  <p className="font-bold text-navy-950">100% Escrow Protection</p>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     Your deposit is held safely in escrow and released only after you verify task completion.
                   </p>
@@ -425,9 +540,9 @@ async function CategoryContent({
               </div>
 
               <div className="flex items-start gap-2.5">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-brand mt-0.5" />
+                <ShieldCheck className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" />
                 <div>
-                  <p className="font-bold text-navy">Verified Identities</p>
+                  <p className="font-bold text-navy-950">Verified Identities</p>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     Taskers undergo national identity (NIN) and telephone verification checks.
                   </p>
@@ -435,9 +550,9 @@ async function CategoryContent({
               </div>
 
               <div className="flex items-start gap-2.5">
-                <MapPin className="h-4 w-4 shrink-0 text-brand mt-0.5" />
+                <MapPin className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" />
                 <div>
-                  <p className="font-bold text-navy">Lagos Metro Coverage</p>
+                  <p className="font-bold text-navy-950">Lagos Metro Coverage</p>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     Direct access to local taskers across Lekki, Ikeja, Victoria Island, Yaba, Surulere, and Ajah.
                   </p>
@@ -448,7 +563,7 @@ async function CategoryContent({
             <div className="border-t border-slate-100 pt-4">
               <Link
                 href={`/login?redirect=/tasks/create?category=${category.slug}`}
-                className="w-full inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition"
+                className="w-full inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-navy-950 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition"
               >
                 <PlusCircle className="h-4 w-4" />
                 <span>Post in {category.name}</span>
@@ -458,8 +573,8 @@ async function CategoryContent({
 
           {/* Need Help Box */}
           <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-5 text-xs text-slate-600">
-            <div className="flex items-center gap-2 font-bold text-navy">
-              <HelpCircle className="h-4 w-4 text-brand" />
+            <div className="flex items-center gap-2 font-bold text-navy-950">
+              <HelpCircle className="h-4 w-4 text-brand-600" />
               <span>Questions about this service?</span>
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed">
@@ -467,7 +582,7 @@ async function CategoryContent({
             </p>
             <Link
               href="/categories"
-              className="mt-3 inline-block font-bold text-brand hover:underline"
+              className="mt-3 inline-block font-bold text-brand-600 hover:underline"
             >
               Browse all categories &rarr;
             </Link>
@@ -483,18 +598,12 @@ function CategorySkeleton() {
   return (
     <div className="space-y-10 animate-pulse">
       <div className="h-4 w-48 rounded bg-slate-200" />
-
-      {/* Hero Banner Skeleton */}
       <div className="h-64 sm:h-80 w-full rounded-3xl bg-slate-200" />
-
-      {/* Sub-services Tag Skeleton */}
       <div className="flex gap-2">
         <div className="h-8 w-28 rounded-xl bg-slate-200" />
         <div className="h-8 w-32 rounded-xl bg-slate-200" />
         <div className="h-8 w-24 rounded-xl bg-slate-200" />
       </div>
-
-      {/* Grid Skeleton */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="lg:col-span-8 space-y-4">
           <div className="h-6 w-40 rounded bg-slate-200" />
@@ -513,7 +622,6 @@ function CategorySkeleton() {
             ))}
           </div>
         </div>
-
         <div className="lg:col-span-4">
           <div className="h-64 rounded-2xl bg-slate-200" />
         </div>
@@ -529,12 +637,12 @@ export default function CategoryPage({
   params: Promise<{ slug: string }>;
 }) {
   return (
-    <main className="min-h-screen bg-cream py-8 sm:py-12">
+    <div className="min-h-screen bg-cream py-8 sm:py-12">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <Suspense fallback={<CategorySkeleton />}>
           <CategoryContent params={params} />
         </Suspense>
       </div>
-    </main>
+    </div>
   );
 }
