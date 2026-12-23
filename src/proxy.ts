@@ -2,10 +2,10 @@
 import type { NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
 
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // 1. PUBLIC TASK ROUTES (Allow anyone to browse tasks and view details)
+  // 1. PUBLIC TASK ROUTES (Allow anyone to browse tasks and search)
   // Only protect creating or editing tasks
   const isProtectedTaskRoute =
     pathname === '/tasks/create' ||
@@ -29,12 +29,12 @@ export async function middleware(req: NextRequest) {
   // 4. ADMIN PROTECTED ROUTES
   const isAdminRoute = pathname.startsWith('/admin');
 
-  // If it's a public route (like /, /tasks, /tasks/[id], /categories, etc.), let them through
+  // Allow public access to /, /tasks, /tasks/[id], /categories, /login, /register, etc.
   if (!isCustomerRoute && !isTaskerRoute && !isAdminRoute) {
     return NextResponse.next();
   }
 
-  // 5. CHECK AUTHENTICATION FOR PROTECTED ROUTES
+  // 5. CHECK AUTH TOKEN
   const token = await getToken({
     req,
     secret: process.env.AUTH_SECRET,
@@ -49,7 +49,7 @@ export async function middleware(req: NextRequest) {
 
   const roles = (token.roles as string[] | undefined) ?? [];
 
-  // 6. ROLE AUTHORIZATION FOR ADMIN ROUTES
+  // 6. ROLE CHECK FOR ADMIN
   if (isAdminRoute) {
     if (!roles.some((r) => ['admin', 'support', 'moderator', 'finance'].includes(r))) {
       return NextResponse.redirect(new URL('/', req.url));
@@ -58,6 +58,10 @@ export async function middleware(req: NextRequest) {
 
   return NextResponse.next();
 }
+
+// Export default and middleware alias to satisfy Turbopack in Next.js 16
+export default proxy;
+export { proxy as middleware };
 
 export const config = {
   matcher: [
