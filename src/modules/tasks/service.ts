@@ -1,40 +1,46 @@
-﻿import { eq, and } from 'drizzle-orm';
+﻿import { eq, and, desc } from 'drizzle-orm';
 import { db } from '@/db';
-import { tasks, taskImages, categories, users } from '@/db/schema';
+import { tasks, categories, users } from '@/db/schema';
 import type { CreateTaskInput, UpdateTaskInput } from './schemas';
 import { isEditableStatus, isCancellableStatus } from './state-machine';
 
-export async function getTaskForOwner(taskId: string, customerId: string) {
-  const [task] = await db
-    .select()
-    .from(tasks)
-    .where(and(eq(tasks.id, taskId), eq(tasks.customerId, customerId)))
-    .limit(1);
-  return task ?? null;
+function parseMediaUrls(media: unknown): string[] {
+  if (!media) return [];
+  if (Array.isArray(media)) {
+    return media
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter((url) => url.length > 0);
+  }
+  if (typeof media === 'string') {
+    const trimmed = media.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map((item) => (typeof item === 'string' ? item.trim() : ''))
+            .filter((url) => url.length > 0);
+        }
+      } catch {}
+    }
+    if (trimmed.includes(',') && !trimmed.startsWith('data:')) {
+      return trimmed.split(',').map((s) => s.trim()).filter(Boolean);
+    }
+    return [trimmed];
+  }
+  return [];
 }
 
-export async function getTaskWithRelations(taskId: string) {
-  const [task] = await db
+export async function getTaskById(taskId: string, userId?: string) {
+  const result = await db
     .select({
-      id: tasks.id,
-      title: tasks.title,
-      description: tasks.description,
-      status: tasks.status,
-      type: tasks.type,
-      budgetMin: tasks.budgetMin,
-      budgetMax: tasks.budgetMax,
-      currency: tasks.currency,
-      city: tasks.city,
-      state: tasks.state,
-      location: tasks.location,
-      scheduledDate: tasks.scheduledDate,
-      deadline: tasks.deadline,
-      publishedAt: tasks.publishedAt,
-      customerId: tasks.customerId,
-      categoryId: tasks.categoryId,
-      categoryName: categories.name,
-      categorySlug: categories.slug,
-      customerName: users.name,
+      task: tasks,
+      category: categories,
+      user: {
+        id: users.id,
+        email: users.email,
+      },
     })
     .from(tasks)
     .leftJoin(categories, eq(tasks.categoryId, categories.id))
@@ -42,114 +48,177 @@ export async function getTaskWithRelations(taskId: string) {
     .where(eq(tasks.id, taskId))
     .limit(1);
 
-  if (!task) return null;
+  if (!result || result.length === 0) {
+    return null;
+  }
 
-  const images = await db
-    .select()
-    .from(taskImages)
-    .where(eq(taskImages.taskId, taskId))
-    .orderBy(taskImages.sortOrder);
+  const { task, category, user } = result[0];
 
-  return { ...task, images };
+  if (userId && task.customerId !== userId) {
+    return null;
+  }
+
+  return {
+    ...task,
+    category,
+    user,
+    mediaUrls: parseMediaUrls(task.mediaUrls),
+  };
 }
 
-export async function createTask(customerId: string, input: CreateTaskInput) {
-  const now = new Date();
-  const shouldPublish = input.publishNow === true;
+export async function getTaskForOwner(taskId: string, userId: string) {
+  return getTaskById(taskId, userId);
+}
 
-  const [created] = await db
-    .insert(tasks)
-    .values({
-      customerId,
-      categoryId: input.categoryId,
-      title: input.title,
-      description: input.description,
-      type: input.type,
-      budgetMin: input.budgetMin ?? null,
-      budgetMax: input.budgetMax ?? null,
-      city: input.city || null,
-      state: input.state || null,
-      location: input.location || null,
-      scheduledDate: input.scheduledDate ? new Date(input.scheduledDate) : null,
-      deadline: input.deadline ? new Date(input.deadline) : null,
-      status: shouldPublish ? 'open' : 'draft',
-      publishedAt: shouldPublish ? now : null,
+export async function listUserTasks(userId: string) {
+  const userTasks = await db
+    .select({
+      task: tasks,
+      category: categories,
     })
+    .from(tasks)
+    .leftJoin(categories, eq(tasks.categoryId, categories.id))
+    .where(eq(tasks.customerId, userId))
+    .orderBy(desc(tasks.createdAt));
+
+  return userTasks.map(({ task, category }) => ({
+    ...task,
+    category,
+    mediaUrls: parseMediaUrls(task.mediaUrls),
+  }));
+}
+
+export async function createTask(userId: string, input: CreateTaskInput) {
+  const rawInput = input as Record<string, unknown>;
+  const rawMedia = rawInput.mediaUrls || rawInput.images || [];
+  const safeMedia = Array.isArray(rawMedia)
+    ? rawMedia.map((m) => String(m).trim()).filter(Boolean)
+    : [];
+
+  const valuesToInsert: Record<string, unknown> = {
+    customerId: userId,
+    title: input.title,
+    description: input.description,
+    categoryId: input.categoryId || null,
+    type: input.type || 'physical',
+    budgetMin: input.budgetMin != null ? String(input.budgetMin) : null,
+    budgetMax: input.budgetMax != null ? String(input.budgetMax) : null,
+    city: input.city || null,
+    state: input.state || null,
+    location: (rawInput.location as string) || null,
+    mediaUrls: safeMedia,
+    status: 'open',
+  };
+
+  const [newTask] = await db
+     
+    .insert(tasks)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .values(valuesToInsert as any)
     .returning();
 
-  return created;
+  return newTask;
 }
 
-export async function updateTask(
-  taskId: string,
-  customerId: string,
-  input: UpdateTaskInput
-) {
-  const existing = await getTaskForOwner(taskId, customerId);
-  if (!existing) throw new Error('NOT_FOUND');
-  if (!isEditableStatus(existing.status)) throw new Error('NOT_EDITABLE');
+export async function updateTask(taskId: string, userId: string, input: UpdateTaskInput) {
+  const existing = await getTaskById(taskId, userId);
+  if (!existing) {
+    throw new Error('Task not found or access denied');
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  if (!isEditableStatus(existing.status as any)) {
+    throw new Error(`Cannot edit a task in '${existing.status}' status`);
+  }
+
+  const rawInput = input as Record<string, unknown>;
+  const valuesToUpdate: Record<string, unknown> = {
+    updatedAt: new Date(),
+  };
+
+  if (input.title !== undefined) valuesToUpdate.title = input.title;
+  if (input.description !== undefined) valuesToUpdate.description = input.description;
+  if (input.categoryId !== undefined) valuesToUpdate.categoryId = input.categoryId;
+  if (input.type !== undefined) valuesToUpdate.type = input.type;
+  if (input.budgetMin !== undefined) valuesToUpdate.budgetMin = input.budgetMin != null ? String(input.budgetMin) : null;
+  if (input.budgetMax !== undefined) valuesToUpdate.budgetMax = input.budgetMax != null ? String(input.budgetMax) : null;
+  if (input.city !== undefined) valuesToUpdate.city = input.city;
+  if (input.state !== undefined) valuesToUpdate.state = input.state;
+  if (rawInput.location !== undefined) valuesToUpdate.location = rawInput.location;
+
+  if (rawInput.mediaUrls !== undefined || rawInput.images !== undefined) {
+    const rawMedia = rawInput.mediaUrls !== undefined ? rawInput.mediaUrls : rawInput.images;
+    valuesToUpdate.mediaUrls = Array.isArray(rawMedia)
+      ? rawMedia.map((m) => String(m).trim()).filter(Boolean)
+      : existing.mediaUrls;
+  }
 
   const [updated] = await db
+    .update(tasks)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .set(valuesToUpdate as any)
+    .where(and(eq(tasks.id, taskId), eq(tasks.customerId, userId)))
+    .returning();
+
+  return updated;
+}
+
+export async function publishTask(taskId: string, userId: string) {
+  const existing = await getTaskById(taskId, userId);
+  if (!existing) {
+    throw new Error('Task not found or access denied');
+  }
+
+  const [published] = await db
     .update(tasks)
     .set({
-      title: input.title ?? existing.title,
-      description: input.description ?? existing.description,
-      categoryId: input.categoryId ?? existing.categoryId,
-      type: input.type ?? existing.type,
-      budgetMin: input.budgetMin !== undefined ? input.budgetMin : existing.budgetMin,
-      budgetMax: input.budgetMax !== undefined ? input.budgetMax : existing.budgetMax,
-      city: input.city !== undefined ? input.city || null : existing.city,
-      state: input.state !== undefined ? input.state || null : existing.state,
-      location: input.location !== undefined ? input.location || null : existing.location,
-      scheduledDate: input.scheduledDate
-        ? new Date(input.scheduledDate)
-        : existing.scheduledDate,
-      deadline: input.deadline ? new Date(input.deadline) : existing.deadline,
+      status: 'open',
+      publishedAt: new Date(),
+      updatedAt: new Date(),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any)
+    .where(and(eq(tasks.id, taskId), eq(tasks.customerId, userId)))
+    .returning();
+
+  return published;
+}
+
+export async function cancelTask(taskId: string, userId: string) {
+  const existing = await getTaskById(taskId, userId);
+  if (!existing) {
+    throw new Error('Task not found or access denied');
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  if (!isCancellableStatus(existing.status as any)) {
+    throw new Error(`Cannot cancel a task in '${existing.status}' status`);
+  }
+
+  const [cancelled] = await db
+    .update(tasks)
+    .set({
+      status: 'cancelled',
       updatedAt: new Date(),
     })
-    .where(eq(tasks.id, taskId))
+    .where(and(eq(tasks.id, taskId), eq(tasks.customerId, userId)))
     .returning();
 
-  return updated;
+  return cancelled;
 }
 
-export async function publishTask(taskId: string, customerId: string) {
-  const existing = await getTaskForOwner(taskId, customerId);
-  if (!existing) throw new Error('NOT_FOUND');
-  if (existing.status !== 'draft') throw new Error('NOT_DRAFT');
-
-  const [updated] = await db
-    .update(tasks)
-    .set({ status: 'open', publishedAt: new Date(), updatedAt: new Date() })
-    .where(eq(tasks.id, taskId))
-    .returning();
-
-  return updated;
-}
-
-export async function cancelTask(taskId: string, customerId: string) {
-  const existing = await getTaskForOwner(taskId, customerId);
-  if (!existing) throw new Error('NOT_FOUND');
-  if (!isCancellableStatus(existing.status)) throw new Error('NOT_CANCELLABLE');
-
-  const [updated] = await db
-    .update(tasks)
-    .set({ status: 'cancelled', closedAt: new Date(), updatedAt: new Date() })
-    .where(eq(tasks.id, taskId))
-    .returning();
-
-  return updated;
-}
-
-export async function deleteDraft(taskId: string, customerId: string) {
-  const existing = await getTaskForOwner(taskId, customerId);
-  if (!existing) throw new Error('NOT_FOUND');
-  if (existing.status !== 'draft') throw new Error('NOT_DRAFT');
+export async function deleteTask(taskId: string, userId: string) {
+  const existing = await getTaskById(taskId, userId);
+  if (!existing) {
+    throw new Error('Task not found or access denied');
+  }
 
   await db
-    .update(tasks)
-    .set({ deletedAt: new Date() })
-    .where(eq(tasks.id, taskId));
+    .delete(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.customerId, userId)));
 
-  return { deleted: true };
+  return { success: true };
+}
+
+export async function deleteDraft(taskId: string, userId: string) {
+  return deleteTask(taskId, userId);
 }

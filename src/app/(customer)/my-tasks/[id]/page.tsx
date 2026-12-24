@@ -1,193 +1,249 @@
-﻿import { Suspense } from 'react';
+﻿import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
-import { tasks, taskImages, categories } from '@/db/schema';
+import { tasks, categories } from '@/db/schema';
 import { getCurrentUser } from '@/lib/auth/session';
-import { formatMoney } from '@/lib/payments/money';
 import { TaskActions } from '@/components/shared/task-actions';
+import {
+  MapPin,
+  Calendar,
+  Clock,
+  ArrowLeft,
+  Tag,
+  ShieldCheck,
+  Film,
+  Eye,
+} from 'lucide-react';
+import { formatDistanceToNow, format } from 'date-fns';
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
-  const [t] = await db
-    .select({ title: tasks.title })
-    .from(tasks)
-    .where(eq(tasks.id, id))
-    .limit(1);
-  return { title: t ? `${t.title} — Task 4 Cash` : 'Task — Task 4 Cash' };
+function parseMediaUrls(media: unknown): string[] {
+  if (!media) return [];
+  if (Array.isArray(media)) {
+    return media
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter((url) => url.length > 0);
+  }
+  if (typeof media === 'string') {
+    const trimmed = media.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map((item) => (typeof item === 'string' ? item.trim() : ''))
+            .filter((url) => url.length > 0);
+        }
+      } catch {}
+    }
+    if (trimmed.includes(',') && !trimmed.startsWith('data:')) {
+      return trimmed.split(',').map((s) => s.trim()).filter(Boolean);
+    }
+    return [trimmed];
+  }
+  return [];
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  draft: 'Draft',
-  open: 'Open',
-  reviewing_applications: 'Reviewing applications',
-  assigned: 'Assigned',
-  in_progress: 'In progress',
-  submitted_for_completion: 'Submitted for completion',
-  completed: 'Completed',
-  disputed: 'Disputed',
-  cancelled: 'Cancelled',
-  expired: 'Expired',
-};
+function normalizeNaira(val: unknown): number {
+  if (val == null) return 0;
+  if (typeof val === 'number') {
+    if (isNaN(val) || val <= 0) return 0;
+    if (val > 0 && val <= 500) return Math.round(val * 100);
+    if (val >= 500000) return Math.round(val / 100);
+    return Math.round(val);
+  }
+  const str = String(val).trim().toLowerCase().replace(/[₦$£€,\s]/g, '');
+  if (str.endsWith('k')) {
+    const base = parseFloat(str.replace(/k/g, ''));
+    return isNaN(base) ? 0 : Math.round(base * 1000);
+  }
+  if (str.endsWith('m')) {
+    const base = parseFloat(str.replace(/m/g, ''));
+    return isNaN(base) ? 0 : Math.round(base * 1000000);
+  }
+  const num = parseFloat(str);
+  if (isNaN(num) || num <= 0) return 0;
+  if (num > 0 && num <= 500) return Math.round(num * 100);
+  if (num >= 500000) return Math.round(num / 100);
+  return Math.round(num);
+}
 
-async function TaskDetailContent({
+function formatNairaDisplay(amount: number): string {
+  return new Intl.NumberFormat('en-NG', {
+    style: 'currency',
+    currency: 'NGN',
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+export default async function MyTaskDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
   const user = await getCurrentUser();
-  if (!user || !user.id) redirect('/login');
 
-  const [task] = await db
+  if (!user || !user.id) {
+    redirect('/sign-in');
+  }
+
+  const result = await db
     .select({
-      id: tasks.id,
-      title: tasks.title,
-      description: tasks.description,
-      status: tasks.status,
-      type: tasks.type,
-      budgetMin: tasks.budgetMin,
-      budgetMax: tasks.budgetMax,
-      currency: tasks.currency,
-      city: tasks.city,
-      state: tasks.state,
-      location: tasks.location,
-      scheduledDate: tasks.scheduledDate,
-      deadline: tasks.deadline,
-      publishedAt: tasks.publishedAt,
-      customerId: tasks.customerId,
-      categoryName: categories.name,
-      categorySlug: categories.slug,
+      task: tasks,
+      category: categories,
     })
     .from(tasks)
     .leftJoin(categories, eq(tasks.categoryId, categories.id))
     .where(eq(tasks.id, id))
     .limit(1);
 
-  if (!task) notFound();
-  if (task.customerId !== user.id) {
-    redirect(`/tasks/${id}`);
+  if (!result || result.length === 0) {
+    notFound();
   }
 
-  const images = await db
-    .select()
-    .from(taskImages)
-    .where(eq(taskImages.taskId, id))
-    .orderBy(taskImages.sortOrder);
+  const { task, category } = result[0];
 
-  const budget =
-    task.budgetMin != null && task.budgetMax != null
-      ? `${formatMoney(task.budgetMin, task.currency)} – ${formatMoney(task.budgetMax, task.currency)}`
-      : task.budgetMin != null
-      ? `From ${formatMoney(task.budgetMin, task.currency)}`
-      : task.budgetMax != null
-      ? `Up to ${formatMoney(task.budgetMax, task.currency)}`
-      : 'Negotiable';
+  if (task.customerId !== user.id) {
+    notFound();
+  }
+
+  const mediaList = parseMediaUrls(task.mediaUrls);
+  const minNaira = normalizeNaira(task.budgetMin);
+  const maxNaira = normalizeNaira(task.budgetMax);
+
+  let budgetDisplay = 'Open to Offers';
+  if (minNaira > 0 && maxNaira > 0) {
+    if (minNaira === maxNaira || maxNaira <= minNaira) {
+      budgetDisplay = formatNairaDisplay(minNaira);
+    } else {
+      budgetDisplay = `${formatNairaDisplay(minNaira)} – ${formatNairaDisplay(maxNaira)}`;
+    }
+  } else if (minNaira > 0) {
+    budgetDisplay = `From ${formatNairaDisplay(minNaira)}`;
+  } else if (maxNaira > 0) {
+    budgetDisplay = `Up to ${formatNairaDisplay(maxNaira)}`;
+  }
 
   return (
-    <div>
-      <Link href="/dashboard" className="text-sm text-[#087F5B] hover:underline">
-        ← Back to dashboard
-      </Link>
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+      {/* Top Header */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <Link
+          href="/my-tasks"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Back to My Tasks</span>
+        </Link>
 
-      <div className="mt-4 rounded-xl border border-slate-200 bg-white p-6">
-        <div className="flex items-start justify-between gap-4">
-          <h1 className="text-2xl font-bold text-[#172B3A]">{task.title}</h1>
-          <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-            {STATUS_LABEL[task.status] ?? task.status}
-          </span>
+        <TaskActions
+          taskId={task.id}
+          status={task.status}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-8">
+          {/* Main Card */}
+          <div className="rounded-2xl border border-slate-200 dark:border-navy-800 bg-white dark:bg-navy-900 p-6 sm:p-8 shadow-xs">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center rounded-full bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1 text-xs font-bold capitalize text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60">
+                {task.status.replace('_', ' ')}
+              </span>
+
+              {category && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-navy-800 px-3 py-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <Tag className="h-3 w-3" />
+                  {category.name}
+                </span>
+              )}
+
+              <span className="ml-auto flex items-center gap-1 text-xs text-slate-400">
+                <Clock className="h-3.5 w-3.5" />
+                {formatDistanceToNow(new Date(task.createdAt), { addSuffix: true })}
+              </span>
+            </div>
+
+            <h1 className="mt-4 text-2xl sm:text-3xl font-extrabold text-navy-950 dark:text-white">
+              {task.title}
+            </h1>
+
+            <div className="mt-6 whitespace-pre-line text-sm sm:text-base leading-relaxed text-slate-600 dark:text-slate-300">
+              {task.description}
+            </div>
+
+            {/* Media Gallery */}
+            {mediaList.length > 0 && (
+              <div className="mt-8 border-t border-slate-100 dark:border-navy-800 pt-6">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-navy-950 dark:text-white">
+                  <Film className="h-4 w-4 text-emerald-500" />
+                  Attached Media ({mediaList.length})
+                </h3>
+                <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {mediaList.map((url, idx) => (
+                    <a
+                      key={idx}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group relative aspect-video overflow-hidden rounded-xl border border-slate-200 dark:border-navy-800 bg-slate-900"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={url}
+                        alt={`Attachment #${idx + 1}`}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <Eye className="h-5 w-5 text-white" />
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-2 text-xs">
-          {task.categoryName && task.categorySlug && (
-            <Link
-              href={`/categories/${task.categorySlug}`}
-              className="rounded-full bg-[#087F5B]/10 px-2 py-1 text-[#087F5B]"
-            >
-              {task.categoryName}
-            </Link>
-          )}
-          <span className="rounded-full bg-slate-100 px-2 py-1 text-slate-600">
-            {task.type}
-          </span>
-          {task.city && (
-            <span className="rounded-full bg-slate-100 px-2 py-1 text-slate-600">
-              {task.city}
+        {/* Sidebar Info */}
+        <div className="space-y-6 lg:col-span-4">
+          <div className="rounded-2xl border border-slate-200 dark:border-navy-800 bg-white dark:bg-navy-900 p-6 shadow-xs">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Budget
             </span>
-          )}
-        </div>
+            <p className="mt-1 text-2xl font-extrabold text-navy-950 dark:text-white">
+              {budgetDisplay}
+            </p>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Budget</p>
-            <p className="mt-1 text-lg font-semibold text-[#172B3A] tabular-nums">{budget}</p>
-          </div>
-          {task.scheduledDate && (
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Scheduled</p>
-              <p className="mt-1 text-sm text-[#172B3A]">
-                {task.scheduledDate.toLocaleDateString('en-NG', {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                })}
-              </p>
-            </div>
-          )}
-        </div>
+            <div className="mt-6 space-y-4 border-t border-slate-100 dark:border-navy-800 pt-4 text-sm">
+              <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                <MapPin className="h-4 w-4 text-emerald-500 shrink-0" />
+                <span className="truncate">
+                  {task.locationType === 'remote'
+                    ? 'Remote / Online'
+                    : task.city || task.state || 'Lagos, Nigeria'}
+                </span>
+              </div>
 
-        <div className="mt-6">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Description</p>
-          <p className="mt-2 whitespace-pre-line text-sm text-[#263746]">{task.description}</p>
-        </div>
+              <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                <Calendar className="h-4 w-4 text-emerald-500 shrink-0" />
+                <span>
+                  {task.createdAt
+                    ? format(new Date(task.createdAt), 'MMM d, yyyy')
+                    : 'Flexible Due Date'}
+                </span>
+              </div>
 
-        {images.length > 0 && (
-          <div className="mt-6">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Images</p>
-            <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {images.map((img) => (
-                <img
-                  key={img.id}
-                  src={img.url}
-                  alt="Task image"
-                  className="h-32 w-full rounded-lg object-cover"
-                />
-              ))}
+              <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
+                <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+                <span>Escrow Protected</span>
+              </div>
             </div>
           </div>
-        )}
-
-        <div className="mt-6 border-t border-slate-200 pt-4">
-          <TaskActions taskId={task.id} status={task.status} />
         </div>
       </div>
     </div>
-  );
-}
-
-function TaskDetailSkeleton() {
-  return (
-    <div className="mt-4 rounded-xl border border-slate-200 bg-white p-6">
-      <div className="h-7 w-2/3 rounded bg-slate-200" />
-      <div className="mt-3 h-4 w-1/2 rounded bg-slate-100" />
-      <div className="mt-6 h-4 w-1/3 rounded bg-slate-200" />
-    </div>
-  );
-}
-
-export default function TaskDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  return (
-    <Suspense fallback={<TaskDetailSkeleton />}>
-      <TaskDetailContent params={params} />
-    </Suspense>
   );
 }
