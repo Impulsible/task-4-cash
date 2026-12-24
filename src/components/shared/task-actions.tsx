@@ -57,7 +57,7 @@ export function TaskActions({ taskId, status }: TaskActionsProps) {
         {isEditable && (
           <Link
             href={`/tasks/${taskId}/edit`}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-[#263746] hover:bg-slate-100"
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-ink hover:bg-slate-100"
           >
             Edit
           </Link>
@@ -89,7 +89,7 @@ export function TaskActions({ taskId, status }: TaskActionsProps) {
                 });
               }
             }}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-[#263746] hover:bg-slate-100 disabled:opacity-50"
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-ink hover:bg-slate-100 disabled:opacity-50"
           >
             Delete draft
           </button>

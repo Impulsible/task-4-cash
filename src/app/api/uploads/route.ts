@@ -1,6 +1,8 @@
-﻿import { NextResponse } from 'next/server';
+﻿/* eslint-disable @typescript-eslint/no-explicit-any */
+import { NextResponse } from 'next/server';
 import { v2 as cloudinary } from 'cloudinary';
-import { requireUser } from '@/lib/auth/session';
+import { auth } from '@/lib/auth';
+import { uploadMediaToBucket } from '@/lib/storage';
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -8,18 +10,22 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
+const ALLOWED_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
+];
 
 export async function POST(req: Request) {
   try {
-    await requireUser();
-
-    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY) {
-      return NextResponse.json(
-        { error: 'Cloudinary is not configured' },
-        { status: 503 }
-      );
+    const session = await auth();
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const formData = await req.formData();
@@ -30,7 +36,7 @@ export async function POST(req: Request) {
     }
     if (file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
-        { error: 'File is too large (max 5MB)' },
+        { error: 'File is too large (max 50MB)' },
         { status: 400 }
       );
     }
@@ -41,35 +47,47 @@ export async function POST(req: Request) {
       );
     }
 
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
+    // 1. If Cloudinary is configured, upload to Cloudinary
+    if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY) {
+      try {
+        const isVideo = file.type.startsWith('video/');
+        const arrayBuffer = await file.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
 
-    const uploaded = await new Promise<{ secure_url: string; public_id: string }>(
-      (resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream(
-          {
-            folder: 'task4cash/tasks',
-            resource_type: 'image',
-            transformation: [{ width: 1200, height: 1200, crop: 'limit' }],
-          },
-          (error, result) => {
-            if (error || !result) return reject(error);
-            resolve({ secure_url: result.secure_url, public_id: result.public_id });
+        const uploaded = await new Promise<{ secure_url: string; public_id: string }>(
+          (resolve, reject) => {
+            const stream = cloudinary.uploader.upload_stream(
+              {
+                folder: 'task4cash/tasks',
+                resource_type: isVideo ? 'video' : 'image',
+                transformation: isVideo ? undefined : [{ width: 1200, height: 1200, crop: 'limit' }],
+              },
+              (error, result) => {
+                if (error || !result) return reject(error);
+                resolve({ secure_url: result.secure_url, public_id: result.public_id });
+              }
+            );
+            stream.end(buffer);
           }
         );
-        stream.end(buffer);
-      }
-    );
 
+        return NextResponse.json({
+          url: uploaded.secure_url,
+          publicId: uploaded.public_id,
+        });
+      } catch (cloudErr) {
+        console.warn('Cloudinary upload error, using database bucket fallback:', cloudErr);
+      }
+    }
+
+    // 2. Direct database bucket fallback
+    const localUrl = await uploadMediaToBucket(file, undefined, session.user.id);
     return NextResponse.json({
-      url: uploaded.secure_url,
-      publicId: uploaded.public_id,
+      url: localUrl,
+      publicId: localUrl,
     });
   } catch (err: any) {
-    if (err?.message === 'UNAUTHORIZED') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
     console.error('Upload error:', err);
-    return NextResponse.json({ error: 'Upload failed' }, { status: 500 });
+    return NextResponse.json({ error: err?.message || 'Upload failed' }, { status: 500 });
   }
 }

@@ -1,4 +1,5 @@
-﻿import Link from 'next/link';
+﻿/* eslint-disable @typescript-eslint/no-unused-vars */
+import Link from 'next/link';
 import { Suspense } from 'react';
 import { getCurrentUser } from '@/lib/auth/session';
 import { BrandLogo } from '@/components/brand/brand-logo';
@@ -10,14 +11,11 @@ import {
   Settings,
   LogOut,
   ShieldCheck,
+  Globe,
 } from 'lucide-react';
 
-// Next.js 16 Cache Components directive to allow dynamic request access
 export const instant = false;
 
-/**
- * Async User Profile Component streamed via React Suspense
- */
 async function CustomerHeaderProfile() {
   const user = await getCurrentUser();
 
@@ -50,7 +48,7 @@ async function CustomerHeaderProfile() {
 
       {/* User Info (Desktop) */}
       <div className="hidden lg:block text-left">
-        <p className="text-xs font-bold text-navy-900 dark:text-white truncate max-w-[130px]">
+        <p className="text-xs font-bold text-navy-900 dark:text-white truncate max-w-32.5">
           {user.name || user.email}
         </p>
         <p className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 capitalize">
@@ -105,11 +103,10 @@ export default function CustomerLayout({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16 gap-4">
             
-            {/* Unified Brand Logo */}
+            {/* Logo and Nav */}
             <div className="flex items-center gap-6 shrink-0">
               <BrandLogo size="md" />
 
-              {/* Desktop Nav Links */}
               <nav className="hidden md:flex items-center gap-1">
                 <Link
                   href="/dashboard"
@@ -125,17 +122,18 @@ export default function CustomerLayout({
                   <Search className="w-4 h-4" />
                   <span>Browse Tasks</span>
                 </Link>
+                {/* Marketplace Home Bridge */}
                 <Link
-                  href="/how-it-works"
+                  href="/"
                   className="px-3.5 py-2 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-navy-800 flex items-center gap-2 transition-all"
                 >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Escrow & Safety</span>
+                  <Globe className="w-4 h-4" />
+                  <span>Marketplace Home</span>
                 </Link>
               </nav>
             </div>
 
-            {/* Right Header Actions */}
+            {/* Right Actions */}
             <div className="flex items-center gap-3">
               <Link
                 href="/tasks/create"
@@ -145,7 +143,6 @@ export default function CustomerLayout({
                 <span>Post a Task</span>
               </Link>
 
-              {/* User Profile Streamed via Suspense Boundary */}
               <Suspense fallback={<ProfileSkeleton />}>
                 <CustomerHeaderProfile />
               </Suspense>
@@ -155,7 +152,7 @@ export default function CustomerLayout({
         </div>
       </header>
 
-      {/* Main Content Area */}
+      {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         {children}
       </main>
@@ -179,11 +176,11 @@ export default function CustomerLayout({
           <span>Post Task</span>
         </Link>
         <Link
-          href="/tasks"
+          href="/"
           className="flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400"
         >
-          <Search className="w-5 h-5" />
-          <span>Browse</span>
+          <Globe className="w-5 h-5" />
+          <span>Home</span>
         </Link>
       </div>
     </div>

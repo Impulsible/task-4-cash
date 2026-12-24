@@ -6,6 +6,20 @@ import { SessionProvider } from "next-auth/react";
 import posthog from "posthog-js";
 import { PostHogProvider } from "posthog-js/react";
 
+// Filter out React 19's inline script check triggered by next-themes ThemeScript
+if (typeof console !== "undefined" && console.error) {
+  const originalConsoleError = console.error;
+  console.error = (...args: unknown[]) => {
+    if (
+      typeof args[0] === "string" &&
+      args[0].includes("Encountered a script tag while rendering React component")
+    ) {
+      return;
+    }
+    originalConsoleError(...args);
+  };
+}
+
 function initPosthog() {
   if (typeof window === "undefined") return;
   const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;

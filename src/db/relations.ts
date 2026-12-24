@@ -1,17 +1,27 @@
-﻿import { relations } from 'drizzle-orm';
-import { users, sessions, accounts } from './schema/auth';
-import { profiles, taskerProfiles, addresses } from './schema/profiles';
-import { categories } from './schema/categories';
-import { tasks, taskImages, savedTasks } from './schema/tasks';
-import { applications } from './schema/applications';
-import { bookings, bookingEvents } from './schema/bookings';
-import { conversations, conversationParticipants, messages, messageAttachments } from './schema/messaging';
-import { notifications, notificationPreferences } from './schema/notifications';
-import { walletAccounts, walletTransactions } from './schema/wallet';
-import { payments, paymentAttempts, commissions, refunds } from './schema/payments';
-import { payouts, payoutAttempts, bankAccounts } from './schema/payouts';
-import { reviews } from './schema/reviews';
-import { disputes, disputeEvidence, reports } from './schema/trust-safety';
+﻿import { relations } from "drizzle-orm";
+import { users, sessions, accounts } from "./schema/auth";
+import { profiles, taskerProfiles, addresses } from "./schema/profiles";
+import { categories } from "./schema/categories";
+import { tasks } from "./schema/tasks";
+import { applications } from "./schema/applications";
+import { bookings, bookingEvents } from "./schema/bookings";
+import {
+  conversations,
+  conversationParticipants,
+  messages,
+  messageAttachments,
+} from "./schema/messaging";
+import { notifications, notificationPreferences } from "./schema/notifications";
+import { walletAccounts, walletTransactions } from "./schema/wallet";
+import {
+  payments,
+  paymentAttempts,
+  commissions,
+  refunds,
+} from "./schema/payments";
+import { payouts, payoutAttempts, bankAccounts } from "./schema/payouts";
+import { reviews } from "./schema/reviews";
+import { disputes, disputeEvidence } from "./schema/trust-safety";
 
 export const usersRelations = relations(users, ({ one, many }) => ({
   profile: one(profiles, { fields: [users.id], references: [profiles.userId] }),
@@ -57,9 +67,9 @@ export const categoriesRelations = relations(categories, ({ one, many }) => ({
   parent: one(categories, {
     fields: [categories.parentId],
     references: [categories.id],
-    relationName: 'parent',
+    relationName: "parent",
   }),
-  children: many(categories, { relationName: 'parent' }),
+  children: many(categories, { relationName: "parent" }),
   tasks: many(tasks),
 }));
 
@@ -69,18 +79,7 @@ export const tasksRelations = relations(tasks, ({ one, many }) => ({
     fields: [tasks.categoryId],
     references: [categories.id],
   }),
-  images: many(taskImages),
   applications: many(applications),
-  savedBy: many(savedTasks),
-}));
-
-export const taskImagesRelations = relations(taskImages, ({ one }) => ({
-  task: one(tasks, { fields: [taskImages.taskId], references: [tasks.id] }),
-}));
-
-export const savedTasksRelations = relations(savedTasks, ({ one }) => ({
-  task: one(tasks, { fields: [savedTasks.taskId], references: [tasks.id] }),
-  user: one(users, { fields: [savedTasks.userId], references: [users.id] }),
 }));
 
 export const applicationsRelations = relations(applications, ({ one }) => ({
@@ -117,15 +116,21 @@ export const bookingEventsRelations = relations(bookingEvents, ({ one }) => ({
   }),
 }));
 
-export const conversationsRelations = relations(conversations, ({ one, many }) => ({
-  task: one(tasks, { fields: [conversations.taskId], references: [tasks.id] }),
-  booking: one(bookings, {
-    fields: [conversations.bookingId],
-    references: [bookings.id],
+export const conversationsRelations = relations(
+  conversations,
+  ({ one, many }) => ({
+    task: one(tasks, {
+      fields: [conversations.taskId],
+      references: [tasks.id],
+    }),
+    booking: one(bookings, {
+      fields: [conversations.bookingId],
+      references: [bookings.id],
+    }),
+    participants: many(conversationParticipants),
+    messages: many(messages),
   }),
-  participants: many(conversationParticipants),
-  messages: many(messages),
-}));
+);
 
 export const conversationParticipantsRelations = relations(
   conversationParticipants,
@@ -138,7 +143,7 @@ export const conversationParticipantsRelations = relations(
       fields: [conversationParticipants.userId],
       references: [users.id],
     }),
-  })
+  }),
 );
 
 export const messagesRelations = relations(messages, ({ one, many }) => ({
@@ -150,12 +155,15 @@ export const messagesRelations = relations(messages, ({ one, many }) => ({
   attachments: many(messageAttachments),
 }));
 
-export const messageAttachmentsRelations = relations(messageAttachments, ({ one }) => ({
-  message: one(messages, {
-    fields: [messageAttachments.messageId],
-    references: [messages.id],
+export const messageAttachmentsRelations = relations(
+  messageAttachments,
+  ({ one }) => ({
+    message: one(messages, {
+      fields: [messageAttachments.messageId],
+      references: [messages.id],
+    }),
   }),
-}));
+);
 
 export const notificationsRelations = relations(notifications, ({ one }) => ({
   user: one(users, { fields: [notifications.userId], references: [users.id] }),
@@ -169,7 +177,7 @@ export const walletAccountsRelations = relations(
       references: [users.id],
     }),
     transactions: many(walletTransactions),
-  })
+  }),
 );
 
 export const walletTransactionsRelations = relations(
@@ -187,7 +195,7 @@ export const walletTransactionsRelations = relations(
       fields: [walletTransactions.bookingId],
       references: [bookings.id],
     }),
-  })
+  }),
 );
 
 export const paymentsRelations = relations(payments, ({ one, many }) => ({
@@ -204,12 +212,15 @@ export const paymentsRelations = relations(payments, ({ one, many }) => ({
   refunds: many(refunds),
 }));
 
-export const paymentAttemptsRelations = relations(paymentAttempts, ({ one }) => ({
-  payment: one(payments, {
-    fields: [paymentAttempts.paymentId],
-    references: [payments.id],
+export const paymentAttemptsRelations = relations(
+  paymentAttempts,
+  ({ one }) => ({
+    payment: one(payments, {
+      fields: [paymentAttempts.paymentId],
+      references: [payments.id],
+    }),
   }),
-}));
+);
 
 export const commissionsRelations = relations(commissions, ({ one }) => ({
   payment: one(payments, {
@@ -266,13 +277,16 @@ export const disputesRelations = relations(disputes, ({ one, many }) => ({
   evidence: many(disputeEvidence),
 }));
 
-export const disputeEvidenceRelations = relations(disputeEvidence, ({ one }) => ({
-  dispute: one(disputes, {
-    fields: [disputeEvidence.disputeId],
-    references: [disputes.id],
+export const disputeEvidenceRelations = relations(
+  disputeEvidence,
+  ({ one }) => ({
+    dispute: one(disputes, {
+      fields: [disputeEvidence.disputeId],
+      references: [disputes.id],
+    }),
+    uploadedByUser: one(users, {
+      fields: [disputeEvidence.uploadedBy],
+      references: [users.id],
+    }),
   }),
-  uploadedByUser: one(users, {
-    fields: [disputeEvidence.uploadedBy],
-    references: [users.id],
-  }),
-}));
+);

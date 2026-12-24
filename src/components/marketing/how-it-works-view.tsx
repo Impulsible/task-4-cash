@@ -1,510 +1,533 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 'use client';
 
 import { useState } from 'react';
 import Link from 'next/link';
 import {
   ShieldCheck,
-  Lock,
-  Wallet,
-  CheckCircle2,
-  ArrowRight,
-  FileText,
-  Sparkles,
-  CreditCard,
-  AlertTriangle,
-  ChevronDown,
-  Building2,
   BadgeCheck,
+  Lock,
+  Zap,
+  ArrowRight,
+  Plus,
   Search,
-  MessageSquareCheck,
-  Smartphone,
+  MessagesSquare,
+  Wallet,
+  Star,
+  FileCheck,
+  ChevronDown,
+  CheckCircle2,
+  Clock,
   Banknote,
-  Users2,
-  Check,
-  X,
+  Sparkles,
+  UserCheck,
+  ChevronRight,
+  AlertTriangle,
 } from 'lucide-react';
 
-/* --------------------------------------------------------------------------
-   Data Definitions
--------------------------------------------------------------------------- */
+type Role = 'customer' | 'tasker';
 
 const CUSTOMER_STEPS = [
   {
-    step: '01',
-    title: 'Describe Your Task & Set Budget',
-    subtitle: 'Free to post in under 2 minutes',
-    description:
-      'Specify what needs to be done, whether on-site anywhere across Lagos (Lekki, Ikeja, Yaba, VI, etc.) or remotely. Choose your estimated budget in Naira.',
-    icon: FileText,
-    highlight: 'Zero upfront fees to post',
-    badge: 'Post',
+    icon: Plus,
+    time: '2 mins',
+    title: 'Post your task',
+    desc: 'Describe the job, add photos, set your budget and pick your area — Lekki, Ikeja, Yaba, VI or anywhere in Lagos.',
+    bullets: ['Free to post', 'Smart budget guidance', 'Photo & location support'],
   },
   {
-    step: '02',
-    title: 'Compare Offers & Verified Profiles',
-    subtitle: 'Review NIN badges, ratings, and quotes',
-    description:
-      'Available Taskers in your area review your task and submit proposals. Inspect their government-verified credentials, skill portfolio, and past job performance.',
-    icon: Search,
-    highlight: 'Verified credentials on every bid',
-    badge: 'Compare',
+    icon: MessagesSquare,
+    time: 'Minutes to hours',
+    title: 'Compare verified quotes',
+    desc: 'Receive competitive offers from NIN-verified artisans. Compare ratings, completed jobs, and chat before you hire.',
+    bullets: ['Verified IDs & reviews', 'In-app chat', 'No obligation to hire'],
   },
   {
-    step: '03',
-    title: 'Lock Payment in Escrow Vault',
-    subtitle: 'Your money is safe, not sent to the Tasker yet',
-    description:
-      'When you accept a proposal, your payment is securely deposited into the Task 4 Cash Escrow Vault. The Tasker is notified that funds are guaranteed and begins work.',
     icon: Lock,
-    highlight: 'Bank-grade vault protection',
-    badge: 'Protect',
+    time: 'Instant & secure',
+    title: 'Fund secure escrow',
+    desc: 'Once you hire, your payment is locked in escrow via Paystack / Flutterwave. The tasker cannot touch it until you approve.',
+    bullets: ['Bank-grade encryption', 'Held, not transferred', 'Full refund if no-show'],
   },
   {
-    step: '04',
-    title: 'Inspect Work & Release Payout',
-    subtitle: 'You are in 100% control of release',
-    description:
-      'Once the task is completed to your satisfaction, verify the work and tap Release Funds. Payment is instantly transferred directly to the Tasker’s Nigerian bank account.',
-    icon: CheckCircle2,
-    highlight: 'Instant payout upon your approval',
-    badge: 'Complete',
+    icon: BadgeCheck,
+    time: 'You control release',
+    title: 'Approve & release payment',
+    desc: 'Inspect the finished work. Happy? Release payment in one tap. The tasker gets paid fast to any Nigerian bank.',
+    bullets: ['Inspect before paying', 'One-tap release', 'Rate & review'],
   },
 ];
 
 const TASKER_STEPS = [
   {
-    step: '01',
-    title: 'Verify Your Identity & Trade Skills',
-    subtitle: 'Government ID & skill certification',
-    description:
-      'Create your professional profile, select your Lagos service zones, and complete automated NIN/BVN verification to receive your verified safety badge.',
-    icon: BadgeCheck,
-    highlight: 'Instant identity verification badge',
-    badge: 'Onboard',
+    icon: UserCheck,
+    time: 'One-time setup',
+    title: 'Create your verified profile',
+    desc: 'Verify with NIN, add your skills, trade certificates, work photos and service areas to unlock jobs.',
+    bullets: ['NIN/BVN verification', 'Trade badges', 'Higher trust = more hires'],
   },
   {
-    step: '02',
-    title: 'Browse Open Tasks & Quote Your Price',
-    subtitle: 'Find clients matching your trade',
-    description:
-      'Browse real-time job listings matching your skills across Lagos. Send competitive quotes and chat directly with customers to clarify task scope.',
-    icon: MessageSquareCheck,
-    highlight: 'Access high-demand Lagos jobs',
-    badge: 'Apply',
+    icon: Search,
+    time: 'Daily new jobs',
+    title: 'Quote on open tasks',
+    desc: 'Browse live tasks across Lagos and send sharp, priced quotes. Personalize every offer to win faster.',
+    bullets: ['Real-time job feed', 'LGA-based matching', 'Unlimited quoting'],
   },
   {
-    step: '03',
-    title: 'Work With Guaranteed Funding',
-    subtitle: 'Never work with risk of non-payment',
-    description:
-      'Before you travel or start work, confirm the task has the "Escrow Funded" status badge. The client’s money is already locked in vault escrow for you.',
-    icon: ShieldCheck,
-    highlight: '100% guaranteed payment guarantee',
-    badge: 'Execute',
+    icon: Star,
+    time: 'Do great work',
+    title: 'Deliver & communicate',
+    desc: 'Chat in-app, share progress photos, and complete the scope. Great communication earns 5-star reviews.',
+    bullets: ['In-app messaging', 'Proof-of-work uploads', 'Dispute protection'],
   },
   {
-    step: '04',
-    title: 'Submit Proof & Receive Instant Payout',
-    subtitle: 'Direct settlement to your commercial bank',
-    description:
-      'Upload completion photos or hand over the job. Once approved, earnings are credited immediately and can be withdrawn directly to any commercial bank in Nigeria.',
-    icon: Banknote,
-    highlight: 'Same-day NIBSS / Paystack settlement',
-    badge: 'Get Paid',
+    icon: Wallet,
+    time: 'Same-day payout',
+    title: 'Get paid fast',
+    desc: 'Once the customer approves, escrow releases instantly to your wallet, then straight to your bank account.',
+    bullets: ['Escrow guaranteed', 'Any NG bank', 'Build your rating'],
   },
 ];
 
-const COMPARISON_POINTS = [
+const ESCROW_FLOW = [
+  { icon: Banknote, title: 'Customer funds escrow', desc: 'Card / transfer / bank' },
+  { icon: Lock, title: 'Funds locked', desc: 'Held by Paystack / Flutterwave' },
+  { icon: Zap, title: 'Work is done', desc: 'Tasker completes scope' },
+  { icon: BadgeCheck, title: 'You approve', desc: 'Inspect & confirm' },
+  { icon: Wallet, title: 'Tasker paid', desc: 'Same-day bank payout' },
+];
+
+const SAFETY_FEATURES = [
   {
-    feature: 'Payment Security',
-    traditional: 'Risky cash/transfer before work or endless chasing for balance',
-    task4cash: '100% Bank-grade Escrow Vault. Funds locked before work starts.',
+    icon: UserCheck,
+    title: 'NIN & phone verification',
+    desc: 'Every tasker passes identity and phone checks. High-risk trades must upload trade certificates.',
   },
   {
-    feature: 'Identity Verification',
-    traditional: 'Unverified strangers with no traceable government ID',
-    task4cash: 'NIN and BVN verified credentials required for task access',
+    icon: Star,
+    title: 'Ratings & work history',
+    desc: 'See completed jobs, customer reviews, response rate and repeat-hire rate before you decide.',
   },
   {
-    feature: 'Dispute Resolution',
-    traditional: 'No recourse if artisan damages property or abandons job',
-    task4cash: 'Dedicated Lagos mediation team with evidence-based resolution',
+    icon: MessagesSquare,
+    title: 'Keep chat on-platform',
+    desc: 'All quotes, agreements and proof-of-work stay in-app — this is what protects your escrow guarantee.',
   },
   {
-    feature: 'Price Transparency',
-    traditional: 'Hidden charges and unexpected mid-task price inflation',
-    task4cash: 'Pre-agreed all-inclusive budget with itemized materials tracking',
-  },
-  {
-    feature: 'Earnings Settlement',
-    traditional: 'Delayed or bounced client bank transfers after hard work',
-    task4cash: 'Instant, automated release to any Nigerian commercial bank',
+    icon: ShieldCheck,
+    title: 'Fair dispute resolution',
+    desc: 'If anything goes wrong, our Lagos support team reviews chat, photos and escrow logs within 48 hours.',
   },
 ];
 
 const FAQS = [
   {
-    q: 'How does the Task 4 Cash Escrow Vault protect my money?',
-    a: 'When you accept an offer, your payment is placed in a secure regulated escrow holding account. The Tasker does not receive the money until you physically inspect and approve the job. If the task is not completed or is abandoned, our dispute resolution protocol refunds your escrow balance.',
+    q: 'When is the tasker actually paid?',
+    a: 'Only after you tap Approve. Your money sits locked in escrow from the moment you hire. No approval, no payout. If the tasker never shows up, you get a full refund.',
   },
   {
-    q: 'How do Taskers get verified on the platform?',
-    a: 'Every Tasker is required to provide their National Identification Number (NIN) or Bank Verification Number (BVN) cross-referenced with national databases. High-risk categories (electrical, plumbing, solar) also undergo trade skill screening.',
+    q: 'What if the work is poor or incomplete?',
+    a: 'Do not release payment. Ask for corrections in chat, or open a dispute. Our team reviews photos, chat history and the agreed scope, then rules within 48 hours — refund or rework.',
   },
   {
-    q: 'Are there any fees to post a task?',
-    a: 'Posting a task on Task 4 Cash is 100% free. You only fund the agreed task budget plus standard processing when you formally choose and book a verified Tasker.',
+    q: 'How fast do taskers receive money?',
+    a: 'Immediately after customer approval, funds move to the tasker wallet and can be withdrawn to any Nigerian bank account same-day.',
   },
   {
-    q: 'How fast do Taskers receive their payouts after completion?',
-    a: 'Instantly. Once the customer taps "Approve & Release Funds", the payout engine triggers an automated NIBSS bank settlement directly into your linked Nigerian commercial bank account (GTBank, Zenith, Access, Kuda, Moniepoint, etc.) within minutes.',
+    q: 'Is it free to post a task?',
+    a: 'Yes. Posting is free. You only fund escrow when you hire. Taskers pay a small success fee only when they earn — no win, no fee.',
   },
   {
-    q: 'What happens if there is a disagreement on work quality?',
-    a: 'Our dispute team steps in. Funds remain frozen in escrow while both parties submit photos and message records. If the work does not meet agreed specifications, the tasker must rectify it or escrow funds are returned to the customer.',
+    q: 'Do I need to be in Lagos to use TASK 4 CASH?',
+    a: 'Tasks must be performed in Lagos (Island & Mainland, 20+ LGAs). You can post and manage from anywhere, but the work location must be in Lagos State.',
+  },
+  {
+    q: 'Which categories need certificates?',
+    a: 'High-voltage electricals, structural repairs, gas and specialized plumbing are flagged “Qualification Required”. Taskers must upload accredited trade licenses before they can quote.',
   },
 ];
 
-/* --------------------------------------------------------------------------
-   Component
--------------------------------------------------------------------------- */
-
 export function HowItWorksView() {
-  const [activeTab, setActiveTab] = useState<'customer' | 'tasker'>('customer');
+  const [role, setRole] = useState<Role>('customer');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-
-  const steps = activeTab === 'customer' ? CUSTOMER_STEPS : TASKER_STEPS;
+  const steps = role === 'customer' ? CUSTOMER_STEPS : TASKER_STEPS;
 
   return (
-    <div className="space-y-20 pb-16 antialiased selection:bg-brand/10 selection:text-brand">
-      {/* ====================================================================
-          1. HERO HEADER
-          ==================================================================== */}
-      <section className="relative pt-12 pb-6 text-center max-w-3xl mx-auto space-y-6">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-brand text-xs font-bold tracking-wide">
-          <ShieldCheck className="w-4 h-4 text-brand" />
-          <span>The Safe, Escrow-Protected Marketplace for Lagos</span>
-        </div>
+    <div>
+      {/* ── HERO ── */}
+      <section className="relative overflow-hidden bg-navy-950 text-white">
+        <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-emerald-500/20 blur-3xl" />
+        <div className="pointer-events-none absolute -left-24 bottom-0 h-72 w-72 rounded-full bg-amber-400/10 blur-3xl" />
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.04)_1px,transparent_1px)] bg-size-[32px_32px] mask-[radial-gradient(ellipse_70%_60%_at_50%_0%,black,transparent)]" />
 
-        <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-heading text-navy tracking-tight leading-[1.15]">
-          Post a task. Get it done.{' '}
-          <span className="text-brand font-cursive font-normal text-4xl sm:text-5xl lg:text-6xl block sm:inline mt-1 sm:mt-0">
-            Guaranteed
-          </span>{' '}
-          payouts.
-        </h1>
+        <div className="relative mx-auto max-w-7xl px-4 pb-20 pt-10 sm:px-6 sm:pb-24 sm:pt-14 lg:px-8">
+          <nav aria-label="Breadcrumb">
+            <ol className="flex items-center gap-1.5 text-xs font-medium text-white/60">
+              <li><Link href="/" className="transition-colors hover:text-white">Home</Link></li>
+              <li><ChevronRight className="h-3.5 w-3.5 text-white/30" /></li>
+              <li className="font-semibold text-white" aria-current="page">How it works</li>
+            </ol>
+          </nav>
 
-        <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl mx-auto">
-          Task 4 Cash eliminates the risk of hiring strangers or doing unpaid work.
-          Our bank-grade escrow holds funds securely until both parties are 100% satisfied.
-        </p>
+          <div className="mt-6 flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 backdrop-blur">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>100% Escrow-Protected Marketplace</span>
+              </div>
+              <h1 className="font-heading mt-4 text-3xl font-black tracking-tight text-white sm:text-4xl lg:text-[44px] lg:leading-[1.1]">
+                Post a task. Get it done. Pay only when approved.
+              </h1>
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
+                TASK 4 CASH connects you with verified Lagos artisans — plumbers,
+                electricians, cleaners, mechanics and more. Your money stays locked
+                until the job is done right.
+              </p>
+              <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+                <Link
+                  href="/login?redirect=/tasks/create"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-900/40 transition hover:bg-emerald-500 active:scale-[0.98]"
+                >
+                  <Plus className="h-4 w-4 stroke-[2.5]" />
+                  <span>Post a Task — Free</span>
+                </Link>
+                <Link
+                  href="/tasks"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
+                >
+                  <Search className="h-4 w-4" />
+                  <span>Browse Live Tasks</span>
+                </Link>
+              </div>
+            </div>
 
-        {/* Dual Mode Switcher Tabs */}
-        <div className="inline-flex p-1.5 bg-slate-100 rounded-2xl border border-slate-200/80 shadow-xs max-w-sm w-full mx-auto">
-          <button
-            type="button"
-            onClick={() => setActiveTab('customer')}
-            className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'customer'
-                ? 'bg-navy text-white shadow-md'
-                : 'text-slate-600 hover:text-navy'
-            }`}
-          >
-            <Users2 className="w-4 h-4" />
-            <span>I Want to Hire Help</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('tasker')}
-            className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'tasker'
-                ? 'bg-brand text-white shadow-md'
-                : 'text-slate-600 hover:text-navy'
-            }`}
-          >
-            <Wallet className="w-4 h-4" />
-            <span>I Want to Earn Money</span>
-          </button>
+            <div className="grid grid-cols-3 gap-6 border-t border-white/10 pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+              <div>
+                <p className="font-heading text-2xl font-extrabold tabular-nums text-white sm:text-3xl">2 min</p>
+                <p className="mt-1 text-[11px] font-medium uppercase tracking-wider text-white/60">To post<br />a task</p>
+              </div>
+              <div>
+                <p className="font-heading text-2xl font-extrabold tabular-nums text-white sm:text-3xl">100%</p>
+                <p className="mt-1 text-[11px] font-medium uppercase tracking-wider text-white/60">Escrow<br />protected</p>
+              </div>
+              <div>
+                <p className="font-heading text-2xl font-extrabold tabular-nums text-white sm:text-3xl">Same-day</p>
+                <p className="mt-1 text-[11px] font-medium uppercase tracking-wider text-white/60">Bank<br />payouts</p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* ====================================================================
-          2. STEP-BY-STEP PROCESS CARDS
-          ==================================================================== */}
-      <section className="space-y-6">
-        <div className="text-center space-y-1">
-          <span className="text-xs font-bold uppercase tracking-widest text-brand">
-            {activeTab === 'customer' ? 'Customer Workflow' : 'Tasker Workflow'}
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-extrabold font-heading text-navy">
-            {activeTab === 'customer'
-              ? '4 Simple Steps to Get Your Task Completed'
-              : '4 Steps to Complete Jobs & Build Verified Income'}
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-          {steps.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.step}
-                className="relative bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col justify-between group"
-              >
-                {/* Top Badge & Number */}
-                <div className="flex items-center justify-between mb-4">
-                  <span className="text-xs font-mono font-black text-slate-400 group-hover:text-brand transition-colors">
-                    STEP {item.step}
-                  </span>
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                    {item.badge}
-                  </span>
-                </div>
-
-                {/* Icon & Title */}
-                <div className="space-y-3 mb-6">
-                  <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-center text-navy group-hover:bg-brand group-hover:text-white group-hover:border-brand transition-all duration-300 shadow-2xs">
-                    <Icon className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-navy leading-snug">
-                      {item.title}
-                    </h3>
-                    <p className="text-[11px] font-semibold text-brand mt-0.5">
-                      {item.subtitle}
-                    </p>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    {item.description}
-                  </p>
-                </div>
-
-                {/* Bottom Highlight */}
-                <div className="pt-3 border-t border-slate-100 flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>{item.highlight}</span>
-                </div>
+      {/* ── TRUST STRIP ── */}
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="relative z-10 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:-mt-8">
+          {[
+            { icon: Lock, bg: 'bg-navy-950 text-white', title: 'Money locked in escrow', desc: 'Released only on your approval' },
+            { icon: BadgeCheck, bg: 'bg-emerald-50 text-emerald-700', title: 'NIN-verified taskers', desc: 'ID + phone + reviews checked' },
+            { icon: Zap, bg: 'bg-amber-50 text-amber-700', title: 'Same-day payouts', desc: 'To any Nigerian bank account' },
+          ].map((item) => (
+            <div key={item.title} className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xl shadow-slate-900/5">
+              <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${item.bg}`}>
+                <item.icon className="h-5 w-5" />
               </div>
-            );
-          })}
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-slate-900">{item.title}</p>
+                <p className="truncate text-xs text-slate-500">{item.desc}</p>
+              </div>
+              <CheckCircle2 className="ml-auto h-4 w-4 shrink-0 text-emerald-600" />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── ROLE TABS + STEPS ── */}
+      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700">
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Simple for everyone</span>
+          </p>
+          <h2 className="font-heading mt-2 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+            How it works for you
+          </h2>
+          <p className="mt-2 text-sm text-slate-500">
+            Whether you&apos;re hiring help or earning as a tasker — four steps, zero wahala.
+          </p>
         </div>
 
-        {/* Dynamic CTA Button */}
-        <div className="text-center pt-4">
-          {activeTab === 'customer' ? (
-            <Link
-              href="/login?redirect=/tasks/create"
-              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-navy hover:bg-slate-900 text-white font-bold text-sm shadow-md transition-all active:scale-[0.99]"
-            >
-              <span>Post Your First Task for Free</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          ) : (
+        {/* Segmented control */}
+        <div className="mx-auto mt-6 flex w-fit rounded-2xl border border-slate-200 bg-white p-1 shadow-xs" role="tablist" aria-label="Choose your role">
+          <button
+            role="tab"
+            aria-selected={role === 'customer'}
+            onClick={() => setRole('customer')}
+            className={`rounded-xl px-5 py-2.5 text-sm font-bold transition-all sm:px-8 ${
+              role === 'customer'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            I&apos;m hiring
+          </button>
+          <button
+            role="tab"
+            aria-selected={role === 'tasker'}
+            onClick={() => setRole('tasker')}
+            className={`rounded-xl px-5 py-2.5 text-sm font-bold transition-all sm:px-8 ${
+              role === 'tasker'
+                ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
+                : 'text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            I&apos;m earning
+          </button>
+        </div>
+
+        {/* Timeline */}
+        <div className="mx-auto mt-10 max-w-3xl">
+          <ol className="relative space-y-4 before:absolute before:bottom-6 before:left-6.75 before:top-6 before:w-0.5 before:bg-slate-200 sm:before:left-7.75">
+            {steps.map((step, i) => (
+              <li key={step.title} className="relative flex gap-4 sm:gap-5">
+                <div className="relative z-10 flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white shadow-sm sm:h-16 sm:w-16">
+                  <step.icon className={`h-5 w-5 sm:h-6 sm:w-6 ${role === 'customer' ? 'text-slate-900' : 'text-emerald-600'}`} />
+                  <span className="mt-0.5 text-[10px] font-black tabular-nums text-slate-400">
+                    0{i + 1}
+                  </span>
+                </div>
+                <div className="flex-1 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs transition-shadow hover:shadow-md sm:p-6">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-heading text-base font-bold text-slate-900 sm:text-lg">
+                      {step.title}
+                    </h3>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                      <Clock className="h-3 w-3" />
+                      <span>{step.time}</span>
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{step.desc}</p>
+                  <ul className="mt-3 flex flex-wrap gap-2">
+                    {step.bullets.map((b) => (
+                      <li key={b} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                        <span>{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          <div className="mt-6 text-center">
+            {role === 'customer' ? (
+              <Link
+                href="/login?redirect=/tasks/create"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-600"
+              >
+                <Plus className="h-4 w-4 stroke-[2.5]" />
+                <span>Post your first task</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : (
+              <Link
+                href="/register?role=tasker"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-500"
+              >
+                <Zap className="h-4 w-4" />
+                <span>Become a tasker</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ── ESCROW FLOW ── */}
+      <section className="border-y border-slate-200/80 bg-white">
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+              <Lock className="h-3.5 w-3.5" />
+              <span>Bank-grade escrow</span>
+            </p>
+            <h2 className="font-heading mt-3 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+              Your money never moves without your approval
+            </h2>
+            <p className="mt-2 text-sm text-slate-500">
+              Every naira is traceable. Held by licensed payment partners, released only when you confirm.
+            </p>
+          </div>
+
+          <ol className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {ESCROW_FLOW.map((s, i) => (
+              <li key={s.title} className="relative rounded-2xl border border-slate-200/80 bg-cream p-5 text-center">
+                <span className="absolute left-3 top-3 flex h-6 w-6 items-center justify-center rounded-lg bg-slate-900 text-[11px] font-black text-white tabular-nums">
+                  {i + 1}
+                </span>
+                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-white text-emerald-600 shadow-xs">
+                  <s.icon className="h-5 w-5" />
+                </div>
+                <p className="mt-3 text-sm font-bold text-slate-900">{s.title}</p>
+                <p className="mt-1 text-xs text-slate-500">{s.desc}</p>
+              </li>
+            ))}
+          </ol>
+
+          <div className="mx-auto mt-6 flex max-w-3xl items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-left sm:items-center">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
+            <p className="text-xs leading-relaxed text-amber-900 sm:text-sm">
+              <strong>Never pay outside TASK 4 CASH.</strong> Bank transfers, cash
+              deposits or WhatsApp payments are not covered by escrow protection.
+              Keep all payments in-app to stay guaranteed.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* ── SAFETY GRID ── */}
+      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+        <div className="mb-8 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Trust & safety</p>
+            <h2 className="font-heading mt-1 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+              Built for Lagos realities
+            </h2>
+          </div>
+          <Link href="/categories" className="inline-flex items-center gap-1 text-sm font-bold text-emerald-700 hover:underline">
+            <span>Browse verified categories</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {SAFETY_FEATURES.map((f) => (
+            <div key={f.title} className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs transition-shadow hover:shadow-md">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-white">
+                <f.icon className="h-5 w-5" />
+              </div>
+              <h3 className="font-heading mt-4 text-[15px] font-bold text-slate-900">{f.title}</h3>
+              <p className="mt-1.5 text-[13px] leading-relaxed text-slate-500">{f.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── FAQ ── */}
+      <section className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 sm:pb-14 lg:px-8">
+        <div className="grid gap-8 lg:grid-cols-[1fr_1.5fr] lg:items-start">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">FAQ</p>
+            <h2 className="font-heading mt-1 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+              Questions, answered clearly
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-500">
+              Still unsure? Our Lagos support team replies within hours on working days.
+            </p>
+            <div className="mt-5 rounded-2xl bg-navy-950 p-5 text-white">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
+                <FileCheck className="h-5 w-5 text-amber-300" />
+              </div>
+              <p className="font-heading mt-3 text-sm font-bold">High-risk trade?</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                Electrical, structural and gas jobs require verified certificates before quoting.
+              </p>
+              <Link
+                href="/register?role=tasker"
+                className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300 hover:text-emerald-200"
+              >
+                <span>Get certified as a tasker</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {FAQS.map((faq, i) => {
+              const open = openFaq === i;
+              return (
+                <div
+                  key={faq.q}
+                  className={`overflow-hidden rounded-2xl border bg-white transition-colors ${
+                    open ? 'border-emerald-500/50 shadow-md' : 'border-slate-200/80 shadow-xs'
+                  }`}
+                >
+                  <button
+                    onClick={() => setOpenFaq(open ? null : i)}
+                    aria-expanded={open}
+                    className="flex w-full items-center justify-between gap-4 p-5 text-left"
+                  >
+                    <span className="text-sm font-bold text-slate-900 sm:text-[15px]">{faq.q}</span>
+                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-all ${
+                      open ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'
+                    }`}>
+                      <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    </span>
+                  </button>
+                  {open && (
+                    <div className="border-t border-slate-100 px-5 pb-5 pt-4">
+                      <p className="text-sm leading-relaxed text-slate-600">{faq.a}</p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ── FINAL CTA ── */}
+      <section className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 sm:pb-16 lg:px-8">
+        <div className="grid gap-4 lg:grid-cols-5">
+          <div className="relative overflow-hidden rounded-3xl bg-navy-950 p-6 text-white sm:p-8 lg:col-span-3">
+            <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-emerald-500/20 blur-3xl" />
+            <div className="relative">
+              <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                <BadgeCheck className="h-3.5 w-3.5" />
+                <span>For customers</span>
+              </div>
+              <h2 className="font-heading mt-3 text-xl font-black sm:text-2xl">
+                Need work done? Post it in 2 minutes.
+              </h2>
+              <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-300">
+                Payment stays locked in escrow until you approve. Zero risk, verified artisans only.
+              </p>
+              <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+                <Link
+                  href="/login?redirect=/tasks/create"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-500"
+                >
+                  <Plus className="h-4 w-4 stroke-[2.5]" />
+                  <span>Post a Task — it&apos;s free</span>
+                </Link>
+                <Link
+                  href="/tasks"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10"
+                >
+                  <span>See live tasks</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs sm:p-8 lg:col-span-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+              <Zap className="h-5 w-5" />
+            </div>
+            <h2 className="font-heading mt-3 text-lg font-black text-slate-900">
+              Skilled? Start earning today.
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+              Verify once, quote on open tasks, get paid same-day to any Nigerian bank.
+            </p>
             <Link
               href="/register?role=tasker"
-              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-brand hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-brand/20 transition-all active:scale-[0.99]"
+              className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800"
             >
-              <span>Apply to Join as a Verified Tasker</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>Become a Tasker</span>
+              <ArrowRight className="h-4 w-4" />
             </Link>
-          )}
-        </div>
-      </section>
-
-      {/* ====================================================================
-          3. HOW THE ESCROW VAULT WORKS (INFOGRAPHIC CARD)
-          ==================================================================== */}
-      <section className="rounded-3xl bg-navy text-white p-8 sm:p-12 relative overflow-hidden shadow-xl">
-        {/* Background Ambient Glow */}
-        <div className="absolute top-0 right-0 w-80 h-80 bg-brand/20 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-        <div className="absolute bottom-0 left-0 w-80 h-80 bg-gold/15 rounded-full blur-3xl pointer-events-none -ml-20 -mb-20" />
-
-        <div className="relative z-10 max-w-3xl mx-auto text-center space-y-4 mb-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-gold text-xs font-bold uppercase tracking-wider">
-            <Lock className="w-3.5 h-3.5" />
-            <span>Financial Integrity & Escrow Protection</span>
           </div>
-          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold font-heading text-white">
-            How Escrow Guarantees Peace of Mind
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            In Lagos, direct payments risk incomplete work, while working without a deposit risks non-payment.
-            Task 4 Cash solves both with a neutral, tamper-proof escrow vault.
-          </p>
-        </div>
-
-        {/* 3-Stage Escrow Flow */}
-        <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="rounded-2xl bg-white/5 border border-white/10 p-6 space-y-3 backdrop-blur-xs">
-            <div className="w-10 h-10 rounded-xl bg-gold/20 border border-gold/30 flex items-center justify-center text-gold font-bold text-sm">
-              1
-            </div>
-            <h3 className="text-base font-bold text-white">Customer Funds Escrow</h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Customer deposits agreed budget via debit card or bank transfer. Money sits in the regulated vault, not in the Tasker&apos;s account.
-            </p>
-          </div>
-
-          <div className="rounded-2xl bg-white/5 border border-white/10 p-6 space-y-3 backdrop-blur-xs">
-            <div className="w-10 h-10 rounded-xl bg-brand/20 border border-brand/30 flex items-center justify-center text-emerald-400 font-bold text-sm">
-              2
-            </div>
-            <h3 className="text-base font-bold text-white">Tasker Completes Job</h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Tasker works with 100% confidence that funds exist and are locked. Work is done according to clear scope requirements.
-            </p>
-          </div>
-
-          <div className="rounded-2xl bg-white/5 border border-white/10 p-6 space-y-3 backdrop-blur-xs">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300 font-bold text-sm">
-              3
-            </div>
-            <h3 className="text-base font-bold text-white">Inspection & Instant Release</h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Customer verifies completion and clicks Release. Payout reaches the Tasker&apos;s Nigerian commercial bank account within minutes.
-            </p>
-          </div>
-        </div>
-
-        {/* Bottom Safety Strip */}
-        <div className="relative z-10 mt-8 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-300">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span>Zero payment release without customer confirmation</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span>NDPR Data Privacy & 256-Bit SSL Encrypted</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span>Arbitration mediation for task disputes</span>
-          </div>
-        </div>
-      </section>
-
-      {/* ====================================================================
-          4. COMPARISON MATRIX: TRADITIONAL VS TASK 4 CASH
-          ==================================================================== */}
-      <section className="space-y-6">
-        <div className="text-center space-y-1">
-          <span className="text-xs font-bold uppercase tracking-widest text-slate-500">
-            Marketplace Comparison
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-extrabold font-heading text-navy">
-            Traditional Hiring vs. Task 4 Cash
-          </h2>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200">
-                  <th className="p-4 sm:p-5 font-bold text-slate-700 w-1/4">Key Aspect</th>
-                  <th className="p-4 sm:p-5 font-bold text-red-700 bg-red-50/50 w-3/8">
-                    Traditional / Roadside Hiring
-                  </th>
-                  <th className="p-4 sm:p-5 font-bold text-brand bg-emerald-50/50 w-3/8">
-                    Task 4 Cash Escrow
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {COMPARISON_POINTS.map((row, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50/40 transition-colors">
-                    <td className="p-4 sm:p-5 font-bold text-navy">{row.feature}</td>
-                    <td className="p-4 sm:p-5 bg-red-50/20 text-slate-600">
-                      <div className="flex items-start gap-2">
-                        <X className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
-                        <span>{row.traditional}</span>
-                      </div>
-                    </td>
-                    <td className="p-4 sm:p-5 bg-emerald-50/20 font-medium text-navy">
-                      <div className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-brand shrink-0 mt-0.5" />
-                        <span>{row.task4cash}</span>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      {/* ====================================================================
-          5. FREQUENTLY ASKED QUESTIONS ACCORDION
-          ==================================================================== */}
-      <section className="space-y-6 max-w-3xl mx-auto">
-        <div className="text-center space-y-1">
-          <span className="text-xs font-bold uppercase tracking-widest text-brand">
-            Frequently Asked Questions
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-extrabold font-heading text-navy">
-            Everything You Need to Know
-          </h2>
-        </div>
-
-        <div className="space-y-3">
-          {FAQS.map((faq, index) => {
-            const isOpen = openFaq === index;
-            return (
-              <div
-                key={index}
-                className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden transition-all"
-              >
-                <button
-                  type="button"
-                  onClick={() => setOpenFaq(isOpen ? null : index)}
-                  className="w-full p-5 text-left flex items-center justify-between gap-4 font-bold text-navy text-sm sm:text-base hover:text-brand transition-colors cursor-pointer"
-                >
-                  <span>{faq.q}</span>
-                  <ChevronDown
-                    className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180 text-brand' : ''
-                    }`}
-                  />
-                </button>
-                {isOpen && (
-                  <div className="px-5 pb-5 pt-1 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100">
-                    {faq.a}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* ====================================================================
-          6. BOTTOM CALL TO ACTION BANNER
-          ==================================================================== */}
-      <section className="rounded-3xl bg-linear-to-r from-navy via-slate-900 to-navy text-white p-8 sm:p-12 text-center space-y-6 shadow-xl border border-slate-800">
-        <div className="space-y-2 max-w-xl mx-auto">
-          <h2 className="text-2xl sm:text-3xl font-extrabold font-heading text-white">
-            Ready to Experience Safe Tasking in Lagos?
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-300">
-            Join thousands of homeowners, businesses, and certified professionals getting things done with 100% escrow protection.
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-          <Link
-            href="/login?redirect=/tasks/create"
-            className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-brand hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-brand/20 transition-all text-center"
-          >
-            Post a Task Now (Free)
-          </Link>
-          <Link
-            href="/tasks"
-            className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-bold text-sm transition-all text-center"
-          >
-            Browse Open Tasks
-          </Link>
         </div>
       </section>
     </div>

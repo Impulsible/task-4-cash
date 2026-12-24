@@ -120,6 +120,34 @@ const CANONICAL_CATEGORIES: Record<string, CategoryFallback> = {
   },
 };
 
+/**
+ * Robust budget formatter supporting string and number types
+ */
+function formatTaskBudget(
+  minVal?: string | number | null,
+  maxVal?: string | number | null,
+  currency = 'NGN'
+): string {
+  const min = minVal != null && minVal !== '' ? Number(minVal) : null;
+  const max = maxVal != null && maxVal !== '' ? Number(maxVal) : null;
+
+  const validMin = min != null && !Number.isNaN(min) ? min : null;
+  const validMax = max != null && !Number.isNaN(max) ? max : null;
+
+  if (validMin == null && validMax == null) return 'Open to quotes';
+
+  if (validMin != null && validMax != null) {
+    if (validMin === validMax || validMax <= validMin) {
+      return formatMoney(validMin, currency);
+    }
+    return `${formatMoney(validMin, currency)} – ${formatMoney(validMax, currency)}`;
+  }
+
+  if (validMin != null) return `From ${formatMoney(validMin, currency)}`;
+  if (validMax != null) return `Up to ${formatMoney(validMax, currency)}`;
+  return 'Open to quotes';
+}
+
 /* ─── Static Prerender Generation ─── */
 export async function generateStaticParams() {
   try {
@@ -194,11 +222,8 @@ async function getOpenTasksForCategory(categoryId: string) {
         description: tasks.description,
         budgetMin: tasks.budgetMin,
         budgetMax: tasks.budgetMax,
-        currency: tasks.currency,
         city: tasks.city,
-        type: tasks.type,
         status: tasks.status,
-        publishedAt: tasks.publishedAt,
         createdAt: tasks.createdAt,
       })
       .from(tasks)
@@ -451,18 +476,8 @@ async function CategoryContent({
             /* ── Task Cards Grid (Mobile-First) ── */
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {openTasks.map((task) => {
-                const currency = task.currency ?? 'NGN';
-
-                const budgetDisplay =
-                  task.budgetMin && task.budgetMax
-                    ? task.budgetMin === task.budgetMax
-                      ? formatMoney(task.budgetMin, currency)
-                      : `${formatMoney(task.budgetMin, currency)} – ${formatMoney(task.budgetMax, currency)}`
-                    : task.budgetMin
-                      ? `From ${formatMoney(task.budgetMin, currency)}`
-                      : 'Open to quotes';
-
-                const taskTypeBadge = task.type === 'physical' ? 'On-site' : 'Remote';
+                const budgetDisplay = formatTaskBudget(task.budgetMin, task.budgetMax, 'NGN');
+                const taskTypeBadge = task.city ? 'On-site' : 'Remote';
 
                 return (
                   <article

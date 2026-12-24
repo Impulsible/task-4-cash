@@ -1,410 +1,861 @@
-﻿/* eslint-disable @typescript-eslint/no-unused-vars */
-import { Suspense } from "react";
+﻿import { notFound } from "next/navigation";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { cacheLife, cacheTag } from "next/cache";
-import type { Metadata } from "next";
 import { db } from "@/db";
-import { tasks, categories, users } from "@/db/schema";
-import { eq } from "drizzle-orm";
-import { formatMoney } from "@/lib/payments/money";
+import { users, categories } from "@/db/schema";
+import { eq, sql } from "drizzle-orm";
+import { formatDistanceToNow, format } from "date-fns";
 import {
   MapPin,
   Calendar,
-  Clock,
   ShieldCheck,
   CheckCircle2,
-  Briefcase,
-  User,
-  ArrowLeft,
-  Share2,
-  Tag,
-  AlertCircle,
+  Flame,
   Banknote,
+  Send,
+  Eye,
+  Film,
+  MessageSquare,
+  ChevronRight,
+  ArrowLeft,
   Sparkles,
 } from "lucide-react";
+import { TaskCard } from "@/components/shared/task-card";
 
-// RFC4122 UUID validator to prevent PostgreSQL 22P02 crashes on non-UUID routes
+// Next.js dynamic blocking SSR
+export const instant = false;
+
 const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function isValidUuid(id: string): boolean {
-  return UUID_REGEX.test(id);
-}
+/**
+ * Normalizes Kobo (minor unit) or raw input to accurate Naira.
+ * Handles:
+ * - Kobo minor units: 1,000,000 / 1,200,000 kobo -> ₦10,000 / ₦12,000
+ * - Legacy scaled numbers: 100 / 120 -> ₦10,000 / ₦12,000
+ * - Direct numbers: 10000 / 12000 -> ₦10,000 / ₦12,000
+ * - Shorthand: "10k" / "12k" -> ₦10,000 / ₦12,000
+ */
+function toNaira(amount: number | string | null | undefined): number {
+  if (amount == null) return 0;
 
-// Format budget amounts accurately from minor units (kobo)
-function formatBudgetDisplay(
-  min: number | null,
-  max: number | null,
-  currency: string = "NGN"
-): string {
-  if (min != null && max != null) {
-    if (min === max) return formatMoney(min, currency);
-    return `${formatMoney(min, currency)} – ${formatMoney(max, currency)}`;
+  if (typeof amount === "number") {
+    if (isNaN(amount) || amount <= 0) return 0;
+    // Legacy 100x kobo-scaled amounts (e.g. 100 -> 10,000, 120 -> 12,000)
+    if (amount > 0 && amount <= 500) return Math.round(amount * 100);
+    // Standard Kobo minor units (e.g. 1,000,000 kobo -> 10,000 Naira)
+    if (amount >= 500000) return Math.round(amount / 100);
+    return Math.round(amount);
   }
-  if (min != null) return `From ${formatMoney(min, currency)}`;
-  if (max != null) return `Up to ${formatMoney(max, currency)}`;
-  return "Negotiable";
+
+  let str = String(amount).trim().toLowerCase();
+  if (!str) return 0;
+
+  const hasK = str.endsWith("k") || str.includes("k");
+  const hasM = str.endsWith("m") || str.includes("m");
+
+  str = str.replace(/[₦$£€,\s]/g, "");
+
+  if (hasK) {
+    const base = parseFloat(str.replace(/k/g, ""));
+    return isNaN(base) ? 0 : Math.round(base * 1000);
+  }
+
+  if (hasM) {
+    const base = parseFloat(str.replace(/m/g, ""));
+    return isNaN(base) ? 0 : Math.round(base * 1000000);
+  }
+
+  const num = parseFloat(str);
+  if (isNaN(num) || num <= 0) return 0;
+
+  if (num > 0 && num <= 500) return Math.round(num * 100);
+  if (num >= 500000) return Math.round(num / 100);
+
+  return Math.round(num);
 }
 
-async function getTaskById(id: string) {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag("tasks", `task-${id}`);
+function formatNaira(amount: number | string | null | undefined): string {
+  if (amount == null) return "₦0";
+  const num = toNaira(amount);
+  if (num <= 0) return "₦0";
 
-  // Guard: Never send invalid UUIDs to PostgreSQL
-  if (!isValidUuid(id)) {
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    maximumFractionDigits: 0,
+  }).format(num);
+}
+
+function formatTaskBudget(
+  min: number | string | null | undefined,
+  max: number | string | null | undefined,
+  budgetType?: string | null,
+): { primary: string; sub?: string } {
+  const minNum = min != null ? toNaira(min) : 0;
+  const maxNum = max != null ? toNaira(max) : 0;
+
+  if (minNum <= 0 && maxNum <= 0) {
+    return { primary: "Open to Offers", sub: "Negotiable with Tasker" };
+  }
+
+  // Exact single figure if min === max or only one figure is present
+  if (minNum > 0 && maxNum > 0) {
+    if (minNum === maxNum || maxNum <= minNum) {
+      return {
+        primary: formatNaira(minNum),
+        sub:
+          budgetType === "hourly"
+            ? "Estimated hourly rate"
+            : "Estimated fixed budget",
+      };
+    }
+    return {
+      primary: `${formatNaira(minNum)} – ${formatNaira(maxNum)}`,
+      sub: budgetType === "hourly" ? "Hourly range" : "Estimated budget range",
+    };
+  }
+
+  if (minNum > 0) {
+    return {
+      primary: `From ${formatNaira(minNum)}`,
+      sub: budgetType === "hourly" ? "Starting hourly rate" : "Starting budget",
+    };
+  }
+
+  return {
+    primary: `Up to ${formatNaira(maxNum)}`,
+    sub:
+      budgetType === "hourly" ? "Maximum hourly budget" : "Maximum budget cap",
+  };
+}
+
+function isVideoUrl(url?: string | null): boolean {
+  if (!url || typeof url !== "string") return false;
+  return (
+    url.startsWith("data:video/") ||
+    /\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(url)
+  );
+}
+
+function parseMediaUrls(media: unknown): string[] {
+  if (!media) return [];
+  if (Array.isArray(media)) {
+    return media
+      .map((item) => (typeof item === "string" ? item.trim() : ""))
+      .filter((url) => url.length > 0);
+  }
+  if (typeof media === "string") {
+    const trimmed = media.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map((item) => (typeof item === "string" ? item.trim() : ""))
+            .filter((url) => url.length > 0);
+        }
+      } catch {}
+    }
+    if (trimmed.includes(",") && !trimmed.startsWith("data:")) {
+      return trimmed.split(",").map((s) => s.trim()).filter(Boolean);
+    }
+    return [trimmed];
+  }
+  return [];
+}
+
+function extractRows(result: unknown): Record<string, unknown>[] {
+  if (Array.isArray(result)) {
+    return result as Record<string, unknown>[];
+  }
+  if (result && typeof result === "object" && "rows" in result) {
+    const rows = (result as { rows?: unknown[] }).rows;
+    if (Array.isArray(rows)) {
+      return rows as Record<string, unknown>[];
+    }
+  }
+  return [];
+}
+
+async function getTaskDetails(id: string) {
+  if (!id || !UUID_REGEX.test(id)) {
     return null;
   }
 
   try {
-    const [task] = await db
-      .select({
-        id: tasks.id,
-        title: tasks.title,
-        description: tasks.description,
-        status: tasks.status,
-        type: tasks.type,
-        budgetMin: tasks.budgetMin,
-        budgetMax: tasks.budgetMax,
-        currency: tasks.currency,
-        city: tasks.city,
-        state: tasks.state,
-        location: tasks.location,
-        scheduledDate: tasks.scheduledDate,
-        deadline: tasks.deadline,
-        publishedAt: tasks.publishedAt,
-        categoryName: categories.name,
-        categorySlug: categories.slug,
-        customerName: users.name,
-      })
-      .from(tasks)
-      .leftJoin(categories, eq(tasks.categoryId, categories.id))
-      .leftJoin(users, eq(tasks.customerId, users.id))
-      .where(eq(tasks.id, id))
-      .limit(1);
+    let raw: Record<string, unknown> | null = null;
 
-    return task ?? null;
+    try {
+      const taskResult = await db.execute(
+        sql`SELECT * FROM tasks WHERE id = ${id} LIMIT 1`,
+      );
+      const taskRows = extractRows(taskResult);
+      if (taskRows.length > 0) {
+        raw = taskRows[0];
+      }
+    } catch (err) {
+      console.warn("Task raw lookup error:", err);
+      return null;
+    }
+
+    if (!raw) {
+      return null;
+    }
+
+    const task = {
+      id: String(raw.id),
+      customerId: (raw.customer_id ?? raw.customerId ?? raw.user_id ?? null) as
+        string | null,
+      categoryId: (raw.category_id ?? raw.categoryId ?? null) as string | null,
+      title: String(raw.title || ""),
+      description: String(raw.description || ""),
+      budgetMin:
+        raw.budget_min != null
+          ? String(raw.budget_min)
+          : raw.budgetMin != null
+            ? String(raw.budgetMin)
+            : null,
+      budgetMax:
+        raw.budget_max != null
+          ? String(raw.budget_max)
+          : raw.budgetMax != null
+            ? String(raw.budgetMax)
+            : null,
+      budgetType: (raw.budget_type ?? raw.budgetType ?? null) as string | null,
+      locationType: (raw.location_type ?? raw.locationType ?? null) as
+        string | null,
+      state: (raw.state ?? null) as string | null,
+      city: (raw.city ?? null) as string | null,
+      lga: (raw.lga ?? null) as string | null,
+      address: (raw.address ?? null) as string | null,
+      status: String(raw.status || "open"),
+      dueDate: raw.due_date
+        ? new Date(raw.due_date as string | number | Date)
+        : raw.dueDate
+          ? new Date(raw.dueDate as string | number | Date)
+          : null,
+      urgency: String(raw.urgency || "normal"),
+      mediaUrls: parseMediaUrls(
+        raw.media_urls ?? raw.mediaUrls ?? raw.images ?? null,
+      ),
+      createdAt: raw.created_at
+        ? new Date(raw.created_at as string | number | Date)
+        : raw.createdAt
+          ? new Date(raw.createdAt as string | number | Date)
+          : new Date(),
+      updatedAt: raw.updated_at
+        ? new Date(raw.updated_at as string | number | Date)
+        : raw.updatedAt
+          ? new Date(raw.updatedAt as string | number | Date)
+          : new Date(),
+    };
+
+    // Safely resolve customer profile
+    let customerName = "Verified Customer";
+    let customerAvatar: string | null = null;
+    let customerCreatedAt: Date = task.createdAt;
+
+    if (task.customerId && UUID_REGEX.test(task.customerId)) {
+      try {
+        const [userRow] = await db
+          .select({
+            id: users.id,
+            email: users.email,
+            createdAt: users.createdAt,
+          })
+          .from(users)
+          .where(eq(users.id, task.customerId))
+          .limit(1);
+
+        if (userRow) {
+          customerCreatedAt = userRow.createdAt;
+          if (userRow.email) {
+            const rawUsername = userRow.email.split("@")[0];
+            customerName = rawUsername
+              .replace(/[._-]/g, " ")
+              .replace(/\b\w/g, (c) => c.toUpperCase());
+          }
+        }
+
+        try {
+          const profileResult = await db.execute(
+            sql`SELECT full_name, first_name, last_name, avatar_url FROM profiles WHERE user_id = ${task.customerId} LIMIT 1`,
+          );
+          const profileRows = extractRows(profileResult);
+          if (profileRows.length > 0) {
+            const prof = profileRows[0];
+            const pName =
+              (prof.full_name as string) ||
+              [prof.first_name, prof.last_name].filter(Boolean).join(" ");
+            if (pName && pName.trim()) {
+              customerName = pName.trim();
+            }
+            if (prof.avatar_url) {
+              customerAvatar = prof.avatar_url as string;
+            }
+          }
+        } catch {
+          // Profile table lookup is non-fatal
+        }
+      } catch (err) {
+        console.warn("Non-fatal user fetch error:", err);
+      }
+    }
+
+    // Safely fetch category info
+    let category: {
+      id: string;
+      name: string;
+      slug: string;
+      icon: string | null;
+    } | null = null;
+
+    if (task.categoryId && UUID_REGEX.test(task.categoryId)) {
+      try {
+        const [catRow] = await db
+          .select({
+            id: categories.id,
+            name: categories.name,
+            slug: categories.slug,
+            icon: categories.icon,
+          })
+          .from(categories)
+          .where(eq(categories.id, task.categoryId))
+          .limit(1);
+
+        if (catRow) {
+          category = catRow;
+        }
+      } catch (err) {
+        console.warn("Non-fatal category fetch error:", err);
+      }
+    }
+
+    // Safely fetch application / offer count
+    let offersCount = 0;
+    try {
+      const countResult = await db.execute(
+        sql`SELECT count(*)::int as count FROM task_applications WHERE task_id = ${id}`,
+      );
+      const rows = extractRows(countResult) as { count?: number }[];
+      offersCount = Number(rows[0]?.count ?? 0);
+    } catch {
+      try {
+        const fallbackCount = await db.execute(
+          sql`SELECT count(*)::int as count FROM applications WHERE task_id = ${id}`,
+        );
+        const rows = extractRows(fallbackCount) as { count?: number }[];
+        offersCount = Number(rows[0]?.count ?? 0);
+      } catch {
+        offersCount = 0;
+      }
+    }
+
+    return {
+      ...task,
+      customer: {
+        id: task.customerId,
+        fullName: customerName,
+        avatarUrl: customerAvatar,
+        createdAt: customerCreatedAt,
+      },
+      category,
+      offersCount,
+    };
   } catch (error) {
-    console.error(`Failed to fetch task with id ${id}:`, error);
+    console.error("Fatal task fetch error:", error);
     return null;
   }
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
-  const { id } = await params;
-  const task = await getTaskById(id);
-
-  if (!task || task.status === "draft") {
-    return {
-      title: "Task Not Found | Task 4 Cash",
-      description: "The requested task listing is unavailable or has expired.",
-    };
-  }
-
-  const budget = formatBudgetDisplay(task.budgetMin, task.budgetMax, task.currency);
-  const location = task.city ? `${task.city}, Lagos` : "Lagos, Nigeria";
-
-  return {
-    title: `${task.title} (${budget})`,
-    description: `${task.title} in ${location}. ${task.description.slice(0, 150)}...`,
-    openGraph: {
-      title: `${task.title} | Task 4 Cash Lagos`,
-      description: task.description.slice(0, 160),
-      type: "website",
-    },
-  };
-}
-
-async function TaskContent({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const task = await getTaskById(id);
-
-  if (!task || task.status === "draft") {
-    notFound();
-  }
-
-  const budgetText = formatBudgetDisplay(
-    task.budgetMin,
-    task.budgetMax,
-    task.currency
-  );
-
-  const statusStyles: Record<string, { bg: string; text: string; label: string }> = {
-    open: { bg: "bg-brand-50 text-brand-700 border-brand-200", text: "text-brand-700", label: "Open for Offers" },
-    reviewing: { bg: "bg-gold-50 text-gold-700 border-gold-200", text: "text-gold-700", label: "Reviewing Offers" },
-    assigned: { bg: "bg-navy-50 text-navy-800 border-navy-200", text: "text-navy-800", label: "Assigned" },
-    in_progress: { bg: "bg-navy-100 text-navy-900 border-navy-300", text: "text-navy-900", label: "In Progress" },
-    completed: { bg: "bg-brand-100 text-brand-900 border-brand-300", text: "text-brand-900", label: "Completed" },
-    cancelled: { bg: "bg-slate-100 text-slate-600 border-slate-200", text: "text-slate-600", label: "Cancelled" },
-  };
-
-  const currentStatus = statusStyles[task.status] ?? {
-    bg: "bg-slate-100 text-slate-700 border-slate-200",
-    text: "text-slate-700",
-    label: task.status.replace(/_/g, " "),
-  };
-
-  // Schema.org Job/Service Listing Structured Data
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "TaskAction",
-    name: task.title,
-    description: task.description,
-    instrument: task.categoryName ?? "General Services",
-    location: {
-      "@type": "Place",
-      name: task.city ?? "Lagos",
-      address: {
-        "@type": "PostalAddress",
-        addressLocality: task.city ?? "Lagos",
-        addressRegion: task.state ?? "Lagos",
-        addressCountry: "NG",
-      },
-    },
-  };
-
-  return (
-    <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
-        {/* Main Left Details */}
-        <div className="space-y-6 lg:col-span-2">
-          <div className="rounded-2xl border border-navy-800/10 bg-white p-6 sm:p-8 shadow-sm">
-            {/* Badges Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-navy-100/70 pb-5">
-              <div className="flex flex-wrap items-center gap-2">
-                {task.categoryName && task.categorySlug ? (
-                  <Link
-                    href={`/categories/${task.categorySlug}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700 border border-brand-200/60 hover:bg-brand-100 transition-colors"
-                  >
-                    <Tag className="h-3 w-3" />
-                    <span>{task.categoryName}</span>
-                  </Link>
-                ) : null}
-
-                <span className="inline-flex items-center gap-1 rounded-lg bg-navy-50 px-3 py-1 text-xs font-semibold capitalize text-navy-700">
-                  <Briefcase className="h-3 w-3 text-navy-500" />
-                  {task.type} Task
-                </span>
-              </div>
-
-              <span
-                className={`inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-bold uppercase tracking-wider ${currentStatus.bg}`}
-              >
-                {currentStatus.label}
-              </span>
-            </div>
-
-            {/* Task Title */}
-            <h1 className="mt-5 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-navy-950">
-              {task.title}
-            </h1>
-
-            {/* Location & Schedule Metas */}
-            <div className="mt-4 flex flex-wrap items-center gap-y-2 gap-x-5 text-xs sm:text-sm text-navy-600">
-              <div className="flex items-center gap-1.5">
-                <MapPin className="h-4 w-4 text-brand-600 shrink-0" />
-                <span className="font-medium text-navy-900">
-                  {task.city || "Lagos"}, {task.state || "Lagos State"}
-                </span>
-              </div>
-
-              {task.scheduledDate && (
-                <div className="flex items-center gap-1.5">
-                  <Calendar className="h-4 w-4 text-gold-500 shrink-0" />
-                  <span>
-                    Due{" "}
-                    {task.scheduledDate.toLocaleDateString("en-NG", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    })}
-                  </span>
-                </div>
-              )}
-
-              {task.publishedAt && (
-                <div className="flex items-center gap-1.5 text-navy-400">
-                  <Clock className="h-4 w-4 shrink-0" />
-                  <span>
-                    Posted{" "}
-                    {new Date(task.publishedAt).toLocaleDateString("en-NG", {
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Description Body */}
-            <div className="mt-8">
-              <h2 className="font-display text-xs font-bold uppercase tracking-wider text-navy-400">
-                Detailed Scope
-              </h2>
-              <div className="mt-3 rounded-xl bg-cream/60 p-4 border border-navy-800/5">
-                <p className="whitespace-pre-line text-sm sm:text-base leading-relaxed text-ink">
-                  {task.description}
-                </p>
-              </div>
-            </div>
-
-            {/* Trust & Escrow Guarantee Box */}
-            <div className="mt-8 rounded-2xl border border-brand-500/20 bg-brand-50/50 p-5 sm:p-6">
-              <div className="flex items-start gap-3.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm shadow-brand-700/20">
-                  <ShieldCheck className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-display text-sm font-bold text-navy-950">
-                    Task 4 Cash Payment Safeguard
-                  </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-navy-700">
-                    Payment is secured upon hiring and held inside our immutable ledger. Funds are released to the tasker&apos;s verified Nigerian bank account only after the customer confirms satisfactory completion.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Action Sidebar */}
-        <div className="space-y-6">
-          {/* Budget & Application Action Card */}
-          <div className="rounded-2xl border border-navy-800/10 bg-white p-6 shadow-sm">
-            <span className="text-xs font-bold uppercase tracking-wider text-navy-400">
-              Allocated Budget
-            </span>
-            <div className="mt-2 font-display text-3xl font-black text-brand-700 tabular-nums tracking-tight">
-              {budgetText}
-            </div>
-            <p className="mt-1 text-xs text-navy-400">
-              Estimated project fee • Paid upon confirmation
-            </p>
-
-            <div className="mt-6 flex flex-col gap-3">
-              {task.status === "open" ? (
-                <Link
-                  href={`/login?redirect=/tasks/${task.id}`}
-                  className="flex w-full items-center justify-center rounded-xl bg-brand-600 py-3.5 text-sm font-bold text-white shadow-md shadow-brand-700/25 transition-all hover:bg-brand-700 hover:shadow-lg active:scale-[0.98]"
-                >
-                  Apply for this Task
-                </Link>
-              ) : (
-                <div className="rounded-xl bg-navy-50 py-3 text-center text-xs font-semibold text-navy-600">
-                  Applications are currently closed
-                </div>
-              )}
-
-              <Link
-                href="/become-a-tasker"
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-navy-200 py-2.5 text-xs font-bold text-navy-800 transition-colors hover:bg-navy-50"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-gold-500" />
-                <span>How Tasker Earnings Work</span>
-              </Link>
-            </div>
-
-            {/* Poster Profile Metadata */}
-            <div className="mt-6 border-t border-navy-100 pt-5">
-              <span className="text-xs font-bold uppercase tracking-wider text-navy-400">
-                Customer Information
-              </span>
-              <div className="mt-3 flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-navy-900 font-display font-bold text-white">
-                  {task.customerName ? task.customerName.charAt(0).toUpperCase() : "C"}
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-navy-900">
-                    {task.customerName ?? "Verified Customer"}
-                  </p>
-                  <p className="flex items-center gap-1 text-xs font-semibold text-brand-700">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> ID Verified Member
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Tips Card for Taskers */}
-          <div className="rounded-2xl border border-navy-800/10 bg-white p-5 shadow-sm text-xs text-navy-600">
-            <h4 className="font-display font-bold text-navy-900 mb-2">
-              Tips for a winning offer:
-            </h4>
-            <ul className="space-y-1.5 list-disc list-inside text-navy-700">
-              <li>Introduce yourself and highlight relevant Lagos experience.</li>
-              <li>Provide a realistic timeframe for completion.</li>
-              <li>Keep all communication on Task 4 Cash for payment safety.</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function TaskSkeleton() {
-  return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-3 animate-pulse">
-      <div className="space-y-6 lg:col-span-2">
-        <div className="rounded-2xl border border-navy-800/10 bg-white p-6 sm:p-8 space-y-4">
-          <div className="flex gap-2">
-            <div className="h-6 w-24 rounded-lg bg-navy-100" />
-            <div className="h-6 w-20 rounded-lg bg-navy-100" />
-          </div>
-          <div className="h-8 w-3/4 rounded-xl bg-navy-200" />
-          <div className="h-4 w-1/2 rounded bg-navy-100" />
-          <div className="mt-8 space-y-3">
-            <div className="h-4 w-full rounded bg-navy-100" />
-            <div className="h-4 w-5/6 rounded bg-navy-100" />
-            <div className="h-4 w-4/6 rounded bg-navy-100" />
-          </div>
-        </div>
-      </div>
-      <div className="space-y-6">
-        <div className="rounded-2xl border border-navy-800/10 bg-white p-6 space-y-4">
-          <div className="h-4 w-24 rounded bg-navy-100" />
-          <div className="h-9 w-40 rounded-xl bg-brand-100" />
-          <div className="h-11 w-full rounded-xl bg-navy-200 mt-4" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default function TaskDetailPage({
+export default async function TaskDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const { id } = await params;
+  const task = await getTaskDetails(id);
+
+  if (!task) {
+    notFound();
+  }
+
+  // Fetch similar tasks in the same category safely using SELECT *
+  let relatedTasks: Array<{
+    id: string;
+    title: string;
+    description: string;
+    budgetMin: string | null;
+    budgetMax: string | null;
+    city: string | null;
+    status: string;
+    urgency: string;
+    mediaUrls: string[] | null;
+    createdAt: Date;
+    categoryName: string | null;
+    categorySlug: string | null;
+  }> = [];
+
+  if (task.categoryId && UUID_REGEX.test(task.categoryId)) {
+    try {
+      const relRowsRaw = await db.execute(
+        sql`SELECT * FROM tasks
+            WHERE category_id = ${task.categoryId}
+              AND id != ${task.id}
+              AND (status IS NULL OR status::text = 'open' OR status::text = 'OPEN')
+            ORDER BY created_at DESC
+            LIMIT 3`,
+      );
+      const rows = extractRows(relRowsRaw);
+
+      relatedTasks = rows.map((r) => {
+        const rawMedia = r.media_urls ?? r.mediaUrls ?? r.images ?? null;
+        const mediaList = parseMediaUrls(rawMedia);
+        const created = r.created_at ?? r.createdAt;
+
+        return {
+          id: String(r.id),
+          title: String(r.title || ""),
+          description: String(r.description || ""),
+          budgetMin:
+            r.budget_min != null
+              ? String(r.budget_min)
+              : r.budgetMin != null
+                ? String(r.budgetMin)
+                : null,
+          budgetMax:
+            r.budget_max != null
+              ? String(r.budget_max)
+              : r.budgetMax != null
+                ? String(r.budgetMax)
+                : null,
+          city: (r.city ?? null) as string | null,
+          status: String(r.status || "open"),
+          urgency: String(r.urgency || "normal"),
+          mediaUrls: mediaList,
+          createdAt: created
+            ? new Date(created as string | number | Date)
+            : new Date(),
+          categoryName: task.category?.name ?? null,
+          categorySlug: task.category?.slug ?? null,
+        };
+      });
+    } catch {
+      try {
+        const fallbackRaw = await db.execute(
+          sql`SELECT * FROM tasks
+              WHERE category_id = ${task.categoryId}
+                AND id != ${task.id}
+              LIMIT 3`,
+        );
+        const rows = extractRows(fallbackRaw);
+
+        relatedTasks = rows.map((r) => {
+          const rawMedia = r.media_urls ?? r.mediaUrls ?? r.images ?? null;
+          const mediaList = parseMediaUrls(rawMedia);
+          const created = r.created_at ?? r.createdAt;
+
+          return {
+            id: String(r.id),
+            title: String(r.title || ""),
+            description: String(r.description || ""),
+            budgetMin:
+              r.budget_min != null
+                ? String(r.budget_min)
+                : r.budgetMin != null
+                  ? String(r.budgetMin)
+                  : null,
+            budgetMax:
+              r.budget_max != null
+                ? String(r.budget_max)
+                : r.budgetMax != null
+                  ? String(r.budgetMax)
+                  : null,
+            city: (r.city ?? null) as string | null,
+            status: String(r.status || "open"),
+            urgency: String(r.urgency || "normal"),
+            mediaUrls: mediaList,
+            createdAt: created
+              ? new Date(created as string | number | Date)
+              : new Date(),
+            categoryName: task.category?.name ?? null,
+            categorySlug: task.category?.slug ?? null,
+          };
+        });
+      } catch {
+        relatedTasks = [];
+      }
+    }
+  }
+
+  const budget = formatTaskBudget(
+    task.budgetMin,
+    task.budgetMax,
+    task.budgetType,
+  );
+  const locationLabel =
+    [task.address, task.lga, task.city, task.state]
+      .filter(Boolean)
+      .join(", ") ||
+    (task.locationType === "remote"
+      ? "Remote / Online (Nigeria)"
+      : "Lagos, Nigeria");
+
+  const mediaList = Array.isArray(task.mediaUrls)
+    ? task.mediaUrls.filter(Boolean)
+    : [];
+
+  // Guard against future dates in member join date
+  const rawMemberDate = new Date(task.customer.createdAt);
+  const safeMemberDate = rawMemberDate > new Date() ? new Date() : rawMemberDate;
+
   return (
-    <main className="min-h-screen bg-cream py-8 sm:py-12">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        {/* Top Breadcrumb Navigation */}
-        <div className="mb-6 flex items-center justify-between">
+    <div className="min-h-screen bg-slate-950 text-slate-100 antialiased overflow-x-clip selection:bg-emerald-500 selection:text-slate-950">
+      {/* Top Breadcrumb Navigation */}
+      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link
             href="/tasks"
-            className="group inline-flex items-center gap-2 text-sm font-bold text-navy-800 transition-colors hover:text-brand-600"
+            className="group inline-flex items-center gap-2 text-sm font-medium text-slate-400 transition-colors hover:text-emerald-400"
           >
-            <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
+            <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-1" />
             <span>Back to Browse Tasks</span>
           </Link>
-        </div>
 
-        <Suspense fallback={<TaskSkeleton />}>
-          <TaskContent params={params} />
-        </Suspense>
-      </div>
-    </main>
+          <div className="flex items-center gap-2">
+            <span className="hidden text-xs text-slate-500 sm:inline-block">
+              Task ID:
+            </span>
+            <code className="rounded bg-slate-900 px-2 py-0.5 text-[11px] font-mono text-slate-400 border border-slate-800">
+              {task.id.slice(0, 8)}...
+            </code>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+          {/* Main Task Column */}
+          <div className="space-y-6 lg:col-span-8 min-w-0">
+            {/* Header Badge Strip */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold capitalize tracking-wide ${
+                  task.status === "open"
+                    ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                    : task.status === "in_progress"
+                      ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                      : "bg-slate-800 text-slate-400 border border-slate-700"
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-current animate-pulse" />
+                {task.status.replace("_", " ")}
+              </span>
+
+              {task.category && (
+                <Link
+                  href={`/categories/${task.category.slug}`}
+                  className="rounded-full bg-slate-900 border border-slate-800 px-3 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-emerald-500/30 hover:text-emerald-400"
+                >
+                  {task.category.name}
+                </Link>
+              )}
+
+              {task.urgency === "high" || task.urgency === "urgent" ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-400 border border-rose-500/20">
+                  <Flame className="h-3 w-3" />
+                  Urgent Task
+                </span>
+              ) : null}
+
+              <span className="ml-auto text-xs text-slate-500">
+                Posted{" "}
+                {formatDistanceToNow(new Date(task.createdAt), {
+                  addSuffix: true,
+                })}
+              </span>
+            </div>
+
+            {/* Task Title */}
+            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl lg:text-4xl wrap-break-word leading-tight">
+              {task.title}
+            </h1>
+
+            {/* Quick Meta Cards */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-slate-800/80 bg-slate-900/60 p-3 sm:p-3.5">
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
+                  <MapPin className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>Location</span>
+                </div>
+                <p className="mt-1 text-sm font-semibold text-slate-200 capitalize truncate">
+                  {task.locationType === "remote"
+                    ? "Remote / Online"
+                    : task.city || task.state || "Lagos"}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-800/80 bg-slate-900/60 p-3 sm:p-3.5">
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
+                  <Calendar className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>Due Date</span>
+                </div>
+                <p className="mt-1 text-sm font-semibold text-slate-200 truncate">
+                  {task.dueDate
+                    ? format(new Date(task.dueDate), "MMM d, yyyy")
+                    : "Flexible"}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-800/80 bg-slate-900/60 p-3 sm:p-3.5">
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
+                  <Send className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>Offers Received</span>
+                </div>
+                <p className="mt-1 text-sm font-semibold text-slate-200">
+                  {task.offersCount}{" "}
+                  {task.offersCount === 1 ? "Offer" : "Offers"}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-800/80 bg-slate-900/60 p-3 sm:p-3.5">
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
+                  <Banknote className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>Payment</span>
+                </div>
+                <p className="mt-1 text-sm font-semibold text-slate-200">
+                  Escrow Protected
+                </p>
+              </div>
+            </div>
+
+            {/* Task Description */}
+            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-5 sm:p-7 backdrop-blur-sm">
+              <h2 className="text-base font-semibold text-white flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-emerald-400" />
+                Task Description & Details
+              </h2>
+              <div className="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-300 wrap-break-word sm:text-base">
+                {task.description}
+              </div>
+
+              {task.locationType === "physical" && task.address && (
+                <div className="mt-6 flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <MapPin className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
+                  <div className="text-sm">
+                    <p className="font-medium text-slate-200">
+                      Physical Work Address
+                    </p>
+                    <p className="text-slate-400 wrap-break-word">
+                      {locationLabel}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Media Gallery */}
+            {mediaList.length > 0 && (
+              <div className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-5 sm:p-7 backdrop-blur-sm">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-semibold text-white flex items-center gap-2">
+                    <Film className="h-4 w-4 text-emerald-400" />
+                    Attached Photos & Videos ({mediaList.length})
+                  </h2>
+                  <span className="text-xs text-slate-400">Tap to inspect</span>
+                </div>
+
+                <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  {mediaList.map((url, idx) => {
+                    const isVideo = isVideoUrl(url);
+
+                    if (isVideo) {
+                      return (
+                        <div
+                          key={idx}
+                          className="relative overflow-hidden rounded-xl border border-slate-800 bg-black aspect-video flex items-center justify-center group"
+                        >
+                          <video
+                            src={url}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            className="w-full h-full object-contain"
+                          />
+                          <div className="pointer-events-none absolute top-2 right-2 rounded-md bg-slate-950/80 px-2 py-0.5 text-[10px] font-medium text-emerald-400 border border-slate-800">
+                            Video Clip
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <a
+                        key={idx}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="group relative overflow-hidden rounded-xl border border-slate-800 bg-slate-950 aspect-4/3 flex items-center justify-center transition-all hover:border-emerald-500/50 hover:shadow-lg hover:shadow-emerald-500/10"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={url}
+                          alt={`Task attachment #${idx + 1}`}
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          loading="lazy"
+                        />
+                        <div className="absolute inset-0 bg-linear-to-t from-slate-950/80 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100 flex items-end p-2.5">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-300">
+                            <Eye className="h-3 w-3" /> View full image
+                          </span>
+                        </div>
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Similar Tasks */}
+            {relatedTasks.length > 0 && (
+              <div className="space-y-4 pt-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-emerald-400" />
+                    Similar Tasks in {task.category?.name || "This Category"}
+                  </h3>
+                  {task.category && (
+                    <Link
+                      href={`/categories/${task.category.slug}`}
+                      className="text-xs font-medium text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
+                    >
+                      View all <ChevronRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {relatedTasks.map((relTask) => (
+                    <TaskCard
+                      key={relTask.id}
+                      id={relTask.id}
+                      title={relTask.title}
+                      description={relTask.description}
+                      budgetMin={
+                        relTask.budgetMin != null
+                          ? toNaira(relTask.budgetMin)
+                          : null
+                      }
+                      budgetMax={
+                        relTask.budgetMax != null
+                          ? toNaira(relTask.budgetMax)
+                          : null
+                      }
+                      city={relTask.city}
+                      status={relTask.status}
+                      publishedAt={relTask.createdAt}
+                      mediaUrls={relTask.mediaUrls}
+                      categoryName={relTask.categoryName}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Sticky Sidebar */}
+          <aside className="space-y-5 lg:col-span-4 lg:sticky lg:top-20">
+            {/* Primary Action Card */}
+            <div className="rounded-2xl border border-emerald-500/20 bg-linear-to-b from-slate-900 to-slate-950 p-6 shadow-xl shadow-emerald-950/20">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Customer Budget
+              </span>
+
+              <div className="mt-2">
+                <div className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+                  {budget.primary}
+                </div>
+                {budget.sub && (
+                  <p className="mt-1 text-xs font-medium text-slate-400">
+                    {budget.sub}
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-6 space-y-3">
+                <Link
+                  href={`/tasks/${task.id}/make-offer`}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition-all hover:bg-emerald-400 hover:shadow-emerald-500/40 active:scale-[0.98] min-h-11"
+                >
+                  <Send className="h-4 w-4" />
+                  Make an Offer on this Task
+                </Link>
+
+                <p className="text-center text-xs text-slate-400 flex items-center justify-center gap-1.5">
+                  <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+                  Funds held in escrow until task is completed
+                </p>
+              </div>
+            </div>
+
+            {/* Poster Profile Card */}
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Posted By
+              </h3>
+
+              <div className="mt-3.5 flex items-center gap-3.5">
+                <div className="h-11 w-11 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-emerald-400 font-bold overflow-hidden shrink-0">
+                  {task.customer.avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={task.customer.avatarUrl}
+                      alt={task.customer.fullName}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    task.customer.fullName.charAt(0).toUpperCase()
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <p className="font-semibold text-white text-sm truncate">
+                      {task.customer.fullName}
+                    </p>
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Member since{" "}
+                    {format(safeMemberDate, "MMMM yyyy")}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 pt-4 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
+                <span>Identity Verified</span>
+                <span className="font-semibold text-emerald-400">
+                  Lagos, NG
+                </span>
+              </div>
+            </div>
+
+            {/* Safety Guarantee */}
+            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 text-xs text-slate-400 space-y-2.5">
+              <p className="font-semibold text-slate-200 flex items-center gap-1.5 text-sm">
+                <ShieldCheck className="h-4 w-4 text-emerald-400" /> Task 4 Cash
+                Lagos Guarantee
+              </p>
+              <p className="leading-relaxed">
+                Never accept off-platform cash requests or direct bank transfers
+                before task verification. All payments are insured through Task
+                4 Cash Escrow.
+              </p>
+            </div>
+          </aside>
+        </div>
+      </main>
+    </div>
   );
 }

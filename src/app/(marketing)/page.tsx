@@ -25,6 +25,34 @@ const DEFAULT_HOMEPAGE_CATEGORIES = [
   { id: 'cat-painting', name: 'Painting & POP Design', slug: 'painting-pop', description: 'Interior/exterior wall painting, POP ceiling design, and screeding specialists.' },
 ];
 
+/**
+ * Format task budget ranges safely whether values are strings or numbers
+ */
+function formatTaskBudget(
+  minVal?: string | number | null,
+  maxVal?: string | number | null,
+  currency = 'NGN'
+): string {
+  const min = minVal != null && minVal !== '' ? Number(minVal) : null;
+  const max = maxVal != null && maxVal !== '' ? Number(maxVal) : null;
+
+  const validMin = min != null && !Number.isNaN(min) ? min : null;
+  const validMax = max != null && !Number.isNaN(max) ? max : null;
+
+  if (validMin == null && validMax == null) return 'Open to offers';
+
+  if (validMin != null && validMax != null) {
+    if (validMin === validMax || validMax <= validMin) {
+      return formatMoney(validMin, currency);
+    }
+    return `${formatMoney(validMin, currency)} – ${formatMoney(validMax, currency)}`;
+  }
+
+  if (validMin != null) return `From ${formatMoney(validMin, currency)}`;
+  if (validMax != null) return `Up to ${formatMoney(validMax, currency)}`;
+  return 'Open to offers';
+}
+
 async function getHomepageCategories() {
   'use cache';
   cacheLife('hours');
@@ -69,9 +97,7 @@ async function getRecentOpenTasks() {
         description: tasks.description,
         budgetMin: tasks.budgetMin,
         budgetMax: tasks.budgetMax,
-        currency: tasks.currency,
         city: tasks.city,
-        type: tasks.type,
         createdAt: tasks.createdAt,
       })
       .from(tasks)
@@ -326,18 +352,8 @@ export default async function HomePage() {
           ) : (
             <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {openTasks.map((task) => {
-                const currency = task.currency ?? 'NGN';
-
-                const budgetFormatted =
-                  task.budgetMin && task.budgetMax
-                    ? task.budgetMin === task.budgetMax
-                      ? formatMoney(task.budgetMin, currency)
-                      : `${formatMoney(task.budgetMin, currency)} – ${formatMoney(task.budgetMax, currency)}`
-                    : task.budgetMin
-                      ? `From ${formatMoney(task.budgetMin, currency)}`
-                      : 'Open to offers';
-
-                const taskTypeLabel = task.type === 'physical' ? 'On-site' : 'Remote';
+                const budgetFormatted = formatTaskBudget(task.budgetMin, task.budgetMax, 'NGN');
+                const taskTypeLabel = task.city ? 'On-site' : 'Remote';
 
                 return (
                   <Link
