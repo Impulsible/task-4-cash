@@ -1,22 +1,36 @@
 ﻿/* eslint-disable @typescript-eslint/no-unused-vars */
 import Link from 'next/link';
-import { MapPin, ArrowRight, Clock, Tag, ShieldCheck, Wifi, Video, Camera, Play } from 'lucide-react';
-import { formatMoney } from '@/lib/payments/money';
+import {
+  MapPin,
+  ArrowRight,
+  Clock,
+  Tag,
+  ShieldCheck,
+  Wifi,
+  Video,
+  Camera,
+  Play,
+  Flame,
+  User,
+} from 'lucide-react';
 import { parseMediaUrls, isVideoUrl } from '@/lib/media';
 
 export interface TaskCardProps {
   id: string;
   title: string;
   description: string;
-  budgetMin?: number | null;
-  budgetMax?: number | null;
+  budgetMin?: number | string | null;
+  budgetMax?: number | string | null;
   currency?: string | null;
   city?: string | null;
   status?: string | null;
   publishedAt?: Date | string | null;
   categoryName?: string | null;
   type?: string | null;
+  urgency?: string | null;
   mediaUrls?: unknown;
+  customerName?: string | null;
+  customerAvatar?: string | null;
 }
 
 /**
@@ -25,6 +39,7 @@ export interface TaskCardProps {
  * - 100 / 120 (100x kobo scaling glitch) -> 10,000 / 12,000
  * - 1,000,000 / 1,200,000 (Kobo minor units) -> 10,000 / 12,000
  * - 10,000 / 12,000 (Direct Naira) -> 10,000 / 12,000
+ * - "10k" / "12k" -> 10,000 / 12,000
  */
 function normalizeNaira(val: unknown): number {
   if (val == null) return 0;
@@ -69,8 +84,8 @@ function formatNairaDisplay(amount: number, currency = 'NGN'): string {
 }
 
 export function formatTaskBudget(
-  minVal?: number | null,
-  maxVal?: number | null,
+  minVal?: number | string | null,
+  maxVal?: number | string | null,
   currency = 'NGN'
 ): string {
   const normMin = minVal != null ? normalizeNaira(minVal) : 0;
@@ -95,8 +110,8 @@ export function formatTaskBudget(
 }
 
 export function getBudgetLabel(
-  minVal?: number | null,
-  maxVal?: number | null
+  minVal?: number | string | null,
+  maxVal?: number | string | null
 ): string {
   const normMin = minVal != null ? normalizeNaira(minVal) : 0;
   const normMax = maxVal != null ? normalizeNaira(maxVal) : 0;
@@ -138,7 +153,10 @@ export function TaskCard({
   publishedAt,
   categoryName,
   type,
+  urgency,
   mediaUrls: rawMediaUrls,
+  customerName,
+  customerAvatar,
 }: TaskCardProps) {
   const mediaList = parseMediaUrls(rawMediaUrls);
   const hasMedia = mediaList.length > 0;
@@ -154,12 +172,16 @@ export function TaskCard({
     (normMin > 0 && normMax <= 0) ||
     (normMax > 0 && normMin <= 0);
 
+  const isUrgent = urgency === 'urgent' || urgency === 'high';
+
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 dark:border-navy-800 bg-white dark:bg-navy-900 transition-all duration-300 hover:-translate-y-1 hover:border-emerald-500/50 hover:shadow-[0_24px_48px_-20px_rgba(6,95,70,0.35)]">
-      
       {/* 🖼️ MEDIA COVER BANNER */}
       {hasMedia && (
-        <Link href={`/tasks/${id}`} className="relative block aspect-video w-full overflow-hidden bg-slate-900 border-b border-slate-100 dark:border-navy-800">
+        <Link
+          href={`/tasks/${id}`}
+          className="relative block aspect-video w-full overflow-hidden bg-slate-900 border-b border-slate-100 dark:border-navy-800"
+        >
           {firstIsVideo ? (
             <div className="relative flex h-full w-full items-center justify-center bg-navy-950">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600/90 text-white shadow-lg shadow-black/40">
@@ -184,6 +206,12 @@ export function TaskCard({
               +{mediaList.length - 1} more
             </span>
           )}
+
+          {isUrgent && (
+            <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-md bg-rose-600/90 px-2 py-1 text-[10px] font-bold text-white backdrop-blur shadow-sm">
+              <Flame className="h-3 w-3" /> Urgent
+            </span>
+          )}
         </Link>
       )}
 
@@ -201,7 +229,10 @@ export function TaskCard({
         </div>
 
         {/* Title */}
-        <Link href={`/tasks/${id}`} className="mt-3 block rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+        <Link
+          href={`/tasks/${id}`}
+          className="mt-3 block rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        >
           <h3 className="line-clamp-2 min-h-11 text-[15px] font-bold leading-snug text-navy-950 dark:text-white transition-colors group-hover:text-emerald-700 dark:group-hover:text-emerald-400">
             {title}
           </h3>
@@ -238,6 +269,23 @@ export function TaskCard({
             </span>
           ) : null}
         </div>
+
+        {/* Optional Customer Strip */}
+        {customerName && (
+          <div className="mt-3 flex items-center gap-2 pt-2 border-t border-slate-100/80 dark:border-navy-800/80 text-xs text-slate-500 dark:text-slate-400">
+            <div className="h-5 w-5 rounded-full bg-slate-100 dark:bg-navy-800 flex items-center justify-center overflow-hidden shrink-0 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+              {customerAvatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={customerAvatar} alt={customerName} className="h-full w-full object-cover" />
+              ) : (
+                customerName.charAt(0).toUpperCase()
+              )}
+            </div>
+            <span className="truncate">
+              Posted by <span className="font-semibold text-slate-700 dark:text-slate-200">{customerName}</span>
+            </span>
+          </div>
+        )}
 
         {/* Budget + CTA */}
         <div className="mt-4 border-t border-slate-100 dark:border-navy-800 pt-4">

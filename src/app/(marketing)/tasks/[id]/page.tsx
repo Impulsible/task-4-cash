@@ -1,5 +1,7 @@
-﻿import { notFound } from "next/navigation";
+﻿/* eslint-disable @typescript-eslint/no-unused-vars */
+import { notFound } from "next/navigation";
 import Link from "next/link";
+import type { Metadata } from "next";
 import { db } from "@/db";
 import { users, categories } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
@@ -18,10 +20,13 @@ import {
   ChevronRight,
   ArrowLeft,
   Sparkles,
+  Edit3,
+  LayoutDashboard,
+  User,
 } from "lucide-react";
 import { TaskCard } from "@/components/shared/task-card";
+import { getCurrentUser } from "@/lib/auth/session";
 
-// Next.js dynamic blocking SSR
 export const instant = false;
 
 const UUID_REGEX =
@@ -215,13 +220,17 @@ async function getTaskDetails(id: string) {
           ? String(raw.budget_min)
           : raw.budgetMin != null
             ? String(raw.budgetMin)
-            : null,
+            : raw.budget != null
+              ? String(raw.budget)
+              : null,
       budgetMax:
         raw.budget_max != null
           ? String(raw.budget_max)
           : raw.budgetMax != null
             ? String(raw.budgetMax)
-            : null,
+            : raw.budget != null
+              ? String(raw.budget)
+              : null,
       budgetType: (raw.budget_type ?? raw.budgetType ?? null) as string | null,
       locationType: (raw.location_type ?? raw.locationType ?? null) as
         string | null,
@@ -369,6 +378,24 @@ async function getTaskDetails(id: string) {
   }
 }
 
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const task = await getTaskDetails(id);
+  if (!task) {
+    return {
+      title: "Task Not Found — Task 4 Cash",
+    };
+  }
+  return {
+    title: `${task.title} — Task 4 Cash Lagos`,
+    description: task.description.slice(0, 160),
+  };
+}
+
 export default async function TaskDetailPage({
   params,
 }: {
@@ -380,6 +407,9 @@ export default async function TaskDetailPage({
   if (!task) {
     notFound();
   }
+
+  const currentUser = await getCurrentUser();
+  const isOwner = Boolean(currentUser?.id && currentUser.id === task.customerId);
 
   // Fetch similar tasks in the same category safely using SELECT *
   let relatedTasks: Array<{
@@ -423,13 +453,17 @@ export default async function TaskDetailPage({
               ? String(r.budget_min)
               : r.budgetMin != null
                 ? String(r.budgetMin)
-                : null,
+                : r.budget != null
+                  ? String(r.budget)
+                  : null,
           budgetMax:
             r.budget_max != null
               ? String(r.budget_max)
               : r.budgetMax != null
                 ? String(r.budgetMax)
-                : null,
+                : r.budget != null
+                  ? String(r.budget)
+                  : null,
           city: (r.city ?? null) as string | null,
           status: String(r.status || "open"),
           urgency: String(r.urgency || "normal"),
@@ -465,13 +499,17 @@ export default async function TaskDetailPage({
                 ? String(r.budget_min)
                 : r.budgetMin != null
                   ? String(r.budgetMin)
-                  : null,
+                  : r.budget != null
+                    ? String(r.budget)
+                    : null,
             budgetMax:
               r.budget_max != null
                 ? String(r.budget_max)
                 : r.budgetMax != null
                   ? String(r.budgetMax)
-                  : null,
+                  : r.budget != null
+                    ? String(r.budget)
+                    : null,
             city: (r.city ?? null) as string | null,
             status: String(r.status || "open"),
             urgency: String(r.urgency || "normal"),
@@ -581,6 +619,29 @@ export default async function TaskDetailPage({
             <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl lg:text-4xl wrap-break-word leading-tight">
               {task.title}
             </h1>
+
+            {/* Poster Quick Info Strip */}
+            <div className="flex items-center gap-2.5 text-xs text-slate-400">
+              <div className="h-6 w-6 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-emerald-400 font-semibold text-[10px] overflow-hidden shrink-0">
+                {task.customer.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={task.customer.avatarUrl}
+                    alt={task.customer.fullName}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  task.customer.fullName.charAt(0).toUpperCase()
+                )}
+              </div>
+              <span className="text-slate-300 font-medium">
+                Posted by <strong className="text-white">{task.customer.fullName}</strong>
+              </span>
+              <span className="text-slate-600">•</span>
+              <span className="inline-flex items-center gap-1 text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5" /> Verified Customer
+              </span>
+            </div>
 
             {/* Quick Meta Cards */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -784,15 +845,34 @@ export default async function TaskDetailPage({
               </div>
 
               <div className="mt-6 space-y-3">
-                <Link
-                  href={`/tasks/${task.id}/make-offer`}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition-all hover:bg-emerald-400 hover:shadow-emerald-500/40 active:scale-[0.98] min-h-11"
-                >
-                  <Send className="h-4 w-4" />
-                  Make an Offer on this Task
-                </Link>
+                {isOwner ? (
+                  <div className="space-y-2">
+                    <Link
+                      href={`/tasks/${task.id}/edit`}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition-all hover:bg-emerald-400 hover:shadow-emerald-500/40 active:scale-[0.98] min-h-11"
+                    >
+                      <Edit3 className="h-4 w-4" />
+                      Edit Task Details
+                    </Link>
+                    <Link
+                      href="/dashboard"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-5 py-3 text-sm font-semibold text-slate-200 transition-all hover:bg-slate-800 hover:text-white"
+                    >
+                      <LayoutDashboard className="h-4 w-4" />
+                      View in Customer Dashboard
+                    </Link>
+                  </div>
+                ) : (
+                  <Link
+                    href={`/tasks/${task.id}/make-offer`}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition-all hover:bg-emerald-400 hover:shadow-emerald-500/40 active:scale-[0.98] min-h-11"
+                  >
+                    <Send className="h-4 w-4" />
+                    Make an Offer on this Task
+                  </Link>
+                )}
 
-                <p className="text-center text-xs text-slate-400 flex items-center justify-center gap-1.5">
+                <p className="text-center text-xs text-slate-400 flex items-center justify-center gap-1.5 pt-1">
                   <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
                   Funds held in escrow until task is completed
                 </p>

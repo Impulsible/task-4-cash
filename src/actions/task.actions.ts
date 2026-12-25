@@ -851,6 +851,7 @@ export async function createTaskAction(
 
     revalidatePath("/tasks");
     revalidatePath("/dashboard");
+    revalidatePath("/my-tasks");
     revalidatePath(`/tasks/${newId}`);
 
     return {
@@ -1004,6 +1005,7 @@ export async function updateTaskAction(
     revalidatePath("/tasks");
     revalidatePath(`/tasks/${targetTaskId}`);
     revalidatePath("/dashboard");
+    revalidatePath("/my-tasks");
 
     return {
       success: true,
@@ -1020,10 +1022,96 @@ export async function updateTaskAction(
   }
 }
 
+export async function cancelTaskAction(
+  arg: string | { taskId: string } | FormData | Record<string, unknown>,
+): Promise<ActionResponse<{ cancelled: boolean }>> {
+  try {
+    let taskId = "";
+    if (typeof arg === "string") {
+      taskId = arg;
+    } else if (arg instanceof FormData) {
+      taskId = getField(arg, "taskId", "id", "task_id");
+    } else if (arg && typeof arg === "object") {
+      taskId = getField(arg as any, "taskId", "id", "task_id");
+    }
+
+    if (!taskId) {
+      return { success: false, error: "Task ID is required to cancel a task." };
+    }
+
+    const customerId = await getAuthenticatedUserId();
+    if (!customerId) {
+      return {
+        success: false,
+        error: "You must be signed in to cancel this task.",
+      };
+    }
+
+    const [task] = await db
+      .select({
+        id: tasksTable.id,
+        customerId: tasksTable.customerId,
+        status: tasksTable.status,
+      })
+      .from(tasksTable)
+      .where(eq(tasksTable.id, taskId))
+      .limit(1);
+
+    if (!task) {
+      return { success: false, error: "Task not found." };
+    }
+
+    if (task.customerId !== customerId) {
+      return {
+        success: false,
+        error: "Unauthorized: You do not own this task.",
+      };
+    }
+
+    if (task.status === "completed" || task.status === "in_progress") {
+      return {
+        success: false,
+        error: "Cannot cancel a task that is already in progress or completed.",
+      };
+    }
+
+    await db
+      .update(tasksTable)
+      .set({ status: "cancelled", updatedAt: new Date() } as any)
+      .where(eq(tasksTable.id, taskId));
+
+    revalidatePath("/tasks");
+    revalidatePath(`/tasks/${taskId}`);
+    revalidatePath("/dashboard");
+    revalidatePath("/my-tasks");
+
+    return { success: true, data: { cancelled: true } };
+  } catch (error: any) {
+    console.error("cancelTaskAction Error:", error);
+    return {
+      success: false,
+      error: error?.message || "Failed to cancel task.",
+    };
+  }
+}
+
 export async function deleteTaskAction(
-  taskId: string,
+  arg: string | { taskId: string } | FormData | Record<string, unknown>,
 ): Promise<ActionResponse<{ deleted: boolean }>> {
   try {
+    let taskId = "";
+    if (typeof arg === "string") {
+      taskId = arg;
+    } else if (arg instanceof FormData) {
+      taskId = getField(arg, "taskId", "id", "task_id");
+    } else if (arg && typeof arg === "object") {
+      taskId = getField(arg as any, "taskId", "id", "task_id");
+    }
+
+    if (!taskId) {
+      return { success: false, error: "Task ID is required." };
+    }
+
     const customerId = await getAuthenticatedUserId();
     if (!customerId) {
       return {
@@ -1069,6 +1157,7 @@ export async function deleteTaskAction(
 
     revalidatePath("/tasks");
     revalidatePath("/dashboard");
+    revalidatePath("/my-tasks");
 
     return { success: true, data: { deleted: true } };
   } catch (error: any) {
@@ -1287,6 +1376,7 @@ export async function acceptBidAction(
 
     revalidatePath(`/tasks/${task.id}`);
     revalidatePath("/dashboard");
+    revalidatePath("/my-tasks");
 
     return { success: true, data: { success: true } };
   } catch (error: any) {
@@ -1357,6 +1447,7 @@ export async function updateTaskStatusAction(
 
     revalidatePath(`/tasks/${taskId}`);
     revalidatePath("/dashboard");
+    revalidatePath("/my-tasks");
 
     return { success: true, data: { status: newStatus } };
   } catch (error: any) {

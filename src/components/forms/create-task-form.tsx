@@ -36,6 +36,17 @@ export interface MediaItem {
   name: string;
 }
 
+interface FormFieldErrors {
+  title?: string;
+  categoryId?: string;
+  description?: string;
+  address?: string;
+  budget?: string;
+  budgetMin?: string;
+  budgetMax?: string;
+  media?: string;
+}
+
 const LAGOS_LGAS = [
   "Ikeja (Mainland Capital)",
   "Lekki / Victoria Island / Ikoyi (Island)",
@@ -78,8 +89,7 @@ function getTemplateDefaults(template?: string) {
 }
 
 /**
- * Compresses an image client-side to max 1280px and quality 0.8
- * Converts 10MB phone camera photos to ~100KB permanent Base64 Data URLs
+ * Compresses an image client-side to max 1280px and quality 0.78
  */
 async function processImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -116,7 +126,6 @@ async function processImageFile(file: File): Promise<string> {
         }
 
         ctx.drawImage(img, 0, 0, width, height);
-        // High quality JPEG compression for small database storage footprint
         const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.78);
         resolve(compressedDataUrl);
       };
@@ -145,6 +154,7 @@ async function processVideoFile(file: File): Promise<string> {
 export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormProps) {
   const [isPending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = React.useState<FormFieldErrors>({});
   const [success, setSuccess] = React.useState<string | null>(null);
   const [isProcessingMedia, setIsProcessingMedia] = React.useState(false);
 
@@ -164,15 +174,30 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
   const [mediaItems, setMediaItems] = React.useState<MediaItem[]>([]);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  // Handle local file selection / camera capture
+  // Clear single field error when user modifies that field
+  const clearFieldError = (fieldName: keyof FormFieldErrors) => {
+    if (fieldErrors[fieldName]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[fieldName];
+        return next;
+      });
+    }
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
     setError(null);
+    clearFieldError("media");
     setIsProcessingMedia(true);
 
     try {
+      if (mediaItems.length + files.length > 5) {
+        throw new Error("You can attach a maximum of 5 photos or videos.");
+      }
+
       const remainingSlots = 5 - mediaItems.length;
       const selectedFiles = Array.from(files).slice(0, remainingSlots);
 
@@ -185,7 +210,7 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
 
           return {
             id: `${Date.now()}-${index}`,
-            url, // Real, permanent Base64 Data URL
+            url,
             type: (isVideo ? "video" : "image") as "image" | "video",
             file,
             name: file.name,
@@ -196,6 +221,7 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
       setMediaItems((prev) => [...prev, ...processed].slice(0, 5));
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to process media file.";
+      setFieldErrors((prev) => ({ ...prev, media: msg }));
       setError(msg);
     } finally {
       setIsProcessingMedia(false);
@@ -205,6 +231,43 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
 
   const handleRemoveMedia = (index: number) => {
     setMediaItems((prev) => prev.filter((_, i) => i !== index));
+    clearFieldError("media");
+  };
+
+  const validateForm = (): boolean => {
+    const errors: FormFieldErrors = {};
+
+    if (!title || title.trim().length < 10) {
+      errors.title = "Task title must be at least 10 characters long.";
+    }
+
+    if (!categoryId) {
+      errors.categoryId = "Please select a service category.";
+    }
+
+    if (!description || description.trim().length < 25) {
+      errors.description = "Please provide more details (at least 25 characters) to help artisans quote accurately.";
+    }
+
+    if (locationType === "on_site" && !address.trim()) {
+      errors.address = "Please provide a landmark or street address for in-person service.";
+    }
+
+    if (budgetType === "fixed") {
+      if (!budget || budget < 1000) {
+        errors.budget = "Minimum budget for any task is ₦1,000.";
+      }
+    } else {
+      if (!budgetMin || budgetMin < 1000) {
+        errors.budgetMin = "Minimum budget cannot be less than ₦1,000.";
+      }
+      if (!budgetMax || budgetMax <= (budgetMin || 0)) {
+        errors.budgetMax = "Maximum budget must be greater than the minimum budget.";
+      }
+    }
+
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
   };
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -212,14 +275,20 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
     setError(null);
     setSuccess(null);
 
+    const isValid = validateForm();
+    if (!isValid) {
+      setError("Please fix the highlighted errors before submitting your task.");
+      return;
+    }
+
     const formData = new FormData();
-    formData.append("title", title);
-    formData.append("description", description);
+    formData.append("title", title.trim());
+    formData.append("description", description.trim());
     formData.append("categoryId", categoryId);
     formData.append("locationType", locationType);
     formData.append("city", "Lagos");
     formData.append("lga", lga);
-    formData.append("address", address);
+    formData.append("address", address.trim());
     formData.append("budgetType", budgetType);
 
     if (budgetType === "fixed") {
@@ -229,11 +298,9 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
       formData.append("budgetMax", String(budgetMax));
     }
 
-    // 1. Send permanent Base64 data URLs (accessible everywhere by everyone)
     const mediaUrls = mediaItems.map((m) => m.url);
     formData.append("mediaUrls", JSON.stringify(mediaUrls));
 
-    // 2. Also append raw File objects in case your server action uploads to S3/Cloudinary
     mediaItems.forEach((m) => {
       if (m.file) {
         formData.append("files", m.file);
@@ -245,15 +312,15 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
         const result = await createTaskAction(formData);
 
         if (!result.success) {
-          setError(result.error || "Failed to post task.");
+          setError(result.error || "Failed to post task. Please review your entries.");
           return;
         }
 
-        setSuccess("Task published with photos! Redirecting to marketplace...");
-        const dest = result.redirectTo || (result.taskId ? `/tasks/${result.taskId}` : "/dashboard");
+        setSuccess("Task published successfully! Redirecting...");
+        const dest = result.redirectTo || (result.taskId ? `/tasks/${result.taskId}` : "/my-tasks");
         window.location.href = dest;
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "An unexpected error occurred.";
+        const message = err instanceof Error ? err.message : "An unexpected network error occurred.";
         setError(message);
       }
     });
@@ -262,19 +329,23 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
   return (
     <form
       onSubmit={handleSubmit}
+      noValidate
       className="w-full max-w-full min-w-0 rounded-3xl border border-slate-200/90 dark:border-navy-800 bg-white dark:bg-navy-900 p-4 sm:p-8 shadow-xs space-y-7"
     >
       {error && (
         <div className="flex items-start gap-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 p-4 text-xs sm:text-sm text-rose-800 dark:text-rose-200">
           <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" />
-          <span className="min-w-0 wrap-break-word">{error}</span>
+          <div className="min-w-0">
+            <strong className="font-bold block mb-0.5">Please check your form:</strong>
+            <span className="wrap-break-word">{error}</span>
+          </div>
         </div>
       )}
 
       {success && (
         <div className="flex items-center gap-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 p-4 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200">
           <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
-          <span className="min-w-0 wrap-break-word">{success}</span>
+          <span className="min-w-0 wrap-break-word font-semibold">{success}</span>
         </div>
       )}
 
@@ -289,10 +360,26 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
             required
             minLength={10}
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              clearFieldError("title");
+            }}
             placeholder="e.g. Repair 1.5HP Inverter AC & gas refill in Victoria Island"
-            className="w-full h-12 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 px-4 text-sm font-semibold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20"
+            className={cn(
+              "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-4 text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden focus:ring-2",
+              fieldErrors.title
+                ? "border-rose-500 focus:border-rose-500 focus:ring-rose-500/20 bg-rose-50/20"
+                : "border-slate-200 dark:border-navy-700 focus:border-emerald-500 focus:ring-emerald-500/20"
+            )}
           />
+          {fieldErrors.title ? (
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{fieldErrors.title}</span>
+            </p>
+          ) : (
+            <p className="mt-1 text-[11px] text-slate-400">Be clear and specific (at least 10 characters)</p>
+          )}
         </div>
 
         <div>
@@ -301,15 +388,30 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
           </label>
           <select
             value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className="w-full h-12 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 px-4 text-sm font-semibold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
+            onChange={(e) => {
+              setCategoryId(e.target.value);
+              clearFieldError("categoryId");
+            }}
+            className={cn(
+              "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-4 text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+              fieldErrors.categoryId
+                ? "border-rose-500 bg-rose-50/20"
+                : "border-slate-200 dark:border-navy-700 focus:border-emerald-500"
+            )}
           >
+            <option value="">-- Choose Category --</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
           </select>
+          {fieldErrors.categoryId && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{fieldErrors.categoryId}</span>
+            </p>
+          )}
         </div>
       </div>
 
@@ -323,13 +425,32 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
           rows={4}
           minLength={25}
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          onChange={(e) => {
+            setDescription(e.target.value);
+            clearFieldError("description");
+          }}
           placeholder="Describe the issue, brand, symptoms, floor level, materials you have, or any specific requirements..."
-          className="w-full rounded-2xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 p-4 text-sm font-medium text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden leading-relaxed"
+          className={cn(
+            "w-full rounded-2xl border bg-slate-50/50 dark:bg-navy-800 p-4 text-sm font-medium text-navy-950 dark:text-white leading-relaxed transition-colors focus:outline-hidden",
+            fieldErrors.description
+              ? "border-rose-500 focus:border-rose-500 bg-rose-50/20"
+              : "border-slate-200 dark:border-navy-700 focus:border-emerald-500"
+          )}
         />
+        {fieldErrors.description ? (
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{fieldErrors.description}</span>
+          </p>
+        ) : (
+          <div className="flex justify-between items-center mt-1 text-[11px] text-slate-400">
+            <span>Detailed descriptions receive faster and more accurate artisan quotes.</span>
+            <span>{description.length}/25 min characters</span>
+          </div>
+        )}
       </div>
 
-      {/* 3. Photo & Video Upload (Client-compressed & Persistent) */}
+      {/* 3. Photo & Video Upload */}
       <div className="space-y-3 min-w-0">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <div>
@@ -377,11 +498,18 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
             className="min-h-11 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-navy-700 bg-slate-50 dark:bg-navy-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 transition-colors active:scale-95 disabled:opacity-50"
           >
             <Video className="w-4 h-4 text-slate-500" />
-            <span>Record Video Clip</span>
+            <span>Record Video Clip (max 15MB)</span>
           </button>
         </div>
 
-        {/* Media Previews (Zero horizontal overflow grid) */}
+        {fieldErrors.media && (
+          <p className="flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{fieldErrors.media}</span>
+          </p>
+        )}
+
+        {/* Media Previews */}
         {mediaItems.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 pt-2">
             {mediaItems.map((media, idx) => (
@@ -407,7 +535,6 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
                   </div>
                 )}
 
-                {/* Remove button */}
                 <button
                   type="button"
                   onClick={() => handleRemoveMedia(idx)}
@@ -476,15 +603,29 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                Landmark / Area Description
+                Landmark / Area Description <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                onChange={(e) => {
+                  setAddress(e.target.value);
+                  clearFieldError("address");
+                }}
                 placeholder="e.g. Near Chevron Tollgate, Lekki"
-                className="w-full h-11 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
+                className={cn(
+                  "w-full h-11 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                  fieldErrors.address
+                    ? "border-rose-500 bg-rose-50/20"
+                    : "border-slate-200 dark:border-navy-700 focus:border-emerald-500"
+                )}
               />
+              {fieldErrors.address && (
+                <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fieldErrors.address}</span>
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -499,7 +640,12 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
           <div className="inline-flex rounded-lg bg-slate-100 dark:bg-navy-800 p-0.5 text-[11px] font-bold shrink-0">
             <button
               type="button"
-              onClick={() => setBudgetType("fixed")}
+              onClick={() => {
+                setBudgetType("fixed");
+                clearFieldError("budget");
+                clearFieldError("budgetMin");
+                clearFieldError("budgetMax");
+              }}
               className={cn(
                 "rounded-md px-2.5 py-1 transition-colors",
                 budgetType === "fixed" ? "bg-white text-navy-950 shadow-xs dark:bg-navy-700 dark:text-white" : "text-slate-500"
@@ -509,7 +655,12 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
             </button>
             <button
               type="button"
-              onClick={() => setBudgetType("range")}
+              onClick={() => {
+                setBudgetType("range");
+                clearFieldError("budget");
+                clearFieldError("budgetMin");
+                clearFieldError("budgetMax");
+              }}
               className={cn(
                 "rounded-md px-2.5 py-1 transition-colors",
                 budgetType === "range" ? "bg-white text-navy-950 shadow-xs dark:bg-navy-700 dark:text-white" : "text-slate-500"
@@ -531,36 +682,76 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
                 min={1000}
                 step={500}
                 value={budget}
-                onChange={(e) => setBudget(Number(e.target.value))}
-                className="w-full h-12 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 pl-9 pr-4 text-sm font-bold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
+                onChange={(e) => {
+                  setBudget(Number(e.target.value));
+                  clearFieldError("budget");
+                }}
+                className={cn(
+                  "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 pl-9 pr-4 text-sm font-bold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                  fieldErrors.budget
+                    ? "border-rose-500 bg-rose-50/20"
+                    : "border-slate-200 dark:border-navy-700 focus:border-emerald-500"
+                )}
               />
             </div>
-            <p className="mt-1 text-[11px] text-slate-400">Taskers can counter-offer with their quotes</p>
+            {fieldErrors.budget ? (
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{fieldErrors.budget}</span>
+              </p>
+            ) : (
+              <p className="mt-1 text-[11px] text-slate-400">Taskers can counter-offer with their quotes</p>
+            )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <span className="block text-[11px] font-bold text-slate-500 mb-1">Minimum (₦)</span>
-              <input
-                type="number"
-                min={1000}
-                step={500}
-                value={budgetMin}
-                onChange={(e) => setBudgetMin(Number(e.target.value))}
-                className="w-full h-12 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 px-3 text-sm font-bold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
-              />
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <span className="block text-[11px] font-bold text-slate-500 mb-1">Minimum (₦)</span>
+                <input
+                  type="number"
+                  min={1000}
+                  step={500}
+                  value={budgetMin}
+                  onChange={(e) => {
+                    setBudgetMin(Number(e.target.value));
+                    clearFieldError("budgetMin");
+                    clearFieldError("budgetMax");
+                  }}
+                  className={cn(
+                    "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-sm font-bold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                    fieldErrors.budgetMin
+                      ? "border-rose-500 bg-rose-50/20"
+                      : "border-slate-200 dark:border-navy-700 focus:border-emerald-500"
+                  )}
+                />
+              </div>
+              <div>
+                <span className="block text-[11px] font-bold text-slate-500 mb-1">Maximum (₦)</span>
+                <input
+                  type="number"
+                  min={budgetMin + 500}
+                  step={500}
+                  value={budgetMax}
+                  onChange={(e) => {
+                    setBudgetMax(Number(e.target.value));
+                    clearFieldError("budgetMax");
+                  }}
+                  className={cn(
+                    "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-sm font-bold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                    fieldErrors.budgetMax
+                      ? "border-rose-500 bg-rose-50/20"
+                      : "border-slate-200 dark:border-navy-700 focus:border-emerald-500"
+                  )}
+                />
+              </div>
             </div>
-            <div>
-              <span className="block text-[11px] font-bold text-slate-500 mb-1">Maximum (₦)</span>
-              <input
-                type="number"
-                min={budgetMin + 500}
-                step={500}
-                value={budgetMax}
-                onChange={(e) => setBudgetMax(Number(e.target.value))}
-                className="w-full h-12 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 px-3 text-sm font-bold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
-              />
-            </div>
+            {(fieldErrors.budgetMin || fieldErrors.budgetMax) && (
+              <p className="flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{fieldErrors.budgetMin || fieldErrors.budgetMax}</span>
+              </p>
+            )}
           </div>
         )}
       </div>
