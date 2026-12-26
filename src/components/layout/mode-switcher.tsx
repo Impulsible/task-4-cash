@@ -1,52 +1,134 @@
-import * as React from "react";
-import Link from "next/link";
-import { User, Wrench } from "lucide-react";
+/* eslint-disable @typescript-eslint/no-unused-vars */
+'use client';
 
-interface ModeSwitcherProps {
-  currentMode: "customer" | "tasker";
+import React, { Suspense, useState, useTransition } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
+import { Briefcase, HardHat, ArrowRightLeft, Sparkles } from 'lucide-react';
+
+export interface ModeSwitcherProps {
+  currentMode?: 'customer' | 'tasker';
+  variant?: 'segmented' | 'button' | 'compact';
   className?: string;
 }
 
-export function ModeSwitcher({ currentMode, className = "" }: ModeSwitcherProps) {
-  const isCustomer = currentMode === "customer";
-  const isTasker = currentMode === "tasker";
+function ModeSwitcherInner({
+  currentMode = 'customer',
+  variant = 'segmented',
+  className = '',
+}: ModeSwitcherProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [isPending, startTransition] = useTransition();
+
+  const [activeMode, setActiveMode] = useState<'customer' | 'tasker'>(() => {
+    if (pathname?.startsWith('/tasker') || pathname?.startsWith('/my-applications')) {
+      return 'tasker';
+    }
+    return currentMode;
+  });
+
+  const handleSwitch = (targetMode: 'customer' | 'tasker') => {
+    if (targetMode === activeMode && !isPending) return;
+
+    setActiveMode(targetMode);
+
+    // Persist active role in cookies
+    try {
+      document.cookie = `task4cash_role=${targetMode}; path=/; max-age=2592000; SameSite=Lax`;
+      document.cookie = `session_user_role=${targetMode}; path=/; max-age=2592000; SameSite=Lax`;
+    } catch {
+      // Ignore cookie errors in restricted environments
+    }
+
+    startTransition(() => {
+      const destination = targetMode === 'tasker' ? '/tasker/dashboard' : '/dashboard';
+      if (typeof window !== 'undefined') {
+        window.location.assign(destination);
+      } else {
+        router.push(destination);
+      }
+    });
+  };
+
+  if (variant === 'button') {
+    const isCustomer = activeMode === 'customer';
+    return (
+      <button
+        type="button"
+        onClick={() => handleSwitch(isCustomer ? 'tasker' : 'customer')}
+        disabled={isPending}
+        className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all shadow-sm ${
+          isCustomer
+            ? 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100 hover:border-amber-300'
+            : 'bg-emerald-50 text-emerald-900 border-emerald-200 hover:bg-emerald-100 hover:border-emerald-300'
+        } ${isPending ? 'opacity-70 cursor-wait' : ''} ${className}`}
+        title={isCustomer ? 'Switch to Artisan Pro Portal' : 'Switch to Customer View'}
+      >
+        <ArrowRightLeft className={`w-3.5 h-3.5 ${isPending ? 'animate-spin' : ''}`} />
+        <span>{isCustomer ? 'Switch to Artisan Pro' : 'Switch to Customer View'}</span>
+      </button>
+    );
+  }
 
   return (
     <div
+      className={`inline-flex items-center p-1 bg-slate-100 border border-slate-200/80 rounded-full shadow-inner ${className}`}
       role="group"
-      aria-label="Portal Mode Switcher"
-      className={`inline-flex items-center rounded-full border border-slate-200/90 bg-slate-100/90 p-1 shadow-inner dark:border-slate-800 dark:bg-slate-900/90 ${className}`}
+      aria-label="User Portal Mode Switcher"
     >
-      {/* Customer Mode Tab */}
-      <Link
-        href="/dashboard"
-        className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all duration-200 ${
-          isCustomer
-            ? "bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white"
-            : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+      <button
+        type="button"
+        onClick={() => handleSwitch('customer')}
+        disabled={isPending}
+        className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all duration-200 ${
+          activeMode === 'customer'
+            ? 'bg-white text-emerald-800 shadow-sm border border-slate-200/60 font-extrabold'
+            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
         }`}
       >
-        <User className={`h-3.5 w-3.5 ${isCustomer ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"}`} />
+        <Briefcase className="w-3.5 h-3.5 text-emerald-600" />
         <span>Customer</span>
-      </Link>
+      </button>
 
-      {/* Artisan Pro Mode Tab */}
-      <Link
-        href="/tasker/dashboard"
-        className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all duration-200 ${
-          isTasker
-            ? "bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white"
-            : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+      <button
+        type="button"
+        onClick={() => handleSwitch('tasker')}
+        disabled={isPending}
+        className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all duration-200 ${
+          activeMode === 'tasker'
+            ? 'bg-emerald-800 text-white shadow-sm font-extrabold'
+            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
         }`}
       >
-        <span
-          className={`h-2 w-2 rounded-full ${
-            isTasker ? "bg-emerald-500 ring-2 ring-emerald-500/30" : "bg-slate-300 dark:bg-slate-600"
-          }`}
-        />
-        <Wrench className={`h-3.5 w-3.5 ${isTasker ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"}`} />
+        <HardHat className="w-3.5 h-3.5 text-amber-400" />
         <span>Artisan Pro</span>
-      </Link>
+        {activeMode !== 'tasker' && (
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse ml-0.5" />
+        )}
+      </button>
     </div>
+  );
+}
+
+function ModeSwitcherFallback({ variant = 'segmented', className = '' }: ModeSwitcherProps) {
+  if (variant === 'button') {
+    return (
+      <div
+        className={`inline-flex h-7 w-40 animate-pulse rounded-full bg-slate-100 border border-slate-200 ${className}`}
+      />
+    );
+  }
+  return (
+    <div
+      className={`inline-flex h-7 w-44 animate-pulse rounded-full bg-slate-100 border border-slate-200 ${className}`}
+    />
+  );
+}
+
+export function ModeSwitcher(props: ModeSwitcherProps) {
+  return (
+    <Suspense fallback={<ModeSwitcherFallback {...props} />}>
+      <ModeSwitcherInner {...props} />
+    </Suspense>
   );
 }

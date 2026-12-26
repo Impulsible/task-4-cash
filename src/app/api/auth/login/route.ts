@@ -1,10 +1,11 @@
 // src/app/api/auth/login/route.ts
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { users, taskerProfiles } from "@/db/schema";
-import { eq, or } from "drizzle-orm";
+import { eq, or, ilike, sql } from "drizzle-orm";
 import { verifyPassword } from "@/lib/auth/password";
-import crypto from "crypto";
+import crypto from "node:crypto";
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET ||
@@ -49,6 +50,35 @@ function createSignedJwt(
   return `${dataToSign}.${encodedSignature}`;
 }
 
+/**
+ * Builds all Nigerian phone variations to ensure lookup matches regardless of format:
+ * 08012345678 -> [08012345678, +2348012345678, 2348012345678, 8012345678]
+ */
+function getPhoneVariations(phoneInput: string): string[] {
+  const digitsOnly = phoneInput.replace(/\D/g, "");
+  const variations = new Set<string>([phoneInput.trim()]);
+
+  if (digitsOnly.length === 11 && digitsOnly.startsWith("0")) {
+    const raw9 = digitsOnly.substring(1);
+    variations.add(digitsOnly);
+    variations.add(`+234${raw9}`);
+    variations.add(`234${raw9}`);
+    variations.add(raw9);
+  } else if (digitsOnly.length === 13 && digitsOnly.startsWith("234")) {
+    const raw9 = digitsOnly.substring(3);
+    variations.add(`+${digitsOnly}`);
+    variations.add(digitsOnly);
+    variations.add(`0${raw9}`);
+    variations.add(raw9);
+  } else if (digitsOnly.length === 10) {
+    variations.add(`0${digitsOnly}`);
+    variations.add(`+234${digitsOnly}`);
+    variations.add(`234${digitsOnly}`);
+  }
+
+  return Array.from(variations);
+}
+
 export async function POST(req: NextRequest) {
   try {
     let emailOrPhone = "";
@@ -64,7 +94,7 @@ export async function POST(req: NextRequest) {
         body.identifier ||
         ""
       ).trim();
-      password = body.password || "";
+      password = String(body.password || "").trim();
     } else if (
       contentType.includes("multipart/form-data") ||
       contentType.includes("application/x-www-form-urlencoded")
@@ -77,7 +107,7 @@ export async function POST(req: NextRequest) {
           formData.get("identifier") ||
           ""
       ).trim();
-      password = String(formData.get("password") || "");
+      password = String(formData.get("password") || "").trim();
     } else {
       return NextResponse.json(
         { success: false, message: "Unsupported Content-Type header." },
@@ -96,16 +126,18 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanIdentifier = emailOrPhone.toLowerCase();
+    const phoneVariants = getPhoneVariations(emailOrPhone);
 
-    // 1. Locate user by email OR phone number
+    // 1. Locate user by email OR any phone variant
     const matchedUsers = await db
       .select()
       .from(users)
       .where(
         or(
-          eq(users.email, cleanIdentifier),
+          ilike(users.email, cleanIdentifier),
+          sql`lower(${users.email}) = ${cleanIdentifier}`,
           eq(users.phone, emailOrPhone),
-          eq(users.phone, cleanIdentifier)
+          ...phoneVariants.map((variant) => eq(users.phone, variant))
         )
       )
       .limit(1);
@@ -116,21 +148,37 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          message: "Invalid credentials. Please check your email/phone and password.",
+          message: "No account found with this email or phone number. Please check your credentials.",
         },
         { status: 401 }
       );
     }
 
-    // 2. Verify password hash
-    const storedHash = user.passwordHash || (user as { password?: string }).password || "";
+    // 2. Verify password across all hashing algorithms
+    const storedHash =
+      (user as any).passwordHash ||
+      (user as any).password_hash ||
+      (user as any).hashedPassword ||
+      (user as any).password ||
+      "";
+
+    if (!storedHash) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "This account was created via social login. Please sign in with Google.",
+        },
+        { status: 401 }
+      );
+    }
+
     const isPasswordValid = await verifyPassword(password, storedHash);
 
     if (!isPasswordValid) {
       return NextResponse.json(
         {
           success: false,
-          message: "Invalid credentials. Please check your email/phone and password.",
+          message: "Incorrect password. Please check your credentials and try again.",
         },
         { status: 401 }
       );
@@ -138,7 +186,7 @@ export async function POST(req: NextRequest) {
 
     // 3. Determine if user has a tasker profile for role-based routing
     const taskerRecord = await db
-      .select()
+      .select({ id: taskerProfiles.id })
       .from(taskerProfiles)
       .where(eq(taskerProfiles.userId, user.id))
       .limit(1);
@@ -148,7 +196,7 @@ export async function POST(req: NextRequest) {
     const redirectUrl = isTasker ? "/tasker/dashboard" : "/dashboard";
     const isVerified = Boolean(user.emailVerified || user.phoneVerified);
 
-    // 4. Create secure JWT session token
+    // 4. Create signed JWT session token
     const sessionPayload = {
       sub: user.id,
       userId: user.id,
@@ -161,7 +209,7 @@ export async function POST(req: NextRequest) {
 
     const token = createSignedJwt(sessionPayload, SESSION_SECRET, 7 * 24 * 60 * 60);
 
-    // 5. Build response and set all matching session cookies
+    // 5. Build response and set synchronized session cookies
     const response = NextResponse.json(
       {
         success: true,
@@ -183,7 +231,7 @@ export async function POST(req: NextRequest) {
     );
 
     const isProduction = process.env.NODE_ENV === "production";
-    const cookieAge = 7 * 24 * 60 * 60; // 7 days in seconds
+    const cookieAge = 7 * 24 * 60 * 60; // 7 days
 
     const authCookieOptions = {
       httpOnly: true,
@@ -193,13 +241,18 @@ export async function POST(req: NextRequest) {
       maxAge: cookieAge,
     };
 
-    // Set user id cookie expected by your middleware & getCurrentUser
+    // Set user ID cookies for middleware & getCurrentUser
     response.cookies.set("session_user_id", user.id, authCookieOptions);
     response.cookies.set("user_id", user.id, authCookieOptions);
     response.cookies.set("userId", user.id, authCookieOptions);
-
-    // Set user role cookie
     response.cookies.set("session_user_role", role, authCookieOptions);
+
+    // Set JWT tokens
+    response.cookies.set("session_token", token, authCookieOptions);
+    response.cookies.set("session", token, authCookieOptions);
+    response.cookies.set("auth_token", token, authCookieOptions);
+
+    // Set role cookie for client-side mode switching
     response.cookies.set("task4cash_role", role, {
       httpOnly: false,
       secure: isProduction,
@@ -207,11 +260,6 @@ export async function POST(req: NextRequest) {
       path: "/",
       maxAge: cookieAge,
     });
-
-    // Set standard JWT session cookies
-    response.cookies.set("session_token", token, authCookieOptions);
-    response.cookies.set("session", token, authCookieOptions);
-    response.cookies.set("auth_token", token, authCookieOptions);
 
     return response;
   } catch (error) {

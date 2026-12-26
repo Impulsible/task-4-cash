@@ -3,7 +3,11 @@
 import React, { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { updateTaskAction, cancelTaskAction, deleteTaskAction } from "@/actions/task.actions";
+import {
+  updateTaskAction,
+  cancelTaskAction,
+  deleteTaskAction,
+} from "@/actions/task.actions";
 import {
   Upload,
   X,
@@ -13,6 +17,9 @@ import {
   Trash2,
   XCircle,
   CheckCircle2,
+  MapPin,
+  Briefcase,
+  ShieldCheck,
 } from "lucide-react";
 
 interface Category {
@@ -26,12 +33,12 @@ interface Task {
   title: string;
   description: string;
   category_id: string;
-  budget: number | null;
-  budget_min: number | null;
-  budget_max: number | null;
-  pricing_type: string;
+  budget?: number | string | null;
+  budget_min?: number | string | null;
+  budget_max?: number | string | null;
+  budget_type?: string;
+  pricing_type?: string;
   location_type: string;
-  address?: string | null;
   state?: string | null;
   lga?: string | null;
   due_date?: string | null;
@@ -44,28 +51,119 @@ interface EditTaskFormProps {
   categories: Category[];
 }
 
+const NIGERIA_STATES = [
+  "Lagos",
+  "Abuja (FCT)",
+  "Rivers",
+  "Oyo",
+  "Ogun",
+  "Kano",
+  "Enugu",
+  "Delta",
+  "Edo",
+  "Kaduna",
+  "Anambra",
+  "Akwa Ibom",
+  "Ondo",
+  "Kwara",
+  "Imo",
+  "Abia",
+  "Plateau",
+  "Other State",
+];
+
+const POPULAR_AREAS_BY_STATE: Record<string, string[]> = {
+  Lagos: [
+    "Ikeja",
+    "Lekki / Victoria Island / Ikoyi",
+    "Surulere",
+    "Yaba / Ebute Metta",
+    "Alimosho / Egbeda / Iyana Ipaja",
+    "Ikorodu",
+    "Ajah / Sangotedo / Epe",
+    "Oshodi / Isolo",
+    "Agege / Ogba",
+    "Kosofe / Gbagada / Ogudu",
+    "Festac / Amuwo Odofin",
+    "Apapa / Orile",
+    "Other Lagos Area",
+  ],
+  "Abuja (FCT)": [
+    "Garki / Central Business District",
+    "Wuse / Wuse 2",
+    "Maitama",
+    "Asokoro",
+    "Gwarinpa",
+    "Kubwa",
+    "Lugbe / Airport Road",
+    "Utako / Jabi",
+    "Life Camp / Lokogoma",
+    "Other Abuja Area",
+  ],
+  Rivers: [
+    "Port Harcourt City",
+    "Obio-Akpor",
+    "GRA Phase 1-3",
+    "Rumuokoro / Choba",
+    "Trans-Amadi",
+    "Eleme / Oyigbo",
+    "Other Rivers Area",
+  ],
+  Oyo: [
+    "Ibadan North / Bodija",
+    "Ibadan South-West / Ring Road",
+    "Oluyole",
+    "Ibadan North-East / Agodi",
+    "Iwo Road",
+    "Other Oyo Area",
+  ],
+  Ogun: [
+    "Abeokuta",
+    "Ota / Sango",
+    "Mowe / Ibafo / Arepo",
+    "Sagamu",
+    "Ijebu Ode",
+    "Other Ogun Area",
+  ],
+};
+
+function isVideoUrl(url: string): boolean {
+  return /\.(mp4|webm|ogg|mov|m4v)($|\?)/i.test(url) || url.startsWith("data:video/");
+}
+
+function cleanBudgetNumber(val: unknown): string {
+  if (!val && val !== 0) return "";
+  return String(val).replace(/[^0-9]/g, "");
+}
+
 export function EditTaskForm({ task, categories }: EditTaskFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [isDeleting, startDeleteTransition] = useTransition();
   const [isCancelling, startCancelTransition] = useTransition();
 
+  const initialPricingType =
+    task.pricing_type === "range" || task.budget_type === "range" ? "range" : "fixed";
+
   // Form State
   const [title, setTitle] = useState(task.title || "");
   const [categoryId, setCategoryId] = useState(task.category_id || "");
   const [description, setDescription] = useState(task.description || "");
-  const [pricingType, setPricingType] = useState<"fixed" | "range">(
-    task.pricing_type === "range" ? "range" : "fixed"
-  );
-  const [budget, setBudget] = useState(task.budget ? String(task.budget) : "");
-  const [budgetMin, setBudgetMin] = useState(task.budget_min ? String(task.budget_min) : "");
-  const [budgetMax, setBudgetMax] = useState(task.budget_max ? String(task.budget_max) : "");
+  const [pricingType, setPricingType] = useState<"fixed" | "range">(initialPricingType);
+
+  // Exact 1:1 whole Naira amounts
+  const [budget, setBudget] = useState(cleanBudgetNumber(task.budget));
+  const [budgetMin, setBudgetMin] = useState(cleanBudgetNumber(task.budget_min));
+  const [budgetMax, setBudgetMax] = useState(cleanBudgetNumber(task.budget_max));
+
+  // Safe Location: Strictly LGA and State (No Street Address)
   const [locationType, setLocationType] = useState<"on_site" | "remote">(
     task.location_type === "remote" ? "remote" : "on_site"
   );
-  const [address, setAddress] = useState(task.address || "");
-  const [state, setState] = useState(task.state || "");
-  const [lga, setLga] = useState(task.lga || "");
+  const [state, setState] = useState(task.state || "Lagos");
+  const [lga, setLga] = useState(task.lga || "Ikeja");
+  const [customLga, setCustomLga] = useState("");
+
   const [dueDate, setDueDate] = useState(
     task.due_date ? new Date(task.due_date).toISOString().split("T")[0] : ""
   );
@@ -75,12 +173,17 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [filePreviews, setFilePreviews] = useState<string[]>([]);
 
-  // Errors & Modals
+  // Errors & Alerts
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [serverSuccess, setServerSuccess] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  // Modals
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
+
+  const availableAreas = POPULAR_AREAS_BY_STATE[state] || [];
 
   const clearError = (field: string) => {
     if (errors[field]) {
@@ -89,6 +192,17 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
         delete next[field];
         return next;
       });
+    }
+  };
+
+  const handleStateChange = (newState: string) => {
+    setState(newState);
+    clearError("state");
+    const newAreas = POPULAR_AREAS_BY_STATE[newState];
+    if (newAreas && newAreas.length > 0) {
+      setLga(newAreas[0]);
+    } else {
+      setLga("Other Area");
     }
   };
 
@@ -102,7 +216,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
     if (totalMediaCount > 5) {
       setErrors((prev) => ({
         ...prev,
-        media: "Maximum 5 photos/videos allowed in total.",
+        media: "Maximum 5 photos or videos allowed in total.",
       }));
       return;
     }
@@ -160,31 +274,32 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
       errs.description = "Description must be at least 25 characters.";
     }
 
+    const cleanB = Number(budget.replace(/[^0-9]/g, ""));
+    const cleanMin = Number(budgetMin.replace(/[^0-9]/g, ""));
+    const cleanMax = Number(budgetMax.replace(/[^0-9]/g, ""));
+
     if (pricingType === "fixed") {
-      const b = Number(budget);
-      if (!budget || isNaN(b) || b < 1000) {
+      if (!budget || isNaN(cleanB) || cleanB < 1000) {
         errs.budget = "Minimum fixed budget is ₦1,000.";
       }
     } else {
-      const min = Number(budgetMin);
-      const max = Number(budgetMax);
-
-      if (!budgetMin || isNaN(min) || min < 1000) {
+      if (!budgetMin || isNaN(cleanMin) || cleanMin < 1000) {
         errs.budgetMin = "Minimum range start is ₦1,000.";
       }
-      if (!budgetMax || isNaN(max) || max < 1000) {
+      if (!budgetMax || isNaN(cleanMax) || cleanMax < 1000) {
         errs.budgetMax = "Maximum range budget must be at least ₦1,000.";
-      } else if (max <= min) {
+      } else if (cleanMax <= cleanMin) {
         errs.budgetMax = "Maximum budget must be greater than minimum budget.";
       }
     }
 
     if (locationType === "on_site") {
-      if (!address.trim()) {
-        errs.address = "Street address or landmark is required for on-site tasks.";
-      }
       if (!state.trim()) {
         errs.state = "State is required for on-site tasks.";
+      }
+      const activeLga = lga === "Other Area" || lga === "Other Lagos Area" ? customLga.trim() : lga.trim();
+      if (!activeLga) {
+        errs.lga = "Please select or enter an LGA/Area.";
       }
     }
 
@@ -197,78 +312,116 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
     setServerError(null);
     setServerSuccess(null);
 
-    if (!validate()) return;
+    const isValid = validate();
+    if (!isValid) {
+      setServerError("Please resolve the highlighted errors below before saving your changes.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    const resolvedLga =
+      lga === "Other Lagos Area" || lga === "Other Area"
+        ? customLga.trim() || lga
+        : lga;
 
     startTransition(async () => {
-      const formData = new FormData();
-      formData.append("taskId", task.id);
-      formData.append("title", title.trim());
-      formData.append("categoryId", categoryId);
-      formData.append("description", description.trim());
-      formData.append("pricingType", pricingType);
+      try {
+        const formData = new FormData();
+        formData.append("taskId", task.id);
+        formData.append("title", title.trim());
+        formData.append("categoryId", categoryId);
+        formData.append("description", description.trim());
+        formData.append("pricingType", pricingType);
+        formData.append("budgetType", pricingType);
 
-      if (pricingType === "fixed") {
-        formData.append("budget", budget);
-      } else {
-        formData.append("budgetMin", budgetMin);
-        formData.append("budgetMax", budgetMax);
-      }
+        if (pricingType === "fixed") {
+          const cleanB = budget.replace(/[^0-9]/g, "");
+          formData.append("budget", cleanB);
+          formData.append("budgetMin", cleanB);
+          formData.append("budgetMax", cleanB);
+        } else {
+          const cleanMin = budgetMin.replace(/[^0-9]/g, "");
+          const cleanMax = budgetMax.replace(/[^0-9]/g, "");
+          formData.append("budgetMin", cleanMin);
+          formData.append("budgetMax", cleanMax);
+          formData.append("budget", cleanMin);
+        }
 
-      formData.append("locationType", locationType);
-      if (locationType === "on_site") {
-        formData.append("address", address.trim());
-        formData.append("state", state.trim());
-        if (lga.trim()) formData.append("lga", lga.trim());
-      }
+        formData.append("locationType", locationType);
+        if (locationType === "on_site") {
+          formData.append("state", state.trim());
+          formData.append("city", state.trim());
+          formData.append("lga", resolvedLga.trim());
+        } else {
+          formData.append("state", "Remote");
+          formData.append("city", "Remote");
+          formData.append("lga", "Remote");
+        }
 
-      if (dueDate) {
-        formData.append("dueDate", dueDate);
-      }
+        if (dueDate) {
+          formData.append("dueDate", dueDate);
+        }
 
-      formData.append("existingMedia", JSON.stringify(existingMedia));
+        formData.append("existingMedia", JSON.stringify(existingMedia));
 
-      newFiles.forEach((file) => {
-        formData.append("media", file);
-      });
+        newFiles.forEach((file) => {
+          formData.append("media", file);
+          formData.append("files", file);
+        });
 
-      const res = await updateTaskAction(formData);
+        const res = await updateTaskAction(task.id, formData);
 
-      if (res?.error) {
-        setServerError(res.error);
-      } else {
-        setServerSuccess("Task updated successfully!");
-        setTimeout(() => {
-          router.push(`/tasks/${task.id}`);
-          router.refresh();
-        }, 1200);
+        if (res?.error || !res?.success) {
+          const errMessage = res?.error || "Failed to update task. Please try again.";
+          setServerError(errMessage);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          setServerSuccess("Task updated successfully! Redirecting...");
+          setTimeout(() => {
+            router.push(`/tasks/${task.id}`);
+            router.refresh();
+          }, 1200);
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "An unexpected network error occurred.";
+        setServerError(msg);
+        window.scrollTo({ top: 0, behavior: "smooth" });
       }
     });
   };
 
   const handleCancelTask = () => {
+    setModalError(null);
     startCancelTransition(async () => {
-      const res = await cancelTaskAction({ taskId: task.id });
-      if (res?.error) {
-        setServerError(res.error);
-        setShowCancelModal(false);
-      } else {
-        setShowCancelModal(false);
-        router.push("/dashboard");
-        router.refresh();
+      try {
+        const res = await cancelTaskAction({ taskId: task.id });
+        if (res?.error) {
+          setModalError(res.error);
+        } else {
+          setShowCancelModal(false);
+          router.push("/dashboard");
+          router.refresh();
+        }
+      } catch (err: unknown) {
+        setModalError(err instanceof Error ? err.message : "Failed to cancel task.");
       }
     });
   };
 
   const handleDeleteTask = () => {
+    setModalError(null);
     startDeleteTransition(async () => {
-      const res = await deleteTaskAction({ taskId: task.id });
-      if (res?.error) {
-        setServerError(res.error);
-        setShowDeleteModal(false);
-      } else {
-        setShowDeleteModal(false);
-        router.push("/dashboard");
-        router.refresh();
+      try {
+        const res = await deleteTaskAction({ taskId: task.id });
+        if (res?.error) {
+          setModalError(res.error);
+        } else {
+          setShowDeleteModal(false);
+          router.push("/dashboard");
+          router.refresh();
+        }
+      } catch (err: unknown) {
+        setModalError(err instanceof Error ? err.message : "Failed to delete task.");
       }
     });
   };
@@ -277,21 +430,30 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
 
   return (
     <div className="space-y-10">
+      {/* Top Banner Error Notification */}
       {serverError && (
-        <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-400 rounded-xl flex items-center gap-3">
-          <AlertCircle className="w-5 h-5 shrink-0" />
-          <p className="text-sm font-medium">{serverError}</p>
+        <div className="flex items-start gap-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 p-4 text-xs sm:text-sm text-rose-800 dark:text-rose-200 shadow-sm animate-in fade-in">
+          <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" />
+          <div className="min-w-0">
+            <strong className="font-bold block mb-0.5">Please check your form:</strong>
+            <span className="wrap-break-word">{serverError}</span>
+          </div>
         </div>
       )}
 
+      {/* Top Banner Success Notification */}
       {serverSuccess && (
-        <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 rounded-xl flex items-center gap-3">
-          <CheckCircle2 className="w-5 h-5 shrink-0" />
-          <p className="text-sm font-medium">{serverSuccess}</p>
+        <div className="flex items-center gap-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 p-4 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 shadow-sm animate-in fade-in">
+          <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
+          <p className="font-semibold">{serverSuccess}</p>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-8 bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="space-y-8 bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm"
+      >
         {/* Title */}
         <div className="space-y-2">
           <label className="block text-sm font-semibold text-slate-900 dark:text-white">
@@ -307,11 +469,16 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
             placeholder="e.g., Mount a 65-inch Smart TV and conceal cables"
             className={`w-full px-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
               errors.title
-                ? "border-rose-500 focus:ring-rose-500/20"
+                ? "border-rose-500 focus:ring-rose-500/20 bg-rose-50/10"
                 : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
             }`}
           />
-          {errors.title && <p className="text-xs text-rose-500 mt-1">{errors.title}</p>}
+          {errors.title && (
+            <p className="flex items-center gap-1.5 text-xs font-medium text-rose-500 mt-1">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{errors.title}</span>
+            </p>
+          )}
         </div>
 
         {/* Category */}
@@ -327,7 +494,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
             }}
             className={`w-full px-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 transition-all ${
               errors.categoryId
-                ? "border-rose-500 focus:ring-rose-500/20"
+                ? "border-rose-500 focus:ring-rose-500/20 bg-rose-50/10"
                 : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
             }`}
           >
@@ -338,7 +505,12 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
               </option>
             ))}
           </select>
-          {errors.categoryId && <p className="text-xs text-rose-500 mt-1">{errors.categoryId}</p>}
+          {errors.categoryId && (
+            <p className="flex items-center gap-1.5 text-xs font-medium text-rose-500 mt-1">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{errors.categoryId}</span>
+            </p>
+          )}
         </div>
 
         {/* Description */}
@@ -356,17 +528,22 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
             placeholder="Provide detailed instructions about what needs to be done..."
             className={`w-full px-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
               errors.description
-                ? "border-rose-500 focus:ring-rose-500/20"
+                ? "border-rose-500 focus:ring-rose-500/20 bg-rose-50/10"
                 : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
             }`}
           />
-          {errors.description && <p className="text-xs text-rose-500 mt-1">{errors.description}</p>}
+          {errors.description && (
+            <p className="flex items-center gap-1.5 text-xs font-medium text-rose-500 mt-1">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{errors.description}</span>
+            </p>
+          )}
         </div>
 
         {/* Budget Section */}
         <div className="space-y-4 pt-2">
           <label className="block text-sm font-semibold text-slate-900 dark:text-white">
-            Budget Structure
+            Budget Structure (Whole ₦ Naira)
           </label>
           <div className="flex items-center gap-4">
             <button
@@ -377,7 +554,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                 clearError("budgetMin");
                 clearError("budgetMax");
               }}
-              className={`flex-1 py-2 px-4 rounded-xl border text-sm font-medium transition-all ${
+              className={`flex-1 py-2 px-4 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
                 pricingType === "fixed"
                   ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400"
                   : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
@@ -393,7 +570,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                 clearError("budgetMin");
                 clearError("budgetMax");
               }}
-              className={`flex-1 py-2 px-4 rounded-xl border text-sm font-medium transition-all ${
+              className={`flex-1 py-2 px-4 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
                 pricingType === "range"
                   ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400"
                   : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
@@ -408,69 +585,100 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
               <label className="block text-xs font-medium text-slate-500">
                 Amount (₦) <span className="text-rose-500">*</span>
               </label>
-              <input
-                type="number"
-                value={budget}
-                onChange={(e) => {
-                  setBudget(e.target.value);
-                  clearError("budget");
-                }}
-                placeholder="e.g. 10000"
-                className={`w-full px-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
-                  errors.budget
-                    ? "border-rose-500 focus:ring-rose-500/20"
-                    : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
-                }`}
-              />
-              {errors.budget && <p className="text-xs text-rose-500 mt-1">{errors.budget}</p>}
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₦</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={budget}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/[^0-9]/g, "");
+                    setBudget(val);
+                    clearError("budget");
+                  }}
+                  placeholder="50000"
+                  className={`w-full pl-8 pr-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
+                    errors.budget
+                      ? "border-rose-500 focus:ring-rose-500/20 bg-rose-50/10"
+                      : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
+                  }`}
+                />
+              </div>
+              {errors.budget && (
+                <p className="flex items-center gap-1.5 text-xs font-medium text-rose-500 mt-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{errors.budget}</span>
+                </p>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="block text-xs font-medium text-slate-500">
                   Minimum (₦) <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="number"
-                  value={budgetMin}
-                  onChange={(e) => {
-                    setBudgetMin(e.target.value);
-                    clearError("budgetMin");
-                  }}
-                  placeholder="e.g. 10000"
-                  className={`w-full px-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
-                    errors.budgetMin
-                      ? "border-rose-500 focus:ring-rose-500/20"
-                      : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
-                  }`}
-                />
-                {errors.budgetMin && <p className="text-xs text-rose-500 mt-1">{errors.budgetMin}</p>}
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₦</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={budgetMin}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/[^0-9]/g, "");
+                      setBudgetMin(val);
+                      clearError("budgetMin");
+                    }}
+                    placeholder="20000"
+                    className={`w-full pl-8 pr-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
+                      errors.budgetMin
+                        ? "border-rose-500 focus:ring-rose-500/20 bg-rose-50/10"
+                        : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
+                    }`}
+                  />
+                </div>
+                {errors.budgetMin && (
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-rose-500 mt-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{errors.budgetMin}</span>
+                  </p>
+                )}
               </div>
+
               <div className="space-y-2">
                 <label className="block text-xs font-medium text-slate-500">
                   Maximum (₦) <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="number"
-                  value={budgetMax}
-                  onChange={(e) => {
-                    setBudgetMax(e.target.value);
-                    clearError("budgetMax");
-                  }}
-                  placeholder="e.g. 12000"
-                  className={`w-full px-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
-                    errors.budgetMax
-                      ? "border-rose-500 focus:ring-rose-500/20"
-                      : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
-                  }`}
-                />
-                {errors.budgetMax && <p className="text-xs text-rose-500 mt-1">{errors.budgetMax}</p>}
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₦</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={budgetMax}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/[^0-9]/g, "");
+                      setBudgetMax(val);
+                      clearError("budgetMax");
+                    }}
+                    placeholder="50000"
+                    className={`w-full pl-8 pr-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
+                      errors.budgetMax
+                        ? "border-rose-500 focus:ring-rose-500/20 bg-rose-50/10"
+                        : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
+                    }`}
+                  />
+                </div>
+                {errors.budgetMax && (
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-rose-500 mt-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{errors.budgetMax}</span>
+                  </p>
+                )}
               </div>
             </div>
           )}
         </div>
 
-        {/* Location Section */}
+        {/* Location Section (Safe: LGA + State Only) */}
         <div className="space-y-4 pt-2">
           <label className="block text-sm font-semibold text-slate-900 dark:text-white">
             Task Location
@@ -479,84 +687,105 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
             <button
               type="button"
               onClick={() => setLocationType("on_site")}
-              className={`flex-1 py-2 px-4 rounded-xl border text-sm font-medium transition-all ${
+              className={`flex-1 py-2.5 px-4 rounded-xl border text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 locationType === "on_site"
-                  ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400"
+                  ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300"
                   : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
               }`}
             >
-              On-Site (Physical)
+              <MapPin className="w-4 h-4 text-emerald-600" />
+              <span>In-Person (On-Site)</span>
             </button>
             <button
               type="button"
               onClick={() => {
                 setLocationType("remote");
-                clearError("address");
                 clearError("state");
+                clearError("lga");
               }}
-              className={`flex-1 py-2 px-4 rounded-xl border text-sm font-medium transition-all ${
+              className={`flex-1 py-2.5 px-4 rounded-xl border text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 locationType === "remote"
-                  ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400"
+                  ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300"
                   : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
               }`}
             >
-              Remote / Online
+              <Briefcase className="w-4 h-4 text-emerald-600" />
+              <span>Online / Remote</span>
             </button>
           </div>
 
           {locationType === "on_site" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="sm:col-span-2 space-y-2">
-                <label className="block text-xs font-medium text-slate-500">
-                  Street Address or Landmark <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => {
-                    setAddress(e.target.value);
-                    clearError("address");
-                  }}
-                  placeholder="e.g. 12 Adeola Odeku Street, Victoria Island"
-                  className={`w-full px-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
-                    errors.address
-                      ? "border-rose-500 focus:ring-rose-500/20"
-                      : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
-                  }`}
-                />
-                {errors.address && <p className="text-xs text-rose-500 mt-1">{errors.address}</p>}
+            <div className="space-y-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                    State <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    value={state}
+                    onChange={(e) => handleStateChange(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    {NIGERIA_STATES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.state && (
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-rose-500 mt-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errors.state}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                    City / LGA / Area <span className="text-rose-500">*</span>
+                  </label>
+                  {availableAreas.length > 0 ? (
+                    <select
+                      value={lga}
+                      onChange={(e) => {
+                        setLga(e.target.value);
+                        clearError("lga");
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    >
+                      {availableAreas.map((area) => (
+                        <option key={area} value={area}>
+                          {area}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      value={customLga}
+                      onChange={(e) => {
+                        setCustomLga(e.target.value);
+                        clearError("lga");
+                      }}
+                      placeholder="e.g. Area, Town or LGA"
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  )}
+                  {errors.lga && (
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-rose-500 mt-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{errors.lga}</span>
+                    </p>
+                  )}
+                </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="block text-xs font-medium text-slate-500">
-                  State <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={state}
-                  onChange={(e) => {
-                    setState(e.target.value);
-                    clearError("state");
-                  }}
-                  placeholder="e.g. Lagos"
-                  className={`w-full px-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
-                    errors.state
-                      ? "border-rose-500 focus:ring-rose-500/20"
-                      : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
-                  }`}
-                />
-                {errors.state && <p className="text-xs text-rose-500 mt-1">{errors.state}</p>}
-              </div>
-
-              <div className="space-y-2">
-                <label className="block text-xs font-medium text-slate-500">LGA (Optional)</label>
-                <input
-                  type="text"
-                  value={lga}
-                  onChange={(e) => setLga(e.target.value)}
-                  placeholder="e.g. Eti-Osa"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:border-emerald-500 focus:ring-emerald-500/20 transition-all"
-                />
+              {/* Privacy Notice Banner */}
+              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs">
+                <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-600" />
+                <span>
+                  <strong>Privacy Protected:</strong> Taskers only see your general LGA & State (<strong>{lga}, {state}</strong>). Physical street addresses are completely disabled.
+                </span>
               </div>
             </div>
           )}
@@ -581,18 +810,31 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
             Task Photos & Videos (Max 5)
           </label>
 
-          {/* Existing & New Previews */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {existingMedia.map((url, idx) => (
               <div
                 key={`existing-${idx}`}
-                className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 group"
+                className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 flex items-center justify-center group"
               >
-                <Image src={url} alt="Task Media" fill className="object-cover" />
+                {isVideoUrl(url) ? (
+                  <div className="flex flex-col items-center justify-center p-2 text-center text-slate-400">
+                    <FileVideo className="w-8 h-8 text-emerald-500 mb-1" />
+                    <span className="text-[10px] font-bold uppercase">Video</span>
+                  </div>
+                ) : (
+                  <Image
+                    src={url}
+                    alt="Task Media"
+                    fill
+                    unoptimized
+                    className="object-cover"
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => removeExistingMedia(idx)}
-                  className="absolute top-1.5 right-1.5 p-1 bg-rose-600 hover:bg-rose-700 text-white rounded-full transition-opacity opacity-90 hover:opacity-100"
+                  className="absolute top-1.5 right-1.5 p-1 bg-rose-600 hover:bg-rose-700 text-white rounded-full transition-opacity opacity-90 hover:opacity-100 cursor-pointer"
+                  aria-label="Remove photo"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -607,12 +849,19 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                 {preview === "VIDEO" ? (
                   <FileVideo className="w-8 h-8 text-slate-400" />
                 ) : (
-                  <Image src={preview} alt="New Preview" fill className="object-cover" />
+                  <Image
+                    src={preview}
+                    alt="New Preview"
+                    fill
+                    unoptimized
+                    className="object-cover"
+                  />
                 )}
                 <button
                   type="button"
                   onClick={() => removeNewFile(idx)}
-                  className="absolute top-1.5 right-1.5 p-1 bg-rose-600 hover:bg-rose-700 text-white rounded-full transition-opacity opacity-90 hover:opacity-100"
+                  className="absolute top-1.5 right-1.5 p-1 bg-rose-600 hover:bg-rose-700 text-white rounded-full transition-opacity opacity-90 hover:opacity-100 cursor-pointer"
+                  aria-label="Remove photo"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -633,33 +882,38 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
               </label>
             )}
           </div>
-          {errors.media && <p className="text-xs text-rose-500 mt-1">{errors.media}</p>}
+          {errors.media && (
+            <p className="flex items-center gap-1.5 text-xs font-medium text-rose-500 mt-1">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{errors.media}</span>
+            </p>
+          )}
         </div>
 
-        {/* Save Button */}
+        {/* Action Buttons */}
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
           <button
             type="button"
             onClick={() => router.back()}
             disabled={isPending}
-            className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+            className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             Back
           </button>
           <button
             type="submit"
             disabled={isPending}
-            className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm rounded-xl transition-all shadow-sm flex items-center gap-2 disabled:opacity-60"
+            className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl transition-all shadow-sm flex items-center gap-2 disabled:opacity-60 cursor-pointer"
           >
             {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-            <span>{isPending ? "Saving..." : "Save Changes"}</span>
+            <span>{isPending ? "Saving Changes..." : "Save Changes"}</span>
           </button>
         </div>
       </form>
 
-      {/* Danger Zone: Cancel & Permanent Delete */}
+      {/* Danger Zone */}
       {canManageStatus && (
-        <div className="bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/50 p-6 rounded-2xl space-y-4">
+        <div className="bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/50 p-6 rounded-3xl space-y-4">
           <div>
             <h3 className="text-base font-semibold text-rose-900 dark:text-rose-400">
               Task Management & Danger Zone
@@ -672,9 +926,12 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
               type="button"
-              onClick={() => setShowCancelModal(true)}
+              onClick={() => {
+                setModalError(null);
+                setShowCancelModal(true);
+              }}
               disabled={isCancelling || isDeleting}
-              className="px-4 py-2 border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/50 text-xs font-semibold rounded-xl transition-colors flex items-center gap-2"
+              className="px-4 py-2 border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/50 text-xs font-semibold rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
             >
               <XCircle className="w-4 h-4" />
               <span>Cancel Task</span>
@@ -682,9 +939,12 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
 
             <button
               type="button"
-              onClick={() => setShowDeleteModal(true)}
+              onClick={() => {
+                setModalError(null);
+                setShowDeleteModal(true);
+              }}
               disabled={isCancelling || isDeleting}
-              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-2"
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
             >
               <Trash2 className="w-4 h-4" />
               <span>Delete Permanently</span>
@@ -706,12 +966,18 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
             <p className="text-sm text-slate-600 dark:text-slate-400">
               This will change the task status to <strong>Cancelled</strong> and close it to any further bids.
             </p>
+            {modalError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{modalError}</span>
+              </div>
+            )}
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setShowCancelModal(false)}
                 disabled={isCancelling}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 No, Keep it
               </button>
@@ -719,7 +985,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                 type="button"
                 onClick={handleCancelTask}
                 disabled={isCancelling}
-                className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-2"
+                className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
               >
                 {isCancelling && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>{isCancelling ? "Cancelling..." : "Yes, Cancel Task"}</span>
@@ -742,12 +1008,18 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
             <p className="text-sm text-slate-600 dark:text-slate-400">
               This action cannot be undone. All task details, media attachments, and existing bids will be permanently erased.
             </p>
+            {modalError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{modalError}</span>
+              </div>
+            )}
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setShowDeleteModal(false)}
                 disabled={isDeleting}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -755,7 +1027,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                 type="button"
                 onClick={handleDeleteTask}
                 disabled={isDeleting}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-2"
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
               >
                 {isDeleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>{isDeleting ? "Deleting..." : "Permanently Delete"}</span>
@@ -767,3 +1039,5 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
     </div>
   );
 }
+
+export default EditTaskForm;

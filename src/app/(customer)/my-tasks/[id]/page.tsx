@@ -1,4 +1,5 @@
-﻿import { notFound, redirect } from 'next/navigation';
+﻿import { Suspense } from 'react';
+import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
@@ -16,6 +17,11 @@ import {
   Eye,
 } from 'lucide-react';
 import { formatDistanceToNow, format } from 'date-fns';
+
+export const metadata = {
+  title: 'Task Details — Task 4 Cash',
+  description: 'View details and media for your posted task.',
+};
 
 function parseMediaUrls(media: unknown): string[] {
   if (!media) return [];
@@ -77,7 +83,7 @@ function formatNairaDisplay(amount: number): string {
   }).format(amount);
 }
 
-export default async function MyTaskDetailPage({
+async function MyTaskDetailContent({
   params,
 }: {
   params: Promise<{ id: string }>;
@@ -138,23 +144,20 @@ export default async function MyTaskDetailPage({
           <span>Back to My Tasks</span>
         </Link>
 
-        <TaskActions
-          taskId={task.id}
-          status={task.status}
-        />
+        <TaskActions taskId={task.id} status={task.status} />
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
           {/* Main Card */}
-          <div className="rounded-2xl border border-slate-200 dark:border-navy-800 bg-white dark:bg-navy-900 p-6 sm:p-8 shadow-xs">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8 dark:border-navy-800 dark:bg-navy-900">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center rounded-full bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1 text-xs font-bold capitalize text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60">
+              <span className="inline-flex items-center rounded-full border border-emerald-200/60 bg-emerald-50 px-3 py-1 text-xs font-bold capitalize text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300">
                 {task.status.replace('_', ' ')}
               </span>
 
               {category && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-navy-800 px-3 py-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-navy-800 dark:text-slate-300">
                   <Tag className="h-3 w-3" />
                   {category.name}
                 </span>
@@ -166,29 +169,29 @@ export default async function MyTaskDetailPage({
               </span>
             </div>
 
-            <h1 className="mt-4 text-2xl sm:text-3xl font-extrabold text-navy-950 dark:text-white">
+            <h1 className="mt-4 font-heading text-2xl font-extrabold text-navy-950 sm:text-3xl dark:text-white">
               {task.title}
             </h1>
 
-            <div className="mt-6 whitespace-pre-line text-sm sm:text-base leading-relaxed text-slate-600 dark:text-slate-300">
+            <div className="mt-6 whitespace-pre-line text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-300">
               {task.description}
             </div>
 
             {/* Media Gallery */}
             {mediaList.length > 0 && (
-              <div className="mt-8 border-t border-slate-100 dark:border-navy-800 pt-6">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-navy-950 dark:text-white">
+              <div className="mt-8 border-t border-slate-100 pt-6 dark:border-navy-800">
+                <h3 className="flex items-center gap-2 font-heading text-sm font-bold text-navy-950 dark:text-white">
                   <Film className="h-4 w-4 text-emerald-500" />
                   Attached Media ({mediaList.length})
                 </h3>
-                <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {mediaList.map((url, idx) => (
                     <a
                       key={idx}
                       href={url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="group relative aspect-video overflow-hidden rounded-xl border border-slate-200 dark:border-navy-800 bg-slate-900"
+                      className="group relative aspect-video overflow-hidden rounded-xl border border-slate-200 bg-slate-900 dark:border-navy-800"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -196,7 +199,7 @@ export default async function MyTaskDetailPage({
                         alt={`Attachment #${idx + 1}`}
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
                         <Eye className="h-5 w-5 text-white" />
                       </div>
                     </a>
@@ -209,17 +212,17 @@ export default async function MyTaskDetailPage({
 
         {/* Sidebar Info */}
         <div className="space-y-6 lg:col-span-4">
-          <div className="rounded-2xl border border-slate-200 dark:border-navy-800 bg-white dark:bg-navy-900 p-6 shadow-xs">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-navy-800 dark:bg-navy-900">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
               Budget
             </span>
-            <p className="mt-1 text-2xl font-extrabold text-navy-950 dark:text-white">
+            <p className="mt-1 font-heading text-2xl font-extrabold text-navy-950 dark:text-white">
               {budgetDisplay}
             </p>
 
-            <div className="mt-6 space-y-4 border-t border-slate-100 dark:border-navy-800 pt-4 text-sm">
+            <div className="mt-6 space-y-4 border-t border-slate-100 pt-4 text-sm dark:border-navy-800">
               <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
-                <MapPin className="h-4 w-4 text-emerald-500 shrink-0" />
+                <MapPin className="h-4 w-4 shrink-0 text-emerald-500" />
                 <span className="truncate">
                   {task.locationType === 'remote'
                     ? 'Remote / Online'
@@ -228,7 +231,7 @@ export default async function MyTaskDetailPage({
               </div>
 
               <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
-                <Calendar className="h-4 w-4 text-emerald-500 shrink-0" />
+                <Calendar className="h-4 w-4 shrink-0 text-emerald-500" />
                 <span>
                   {task.createdAt
                     ? format(new Date(task.createdAt), 'MMM d, yyyy')
@@ -237,7 +240,7 @@ export default async function MyTaskDetailPage({
               </div>
 
               <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
-                <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-500" />
                 <span>Escrow Protected</span>
               </div>
             </div>
@@ -245,5 +248,37 @@ export default async function MyTaskDetailPage({
         </div>
       </div>
     </div>
+  );
+}
+
+function MyTaskDetailSkeleton() {
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mb-6 h-5 w-36 animate-pulse rounded bg-slate-200 dark:bg-navy-800" />
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-8">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-navy-800 dark:bg-navy-900">
+            <div className="h-6 w-24 animate-pulse rounded-full bg-slate-200 dark:bg-navy-800" />
+            <div className="mt-4 h-8 w-2/3 animate-pulse rounded bg-slate-200 dark:bg-navy-800" />
+            <div className="mt-6 h-24 w-full animate-pulse rounded bg-slate-100 dark:bg-navy-800/60" />
+          </div>
+        </div>
+        <div className="space-y-6 lg:col-span-4">
+          <div className="h-48 rounded-2xl border border-slate-200 bg-white p-6 dark:border-navy-800 dark:bg-navy-900 animate-pulse" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function MyTaskDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  return (
+    <Suspense fallback={<MyTaskDetailSkeleton />}>
+      <MyTaskDetailContent params={params} />
+    </Suspense>
   );
 }

@@ -25,7 +25,7 @@ export function WithdrawButton({ applicationId }: { applicationId: string }) {
       type="button"
       onClick={handleClick}
       disabled={isPending}
-      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-[#263746] hover:bg-slate-100 disabled:opacity-50"
+      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-ink hover:bg-slate-100 disabled:opacity-50"
     >
       {isPending ? 'Withdrawing...' : 'Withdraw'}
     </button>

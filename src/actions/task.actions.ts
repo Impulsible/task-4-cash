@@ -2,12 +2,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { uploadMediaToBucket } from "@/lib/storage";
-import { parseMediaUrls, isVideoUrl } from "@/lib/media";
 
 const tasksTable = schema.tasks;
 const notifications = (schema as any).notifications;
@@ -35,6 +34,19 @@ interface ColumnMeta {
 }
 
 let cachedTasksColumns: ColumnMeta[] | null = null;
+
+/**
+ * Universal Next.js 15 & 16 Safe Revalidation Helper
+ */
+function safeRevalidateTag(tag: string): void {
+  try {
+    (revalidateTag as any)(tag, "default");
+  } catch {
+    try {
+      (revalidateTag as any)(tag);
+    } catch {}
+  }
+}
 
 async function getTasksTableMeta(): Promise<ColumnMeta[]> {
   if (cachedTasksColumns && cachedTasksColumns.length > 0) {
@@ -71,7 +83,6 @@ async function getTasksTableMeta(): Promise<ColumnMeta[]> {
 
 /**
  * Automatically repairs any corrupted media_urls rows in the tasks table.
- * Strictly uses JSONB '[]'::jsonb to prevent 42804 type mismatches.
  */
 async function autoRepairMediaUrls(): Promise<void> {
   try {
@@ -103,37 +114,28 @@ function getField(
 }
 
 /**
- * Formats integer minor units (kobo) to NGN string.
- * Internal helper function.
+ * Formats Naira amounts to NGN currency string (1:1 whole Naira).
  */
-function formatNGN(kobo: number, opts?: { withDecimals?: boolean }): string {
-  const naira = kobo / 100;
+function formatNGN(naira: number, opts?: { withDecimals?: boolean }): string {
+  if (naira == null || isNaN(naira) || naira < 0) return "₦0";
   return new Intl.NumberFormat("en-NG", {
     style: "currency",
     currency: "NGN",
-    minimumFractionDigits: opts?.withDecimals ?? naira % 1 !== 0 ? 2 : 0,
-    maximumFractionDigits: 2,
+    currencyDisplay: "narrowSymbol",
+    minimumFractionDigits: opts?.withDecimals ? 2 : 0,
+    maximumFractionDigits: opts?.withDecimals ? 2 : 0,
   }).format(naira);
 }
 
 /**
- * Universal Currency to Kobo Parser
- * Converts input (Naira or Kobo) into integer minor units (kobo):
- * - "10000" or 10000 -> 10,000 Naira -> 1,000,000 kobo (displays ₦10,000)
- * - "12000" or 12000 -> 12,000 Naira -> 1,200,000 kobo (displays ₦12,000)
- * - "10k" -> 10,000 Naira -> 1,000,000 kobo
- * - "12k" -> 12,000 Naira -> 1,200,000 kobo
- * - "₦10,000" -> 10,000 Naira -> 1,000,000 kobo
+ * Universal Whole-Naira Currency Parser (1:1 with user input)
  */
 function parseCurrencyNumber(val: unknown): number {
   if (val == null) return 0;
 
   if (typeof val === "number") {
     if (isNaN(val) || val <= 0) return 0;
-    // If it's already in kobo (>= 500,000), preserve it
-    if (val >= 500000) return Math.round(val);
-    // Otherwise it's Naira, convert to kobo (multiply by 100)
-    return Math.round(val * 100);
+    return Math.round(val);
   }
 
   let str = String(val).trim().toLowerCase();
@@ -146,29 +148,18 @@ function parseCurrencyNumber(val: unknown): number {
 
   if (hasK) {
     const base = parseFloat(str.replace(/k/g, ""));
-    const naira = isNaN(base) ? 0 : base * 1000;
-    return Math.round(naira * 100);
+    return isNaN(base) || base <= 0 ? 0 : Math.round(base * 1000);
   }
 
   if (hasM) {
     const base = parseFloat(str.replace(/m/g, ""));
-    const naira = isNaN(base) ? 0 : base * 1000000;
-    return Math.round(naira * 100);
-  }
-
-  if (/^\d+\.\d{3}$/.test(str)) {
-    str = str.replace(".", "");
+    return isNaN(base) || base <= 0 ? 0 : Math.round(base * 1000000);
   }
 
   const num = parseFloat(str);
   if (isNaN(num) || num <= 0) return 0;
 
-  if (num >= 500000) {
-    return Math.round(num);
-  }
-
-  // Convert Naira input to Kobo
-  return Math.round(num * 100);
+  return Math.round(num);
 }
 
 /**
@@ -464,7 +455,7 @@ async function resolveCategoryId(
 }
 
 /**
- * Extracts and uploads media files and base64 strings to storage.
+ * Extracts and uploads media files and string URLs to storage.
  */
 async function extractAndUploadMedia(
   source: FormData | Record<string, unknown>,
@@ -473,37 +464,47 @@ async function extractAndUploadMedia(
 ): Promise<string[]> {
   const rawItems: (File | string)[] = [];
 
-  const checkKeys = [
-    "files",
-    "file",
-    "mediaFiles",
-    "mediaUrls",
-    "images",
-    "photos",
-    "photo",
-    "media",
-    "videos",
-    "video",
-    "attachments",
-    "attachment",
-    "media_urls",
-  ];
-
   if (source instanceof FormData) {
-    for (const key of checkKeys) {
-      const all = source.getAll(key);
-      for (const item of all) {
-        if (item instanceof File && item.size > 0) {
-          rawItems.push(item);
-        } else if (typeof item === "string" && item.trim()) {
-          const trimmed = item.trim();
+    for (const [key, val] of source.entries()) {
+      const lower = key.toLowerCase();
+      const isMediaKey =
+        lower.includes("file") ||
+        lower.includes("image") ||
+        lower.includes("photo") ||
+        lower.includes("media") ||
+        lower.includes("attach") ||
+        lower.includes("upload") ||
+        lower.includes("picture") ||
+        lower.includes("doc");
+
+      if (isMediaKey) {
+        if (val instanceof File && val.size > 0) {
+          rawItems.push(val);
+        } else if (typeof val === "string" && val.trim()) {
+          const trimmed = val.trim();
+          if (
+            trimmed === "" ||
+            trimmed === "null" ||
+            trimmed === "undefined" ||
+            trimmed === "[]" ||
+            trimmed === "{}"
+          ) {
+            continue;
+          }
           if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
             try {
               const parsed = JSON.parse(trimmed);
               if (Array.isArray(parsed)) {
                 for (const p of parsed) {
-                  if (typeof p === "string" && p.trim())
-                    rawItems.push(p.trim());
+                  if (typeof p === "string" && p.trim()) rawItems.push(p.trim());
+                  else if (p && typeof p === "object") {
+                    const u =
+                      (p as any).url ||
+                      (p as any).secure_url ||
+                      (p as any).src ||
+                      (p as any).fileUrl;
+                    if (u) rawItems.push(String(u));
+                  }
                 }
                 continue;
               }
@@ -523,15 +524,35 @@ async function extractAndUploadMedia(
       }
     }
   } else if (typeof source === "object" && source !== null) {
-    for (const key of checkKeys) {
-      const val = (source as any)[key];
-      if (Array.isArray(val)) {
-        for (const item of val) {
-          if (item instanceof File || typeof item === "string")
-            rawItems.push(item);
+    for (const [key, val] of Object.entries(source)) {
+      const lower = key.toLowerCase();
+      const isMediaKey =
+        lower.includes("file") ||
+        lower.includes("image") ||
+        lower.includes("photo") ||
+        lower.includes("media") ||
+        lower.includes("attach") ||
+        lower.includes("upload") ||
+        lower.includes("picture") ||
+        lower.includes("doc");
+
+      if (isMediaKey && val != null) {
+        if (Array.isArray(val)) {
+          for (const item of val) {
+            if (item instanceof File || typeof item === "string") {
+              rawItems.push(item);
+            } else if (item && typeof item === "object") {
+              const u =
+                (item as any).url ||
+                (item as any).secure_url ||
+                (item as any).src ||
+                (item as any).fileUrl;
+              if (u) rawItems.push(String(u));
+            }
+          }
+        } else if (val instanceof File || typeof val === "string") {
+          rawItems.push(val);
         }
-      } else if (val instanceof File || typeof val === "string") {
-        rawItems.push(val);
       }
     }
   }
@@ -540,11 +561,22 @@ async function extractAndUploadMedia(
   for (const item of rawItems) {
     if (!item) continue;
     if (typeof item === "string") {
-      const trimmed = item.trim();
+      let trimmed = item.trim();
+      trimmed = trimmed.replace(/^["'](.*)["']$/, "$1").trim();
+      if (
+        !trimmed ||
+        trimmed === "null" ||
+        trimmed === "undefined" ||
+        trimmed === "{}" ||
+        trimmed === "[]"
+      ) {
+        continue;
+      }
       if (
         trimmed.startsWith("http://") ||
         trimmed.startsWith("https://") ||
-        trimmed.startsWith("/api/media/")
+        trimmed.startsWith("/api/media/") ||
+        trimmed.startsWith("/uploads/")
       ) {
         cleanUrls.push(trimmed);
         continue;
@@ -552,7 +584,7 @@ async function extractAndUploadMedia(
     }
     try {
       const uploadedUrl = await uploadMediaToBucket(item, taskId, userId);
-      if (uploadedUrl) {
+      if (uploadedUrl && typeof uploadedUrl === "string") {
         cleanUrls.push(uploadedUrl);
       }
     } catch (err) {
@@ -565,7 +597,7 @@ async function extractAndUploadMedia(
 
 /**
  * Universal safe media persistence.
- * Strictly uses JSONB '[]'::jsonb array values to ensure compatibility with JSONB columns.
+ * Saves to both tasks.media_urls (JSONB) and the task_images table (uuid, sort_order, url).
  */
 async function saveTaskMediaUrls(
   taskId: string,
@@ -573,39 +605,79 @@ async function saveTaskMediaUrls(
 ): Promise<void> {
   if (!taskId) return;
 
-  const safeArray = Array.isArray(mediaUrls) ? mediaUrls : [];
+  const safeArray = Array.isArray(mediaUrls) ? mediaUrls.filter(Boolean) : [];
   const jsonArrayStr = JSON.stringify(safeArray);
 
-  // 1. PostgreSQL jsonb array (Direct match for jsonb column)
+  // 1. PostgreSQL jsonb update on tasks table
   try {
     await db.execute(sql`
       UPDATE tasks 
-      SET media_urls = ${jsonArrayStr}::jsonb 
-      WHERE id = ${taskId};
+      SET media_urls = ${jsonArrayStr}::jsonb,
+          updated_at = NOW()
+      WHERE id = ${taskId}::uuid;
     `);
-    return;
-  } catch {}
+  } catch {
+    try {
+      await db.execute(sql`
+        UPDATE tasks 
+        SET media_urls = ${jsonArrayStr}::jsonb,
+            updated_at = NOW()
+        WHERE id = ${taskId};
+      `);
+    } catch {
+      try {
+        await db
+          .update(tasksTable)
+          .set({ mediaUrls: safeArray as any } as any)
+          .where(eq(tasksTable.id, taskId));
+      } catch {}
+    }
+  }
 
-  // 2. Drizzle Standard Update
-  try {
-    await db
-      .update(tasksTable)
-      .set({ mediaUrls: safeArray as any } as any)
-      .where(eq(tasksTable.id, taskId));
-    return;
-  } catch {}
+  // 2. Sync images with the task_images table (Schema: id uuid, task_id uuid, url text, sort_order int, created_at timestamptz)
+  if (safeArray.length > 0) {
+    try {
+      await db.execute(sql`DELETE FROM task_images WHERE task_id = ${taskId}::uuid;`);
+    } catch {
+      try {
+        await db.execute(sql`DELETE FROM task_images WHERE task_id = ${taskId};`);
+      } catch {}
+    }
 
-  // 3. PostgreSQL json fallback
-  try {
-    await db.execute(sql`
-      UPDATE tasks 
-      SET media_urls = ${jsonArrayStr}::json 
-      WHERE id = ${taskId};
-    `);
-    return;
-  } catch {}
+    for (let i = 0; i < safeArray.length; i++) {
+      const url = safeArray[i];
+      const imgId = crypto.randomUUID();
+      try {
+        await db.execute(sql`
+          INSERT INTO task_images (id, task_id, url, sort_order, created_at)
+          VALUES (
+            ${imgId}::uuid,
+            ${taskId}::uuid,
+            ${url},
+            ${i},
+            NOW()
+          );
+        `);
+      } catch {
+        try {
+          await db.execute(sql`
+            INSERT INTO task_images (id, task_id, url, sort_order, created_at)
+            VALUES (
+              ${imgId},
+              ${taskId},
+              ${url},
+              ${i},
+              NOW()
+            );
+          `);
+        } catch (err) {
+          console.warn("Could not insert into task_images:", err);
+        }
+      }
+    }
+  }
 
-  // Link media_bucket items to taskId
+  // 3. Link media_bucket items to taskId
   try {
     for (const url of safeArray) {
       if (url.includes("/api/media/")) {
@@ -621,6 +693,122 @@ async function saveTaskMediaUrls(
       }
     }
   } catch {}
+}
+
+/**
+ * Helper to resolve dynamic Nigerian Location.
+ * SAFETY RULE: Physical street addresses are strictly sanitized and never stored publicly.
+ */
+function resolveTaskLocation(payload: FormData | Record<string, unknown>) {
+  const rawLocType =
+    getField(payload, "locationType", "location_type", "taskType", "type") ||
+    "on_site";
+  const isRemote =
+    rawLocType.toLowerCase().includes("remote") ||
+    rawLocType.toLowerCase().includes("online");
+
+  if (isRemote) {
+    return {
+      locationType: "remote",
+      taskType: "remote",
+      state: "Remote",
+      lga: "Remote",
+      city: "Remote",
+      address: null,
+      location: "Remote / Online",
+    };
+  }
+
+  const rawState = getField(payload, "state", "stateName") || "Lagos";
+  const rawLga = getField(payload, "lga", "area", "city") || "Ikeja";
+  const rawCity = rawLga;
+
+  const stateFormatted =
+    rawState.toLowerCase().includes("state") ||
+    rawState.toLowerCase().includes("fct") ||
+    rawState.toLowerCase().includes("abuja")
+      ? rawState
+      : `${rawState} State`;
+
+  const location =
+    rawLga && rawState
+      ? `${rawLga}, ${stateFormatted}`
+      : rawState
+      ? `${stateFormatted}, Nigeria`
+      : "Nigeria";
+
+  return {
+    locationType: "physical",
+    taskType: "in_person",
+    state: rawState,
+    lga: rawLga,
+    city: rawCity,
+    address: null,
+    location,
+  };
+}
+
+/**
+ * Helper to resolve exact 1:1 Budget ranges vs Fixed without kobo distortion.
+ */
+function resolveTaskBudget(payload: FormData | Record<string, unknown>) {
+  const budgetType =
+    getField(payload, "budgetType", "budget_type") || "fixed";
+  const budgetRaw = getField(
+    payload,
+    "budget",
+    "amount",
+    "price",
+    "fixedBudget",
+    "fixed_budget",
+  );
+  const budgetMinRaw = getField(
+    payload,
+    "budgetMin",
+    "budget_min",
+    "minBudget",
+    "min_budget",
+  );
+  const budgetMaxRaw = getField(
+    payload,
+    "budgetMax",
+    "budget_max",
+    "maxBudget",
+    "max_budget",
+  );
+
+  const parsedFixed = parseCurrencyNumber(budgetRaw);
+  let parsedMin = parseCurrencyNumber(budgetMinRaw);
+  let parsedMax = parseCurrencyNumber(budgetMaxRaw);
+
+  if (budgetType === "range") {
+    if (parsedMin > 0 && parsedMax > 0 && parsedMin > parsedMax) {
+      const temp = parsedMin;
+      parsedMin = parsedMax;
+      parsedMax = temp;
+    } else if (parsedMin > 0 && parsedMax <= 0) {
+      parsedMax = parsedMin;
+    } else if (parsedMax > 0 && parsedMin <= 0) {
+      parsedMin = parsedMax;
+    }
+  } else {
+    const finalFixed = parsedFixed || parsedMin || parsedMax;
+    parsedMin = finalFixed;
+    parsedMax = finalFixed;
+  }
+
+  const finalBudget = parsedMin > 0 ? parsedMin : parsedMax;
+
+  return {
+    budgetType:
+      parsedMin > 0 && parsedMax > 0 && parsedMin !== parsedMax
+        ? "range"
+        : budgetType,
+    budget: finalBudget > 0 ? finalBudget : null,
+    budgetMin: parsedMin > 0 ? parsedMin : null,
+    budgetMax:
+      parsedMax > 0 ? parsedMax : parsedMin > 0 ? parsedMin : null,
+  };
 }
 
 export async function createTaskAction(
@@ -663,31 +851,12 @@ export async function createTaskAction(
       "categorySlug",
       "categoryName",
     );
-    const location =
-      getField(payload, "location", "city", "address", "lga", "area") ||
-      "Lagos, Nigeria";
-    const city = getField(payload, "city", "location", "lga") || "Lagos";
-    let taskType =
-      getField(payload, "taskType", "task_type", "type", "mode") || "in_person";
-    if (taskType === "physical") taskType = "in_person";
 
-    const budgetRaw = getField(
-      payload,
-      "budget",
-      "budgetMin",
-      "budgetMax",
-      "budget_min",
-      "budget_max",
-      "amount",
-      "price",
-    );
-    const parsedBudget = parseCurrencyNumber(budgetRaw);
+    // 1. Location Resolution
+    const loc = resolveTaskLocation(payload);
 
-    const budgetMinRaw = getField(payload, "budgetMin", "budget_min");
-    const budgetMaxRaw = getField(payload, "budgetMax", "budget_max");
-    const parsedMin = parseCurrencyNumber(budgetMinRaw) || parsedBudget;
-    const parsedMax =
-      parseCurrencyNumber(budgetMaxRaw) || parsedMin || parsedBudget;
+    // 2. Budget Resolution
+    const bgt = resolveTaskBudget(payload);
 
     const isUrgent =
       getField(payload, "isUrgent", "is_urgent", "urgent") === "true" ||
@@ -704,8 +873,8 @@ export async function createTaskAction(
         "Description must be at least 10 characters long.",
       ];
     }
-    if (parsedMin < 0 || parsedMax < 0) {
-      fieldErrors.budget = ["Please enter a valid budget."];
+    if (!bgt.budget && !bgt.budgetMin) {
+      fieldErrors.budget = ["Please enter a valid budget amount."];
     }
 
     if (Object.keys(fieldErrors).length > 0) {
@@ -717,26 +886,35 @@ export async function createTaskAction(
     const resolvedCategoryId = await resolveCategoryId(rawCategory);
     const newId = crypto.randomUUID();
 
+    // 3. Extract and upload media
     const mediaUrls = await extractAndUploadMedia(payload, newId, customerId);
+    const mediaUrlsJsonStr = JSON.stringify(mediaUrls);
 
     let insertSucceeded = false;
 
-    // 1. Try Drizzle Standard Insert
+    // 4. Standard Drizzle Insert with mediaUrls
     try {
       const insertData: any = {
         id: newId,
         customerId,
         title,
         description,
-        location,
-        city,
-        type: taskType,
-        budgetMin: parsedMin > 0 ? parsedMin : null,
-        budgetMax: parsedMax > 0 ? parsedMax : parsedMin,
+        location: loc.location,
+        city: loc.city,
+        state: loc.state,
+        lga: loc.lga,
+        address: loc.address,
+        locationType: loc.locationType,
+        type: loc.taskType,
+        budget: bgt.budget,
+        budgetMin: bgt.budgetMin,
+        budgetMax: bgt.budgetMax,
+        budgetType: bgt.budgetType,
         currency: "NGN",
         status: "open",
         isUrgent,
         dueDate,
+        mediaUrls: mediaUrls as any,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -747,10 +925,10 @@ export async function createTaskAction(
       await db.insert(tasksTable).values(insertData);
       insertSucceeded = true;
     } catch (insertError: any) {
-      console.warn("Standard insert fallback:", insertError.message);
+      console.warn("Standard insert fallback:", insertError?.message);
     }
 
-    // 2. Comprehensive SQL Insert fallback
+    // 5. Direct SQL Insert fallback with media_urls JSONB
     if (!insertSucceeded) {
       try {
         await db.execute(sql`
@@ -762,13 +940,66 @@ export async function createTaskAction(
             category_id,
             location,
             city,
+            state,
+            lga,
+            address,
+            location_type,
             type,
+            budget,
             budget_min,
             budget_max,
+            budget_type,
             currency,
             is_urgent,
             status,
             due_date,
+            media_urls,
+            created_at,
+            updated_at
+          ) VALUES (
+            ${newId}::uuid,
+            ${customerId}::uuid,
+            ${title},
+            ${description},
+            ${resolvedCategoryId ? sql`${resolvedCategoryId}::uuid` : null},
+            ${loc.location},
+            ${loc.city},
+            ${loc.state},
+            ${loc.lga},
+            ${loc.address},
+            ${loc.locationType},
+            ${loc.taskType},
+            ${bgt.budget},
+            ${bgt.budgetMin},
+            ${bgt.budgetMax},
+            ${bgt.budgetType},
+            'NGN',
+            ${isUrgent},
+            'open',
+            ${dueDate ? dueDate.toISOString() : null},
+            ${mediaUrlsJsonStr}::jsonb,
+            NOW(),
+            NOW()
+          );
+        `);
+        insertSucceeded = true;
+      } catch (sqlErr: any) {
+        await db.execute(sql`
+          INSERT INTO tasks (
+            id,
+            customer_id,
+            title,
+            description,
+            category_id,
+            location,
+            city,
+            type,
+            budget,
+            budget_min,
+            budget_max,
+            currency,
+            status,
+            media_urls,
             created_at,
             updated_at
           ) VALUES (
@@ -777,82 +1008,33 @@ export async function createTaskAction(
             ${title},
             ${description},
             ${resolvedCategoryId},
-            ${location},
-            ${city},
-            ${taskType},
-            ${parsedMin > 0 ? parsedMin : null},
-            ${parsedMax > 0 ? parsedMax : parsedMin},
+            ${loc.location},
+            ${loc.city},
+            ${loc.taskType},
+            ${bgt.budget},
+            ${bgt.budgetMin},
+            ${bgt.budgetMax},
             'NGN',
-            ${isUrgent},
             'open',
-            ${dueDate ? dueDate.toISOString() : null},
+            ${mediaUrlsJsonStr}::jsonb,
             NOW(),
             NOW()
           );
         `);
         insertSucceeded = true;
-      } catch (sqlErr1: any) {
-        try {
-          await db.execute(sql`
-            INSERT INTO tasks (
-              id,
-              customer_id,
-              title,
-              description,
-              location,
-              city,
-              type,
-              status,
-              created_at,
-              updated_at
-            ) VALUES (
-              ${newId},
-              ${customerId},
-              ${title},
-              ${description},
-              ${location},
-              ${city},
-              ${taskType},
-              'open',
-              NOW(),
-              NOW()
-            );
-          `);
-          insertSucceeded = true;
-        } catch {
-          await db.execute(sql`
-            INSERT INTO tasks (
-              id,
-              customer_id,
-              title,
-              description,
-              location,
-              status,
-              created_at,
-              updated_at
-            ) VALUES (
-              ${newId},
-              ${customerId},
-              ${title},
-              ${description},
-              ${location},
-              'open',
-              NOW(),
-              NOW()
-            );
-          `);
-          insertSucceeded = true;
-        }
       }
     }
 
-    // Persist media URLs cleanly as JSONB
+    // 6. Ensure media is synchronized across tasks.media_urls and task_images
     await saveTaskMediaUrls(newId, mediaUrls);
 
+    // Revalidate paths and cache tags
     revalidatePath("/tasks");
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
     revalidatePath(`/tasks/${newId}`);
+    safeRevalidateTag("tasks");
+    safeRevalidateTag("my-tasks");
 
     return {
       success: true,
@@ -942,21 +1124,17 @@ export async function updateTaskAction(
       "category_id",
       "category",
     );
-    const location =
-      getField(payload, "location", "city", "address") || "Lagos, Nigeria";
-    const city = getField(payload, "city", "location") || "Lagos";
-    let taskType = getField(payload, "taskType", "type") || "in_person";
-    if (taskType === "physical") taskType = "in_person";
 
-    const budgetRaw = getField(payload, "budget", "budgetMin", "amount");
-    const parsedBudget = parseCurrencyNumber(budgetRaw);
-
+    const loc = resolveTaskLocation(payload);
+    const bgt = resolveTaskBudget(payload);
     const resolvedCategoryId = await resolveCategoryId(rawCategory);
+
     const mediaUrls = await extractAndUploadMedia(
       payload,
       targetTaskId,
       customerId,
     );
+    const mediaUrlsJsonStr = JSON.stringify(mediaUrls);
 
     try {
       await db
@@ -965,11 +1143,18 @@ export async function updateTaskAction(
           title,
           description,
           categoryId: resolvedCategoryId,
-          location,
-          city,
-          type: taskType,
-          budgetMin: parsedBudget > 0 ? parsedBudget : null,
-          budgetMax: parsedBudget > 0 ? parsedBudget : null,
+          location: loc.location,
+          city: loc.city,
+          state: loc.state,
+          lga: loc.lga,
+          address: loc.address,
+          locationType: loc.locationType,
+          type: loc.taskType,
+          budget: bgt.budget,
+          budgetMin: bgt.budgetMin,
+          budgetMax: bgt.budgetMax,
+          budgetType: bgt.budgetType,
+          mediaUrls: mediaUrls as any,
           updatedAt: new Date(),
         } as any)
         .where(eq(tasksTable.id, targetTaskId));
@@ -979,21 +1164,32 @@ export async function updateTaskAction(
           UPDATE tasks SET
             title = ${title},
             description = ${description},
-            category_id = ${resolvedCategoryId},
-            location = ${location},
-            city = ${city},
-            type = ${taskType},
-            budget_min = ${parsedBudget},
-            budget_max = ${parsedBudget},
+            category_id = ${resolvedCategoryId ? sql`${resolvedCategoryId}::uuid` : null},
+            location = ${loc.location},
+            city = ${loc.city},
+            state = ${loc.state},
+            lga = ${loc.lga},
+            address = ${loc.address},
+            location_type = ${loc.locationType},
+            type = ${loc.taskType},
+            budget = ${bgt.budget},
+            budget_min = ${bgt.budgetMin},
+            budget_max = ${bgt.budgetMax},
+            budget_type = ${bgt.budgetType},
+            media_urls = ${mediaUrlsJsonStr}::jsonb,
             updated_at = NOW()
-          WHERE id = ${targetTaskId};
+          WHERE id = ${targetTaskId}::uuid;
         `);
       } catch {
         await db.execute(sql`
           UPDATE tasks SET
             title = ${title},
             description = ${description},
-            location = ${location},
+            location = ${loc.location},
+            budget = ${bgt.budget},
+            budget_min = ${bgt.budgetMin},
+            budget_max = ${bgt.budgetMax},
+            media_urls = ${mediaUrlsJsonStr}::jsonb,
             updated_at = NOW()
           WHERE id = ${targetTaskId};
         `);
@@ -1006,6 +1202,8 @@ export async function updateTaskAction(
     revalidatePath(`/tasks/${targetTaskId}`);
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
+    safeRevalidateTag("tasks");
+    safeRevalidateTag("my-tasks");
 
     return {
       success: true,
@@ -1084,6 +1282,7 @@ export async function cancelTaskAction(
     revalidatePath(`/tasks/${taskId}`);
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
+    safeRevalidateTag("tasks");
 
     return { success: true, data: { cancelled: true } };
   } catch (error: any) {
@@ -1150,14 +1349,25 @@ export async function deleteTaskAction(
     await db.delete(tasksTable).where(eq(tasksTable.id, taskId));
 
     try {
-      await db.execute(
-        sql`DELETE FROM media_bucket WHERE task_id = ${taskId};`,
-      );
-    } catch {}
+      await db.execute(sql`DELETE FROM media_bucket WHERE task_id = ${taskId}::uuid;`);
+    } catch {
+      try {
+        await db.execute(sql`DELETE FROM media_bucket WHERE task_id = ${taskId};`);
+      } catch {}
+    }
+
+    try {
+      await db.execute(sql`DELETE FROM task_images WHERE task_id = ${taskId}::uuid;`);
+    } catch {
+      try {
+        await db.execute(sql`DELETE FROM task_images WHERE task_id = ${taskId};`);
+      } catch {}
+    }
 
     revalidatePath("/tasks");
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
+    safeRevalidateTag("tasks");
 
     return { success: true, data: { deleted: true } };
   } catch (error: any) {
@@ -1230,8 +1440,77 @@ export async function createBidAction(
       return { success: false, error: "Task not found." };
     }
 
+    // Platform Dual-Role Protection: Users cannot bid on their own tasks
     if (task.customerId === taskerId) {
-      return { success: false, error: "You cannot bid on your own task." };
+      return {
+        success: false,
+        error: "You cannot bid or work on a task you posted yourself.",
+      };
+    }
+
+    if (task.status !== "open") {
+      return {
+        success: false,
+        error: "This task is no longer open for offers.",
+      };
+    }
+
+    // Duplicate Bid Protection
+    if (bidsTable) {
+      try {
+        const existingBids = await db
+          .select({ id: (bidsTable as any).id })
+          .from(bidsTable)
+          .where(
+            and(
+              eq((bidsTable as any).taskId, taskId),
+              eq((bidsTable as any).taskerId, taskerId),
+            ),
+          )
+          .limit(1);
+
+        if (existingBids && existingBids.length > 0) {
+          return {
+            success: false,
+            error: "You have already submitted an offer on this task.",
+          };
+        }
+      } catch {}
+    }
+
+    // Automatic Dual-Role Enrollment: Ensure bidder has a registered tasker profile
+    try {
+      const profilesTable = (schema as any).profiles;
+      const taskerProfilesTable =
+        (schema as any).taskerProfiles || (schema as any).tasker_profiles;
+
+      if (profilesTable) {
+        await db
+          .insert(profilesTable)
+          .values({
+            userId: taskerId,
+            isTasker: true,
+            updatedAt: new Date(),
+          } as any)
+          .onConflictDoUpdate({
+            target: profilesTable.userId,
+            set: { isTasker: true, updatedAt: new Date() } as any,
+          });
+      }
+
+      if (taskerProfilesTable) {
+        await db
+          .insert(taskerProfilesTable)
+          .values({
+            userId: taskerId,
+            isVerified: false,
+            hourlyRate: 15000,
+            currency: "NGN",
+          } as any)
+          .onConflictDoNothing();
+      }
+    } catch (enrollErr) {
+      console.warn("Auto-enroll tasker profile fallback:", enrollErr);
     }
 
     let createdBidId = `bid_${Date.now()}`;
@@ -1252,7 +1531,29 @@ export async function createBidAction(
           .returning({ id: (bidsTable as any).id });
 
         createdBidId = newBid?.id || createdBidId;
-      } catch {}
+      } catch (insertBidErr: any) {
+        await db.execute(sql`
+          INSERT INTO bids (
+            task_id,
+            tasker_id,
+            amount,
+            message,
+            estimated_duration,
+            status,
+            created_at,
+            updated_at
+          ) VALUES (
+            ${taskId}::uuid,
+            ${taskerId}::uuid,
+            ${amount},
+            ${message},
+            ${estimatedDuration || null},
+            'pending',
+            NOW(),
+            NOW()
+          );
+        `);
+      }
     }
 
     if (notifications) {
@@ -1268,6 +1569,10 @@ export async function createBidAction(
     }
 
     revalidatePath(`/tasks/${taskId}`);
+    safeRevalidateTag("tasks");
+    safeRevalidateTag("bids");
+    safeRevalidateTag("taskers");
+
     return { success: true, data: { bidId: createdBidId } };
   } catch (error: any) {
     console.error("createBidAction Error:", error);
@@ -1377,6 +1682,8 @@ export async function acceptBidAction(
     revalidatePath(`/tasks/${task.id}`);
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
+    safeRevalidateTag("tasks");
+    safeRevalidateTag("bids");
 
     return { success: true, data: { success: true } };
   } catch (error: any) {
@@ -1448,6 +1755,7 @@ export async function updateTaskStatusAction(
     revalidatePath(`/tasks/${taskId}`);
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
+    safeRevalidateTag("tasks");
 
     return { success: true, data: { status: newStatus } };
   } catch (error: any) {

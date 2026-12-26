@@ -31,7 +31,7 @@ export default function RegisterPage({ searchParams }: RegisterPageProps) {
     <div className="space-y-6">
       {/* Editorial Header */}
       <div className="space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold font-heading text-navy tracking-tight">
+        <h1 className="text-2xl sm:text-3xl font-extrabold font-heading text-slate-900 tracking-tight">
           Create an Account
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 font-normal leading-relaxed">
@@ -43,7 +43,7 @@ export default function RegisterPage({ searchParams }: RegisterPageProps) {
       <Suspense
         fallback={
           <div className="flex flex-col items-center justify-center py-12 text-slate-400 space-y-2">
-            <Loader2 className="w-5 h-5 animate-spin text-navy" />
+            <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
             <p className="text-xs font-medium">Preparing registration...</p>
           </div>
         }

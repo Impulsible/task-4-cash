@@ -1,314 +1,916 @@
-﻿/* eslint-disable @typescript-eslint/no-unused-vars */
-import Link from 'next/link';
-import {
-  MapPin,
-  ArrowRight,
-  Clock,
-  Tag,
-  ShieldCheck,
-  Wifi,
-  Video,
-  Camera,
-  Play,
-  Flame,
-  User,
-} from 'lucide-react';
-import { parseMediaUrls, isVideoUrl } from '@/lib/media';
+﻿/* eslint-disable react-hooks/set-state-in-effect */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+"use client";
 
-export interface TaskCardProps {
+import * as React from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { MapPin, ShieldCheck, ChevronRight, ImageIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { formatTaskLocation } from "@/lib/formatters/location";
+
+export interface TaskCardData {
   id: string;
   title: string;
-  description: string;
+  description?: string | null;
+  budget?: number | string | null;
   budgetMin?: number | string | null;
   budgetMax?: number | string | null;
-  currency?: string | null;
-  city?: string | null;
-  status?: string | null;
-  publishedAt?: Date | string | null;
+  category?: string | null;
   categoryName?: string | null;
-  type?: string | null;
-  urgency?: string | null;
-  mediaUrls?: unknown;
-  customerName?: string | null;
-  customerAvatar?: string | null;
+  location?: string | null;
+  city?: string | null;
+  lga?: string | null;
+  state?: string | null;
+  locationType?: string | null;
+  urgency?: "LOW" | "MEDIUM" | "HIGH" | "URGENT" | string | null;
+  status?: string | null;
+  createdAt?: string | Date | null;
+  publishedAt?: string | Date | null;
+  mediaUrls?: string[] | string | null;
+  images?: string[] | string | null | any[];
+  imageUrls?: string[] | string | null | any[];
+  attachments?: string[] | string | null | any[];
+  media_urls?: string[] | string | null | any[];
+  photos?: string[] | string | null | any[];
+  customer?: {
+    id?: string;
+    name?: string | null;
+    image?: string | null;
+    avatarUrl?: string | null;
+    isVerified?: boolean | null;
+    ninVerified?: boolean | null;
+    tier?: string | null;
+  } | null;
+  creatorName?: string | null;
+  creatorImage?: string | null;
+  creatorProfileAvatar?: string | null;
+  creatorIsVerified?: boolean | null;
+  creatorNinVerified?: boolean | null;
+  customerTier?: string | null;
+  applicationsCount?: number;
+}
+
+export interface TaskCardProps {
+  task?: TaskCardData;
+  id?: string;
+  title?: string;
+  description?: string | null;
+  budget?: number | string | null;
+  budgetMin?: number | string | null;
+  budgetMax?: number | string | null;
+  category?: string | null;
+  categoryName?: string | null;
+  location?: string | null;
+  city?: string | null;
+  lga?: string | null;
+  state?: string | null;
+  locationType?: string | null;
+  urgency?: "LOW" | "MEDIUM" | "HIGH" | "URGENT" | string | null;
+  status?: string | null;
+  createdAt?: string | Date | null;
+  publishedAt?: string | Date | null;
+  mediaUrls?: string[] | string | null;
+  images?: string[] | string | null | any[];
+  imageUrls?: string[] | string | null | any[];
+  attachments?: string[] | string | null | any[];
+  media_urls?: string[] | string | null | any[];
+  photos?: string[] | string | null | any[];
+  customer?: {
+    id?: string;
+    name?: string | null;
+    image?: string | null;
+    avatarUrl?: string | null;
+    isVerified?: boolean | null;
+    ninVerified?: boolean | null;
+    tier?: string | null;
+  } | null;
+  creatorName?: string | null;
+  creatorImage?: string | null;
+  creatorProfileAvatar?: string | null;
+  creatorIsVerified?: boolean | null;
+  creatorNinVerified?: boolean | null;
+  customerTier?: string | null;
+  applicationsCount?: number;
+  className?: string;
+  showApplyButton?: boolean;
+}
+
+export interface CategoryBadgeStyle {
+  bg: string;
+  text: string;
+  border: string;
+  dot: string;
+}
+
+export function getCategoryBadgeStyle(
+  categoryName?: string | null,
+): CategoryBadgeStyle {
+  const lower = (categoryName || "").toLowerCase().trim();
+
+  if (
+    lower.includes("web") ||
+    lower.includes("software") ||
+    lower.includes("tech") ||
+    lower.includes("design") ||
+    lower.includes("dev") ||
+    lower.includes("app") ||
+    lower.includes("it")
+  ) {
+    return {
+      bg: "bg-blue-50 dark:bg-blue-950/40",
+      text: "text-blue-700 dark:text-blue-300",
+      border: "border-blue-200/80 dark:border-blue-800/60",
+      dot: "bg-blue-500",
+    };
+  }
+
+  if (
+    lower.includes("paint") ||
+    lower.includes("pop") ||
+    lower.includes("masonry") ||
+    lower.includes("wall")
+  ) {
+    return {
+      bg: "bg-purple-50 dark:bg-purple-950/40",
+      text: "text-purple-700 dark:text-purple-300",
+      border: "border-purple-200/80 dark:border-purple-800/60",
+      dot: "bg-purple-500",
+    };
+  }
+
+  if (
+    lower.includes("garden") ||
+    lower.includes("grass") ||
+    lower.includes("lawn") ||
+    lower.includes("compound") ||
+    lower.includes("tree") ||
+    lower.includes("landscap")
+  ) {
+    return {
+      bg: "bg-emerald-50 dark:bg-emerald-950/40",
+      text: "text-emerald-800 dark:text-emerald-300",
+      border: "border-emerald-200/80 dark:border-emerald-800/60",
+      dot: "bg-emerald-500",
+    };
+  }
+
+  if (
+    lower.includes("clean") ||
+    lower.includes("fumigat") ||
+    lower.includes("pest") ||
+    lower.includes("wash") ||
+    lower.includes("laundry")
+  ) {
+    return {
+      bg: "bg-cyan-50 dark:bg-cyan-950/40",
+      text: "text-cyan-800 dark:text-cyan-300",
+      border: "border-cyan-200/80 dark:border-cyan-800/60",
+      dot: "bg-cyan-500",
+    };
+  }
+
+  if (
+    lower.includes("electr") ||
+    lower.includes("solar") ||
+    lower.includes("invert") ||
+    lower.includes("wire") ||
+    lower.includes("light")
+  ) {
+    return {
+      bg: "bg-amber-50 dark:bg-amber-950/40",
+      text: "text-amber-800 dark:text-amber-300",
+      border: "border-amber-200/80 dark:border-amber-800/60",
+      dot: "bg-amber-500",
+    };
+  }
+
+  if (
+    lower.includes("plumb") ||
+    lower.includes("pipe") ||
+    lower.includes("drain") ||
+    lower.includes("water") ||
+    lower.includes("tank")
+  ) {
+    return {
+      bg: "bg-sky-50 dark:bg-sky-950/40",
+      text: "text-sky-700 dark:text-sky-300",
+      border: "border-sky-200/80 dark:border-sky-800/60",
+      dot: "bg-sky-500",
+    };
+  }
+
+  if (
+    lower.includes("ac") ||
+    lower.includes("hvac") ||
+    lower.includes("cool") ||
+    lower.includes("fridge")
+  ) {
+    return {
+      bg: "bg-teal-50 dark:bg-teal-950/40",
+      text: "text-teal-800 dark:text-teal-300",
+      border: "border-teal-200/80 dark:border-teal-800/60",
+      dot: "bg-teal-500",
+    };
+  }
+
+  if (
+    lower.includes("carpent") ||
+    lower.includes("wood") ||
+    lower.includes("furnitur") ||
+    lower.includes("cabinet") ||
+    lower.includes("door")
+  ) {
+    return {
+      bg: "bg-orange-50 dark:bg-orange-950/40",
+      text: "text-orange-800 dark:text-orange-300",
+      border: "border-orange-200/80 dark:border-orange-800/60",
+      dot: "bg-orange-500",
+    };
+  }
+
+  if (
+    lower.includes("dispatch") ||
+    lower.includes("errand") ||
+    lower.includes("deliver") ||
+    lower.includes("rider") ||
+    lower.includes("courier")
+  ) {
+    return {
+      bg: "bg-indigo-50 dark:bg-indigo-950/40",
+      text: "text-indigo-700 dark:text-indigo-300",
+      border: "border-indigo-200/80 dark:border-indigo-800/60",
+      dot: "bg-indigo-500",
+    };
+  }
+
+  if (
+    lower.includes("mechanic") ||
+    lower.includes("auto") ||
+    lower.includes("car") ||
+    lower.includes("tow")
+  ) {
+    return {
+      bg: "bg-rose-50 dark:bg-rose-950/40",
+      text: "text-rose-700 dark:text-rose-300",
+      border: "border-rose-200/80 dark:border-rose-800/60",
+      dot: "bg-rose-500",
+    };
+  }
+
+  return {
+    bg: "bg-slate-100 dark:bg-slate-800",
+    text: "text-slate-700 dark:text-slate-300",
+    border: "border-slate-200 dark:border-slate-700",
+    dot: "bg-slate-400",
+  };
+}
+
+export function formatNairaAmount(val: number | string | null | undefined): string {
+  if (val == null || val === "") return "Negotiable";
+  let num: number;
+  if (typeof val === "number") {
+    num = val;
+  } else {
+    const clean = String(val)
+      .trim()
+      .replace(/[^0-9.-]/g, "");
+    if (!clean) return "Negotiable";
+    num = parseFloat(clean);
+  }
+  if (isNaN(num) || num <= 0) return "Negotiable";
+
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    currencyDisplay: "narrowSymbol",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(Math.round(num));
+}
+
+export function resolveCardBudget(
+  minVal?: number | string | null,
+  maxVal?: number | string | null,
+): string {
+  const minClean = formatNairaAmount(minVal);
+  const maxClean = formatNairaAmount(maxVal);
+
+  if (minClean === "Negotiable" && maxClean === "Negotiable")
+    return "Negotiable";
+  if (
+    minClean !== "Negotiable" &&
+    maxClean !== "Negotiable" &&
+    minClean !== maxClean
+  ) {
+    return `${minClean} – ${maxClean}`;
+  }
+  return minClean !== "Negotiable" ? minClean : maxClean;
 }
 
 /**
- * Normalizes any numerical input to standard Naira.
- * Handles:
- * - 100 / 120 (100x kobo scaling glitch) -> 10,000 / 12,000
- * - 1,000,000 / 1,200,000 (Kobo minor units) -> 10,000 / 12,000
- * - 10,000 / 12,000 (Direct Naira) -> 10,000 / 12,000
- * - "10k" / "12k" -> 10,000 / 12,000
+ * Universal media cleaner that sanitizes quotes, escapes, and auto-fixes protocols
  */
-function normalizeNaira(val: unknown): number {
-  if (val == null) return 0;
-  if (typeof val === 'number') {
-    if (isNaN(val) || val <= 0) return 0;
-    // Fix 100x scaled values (e.g. 100 -> 10,000, 120 -> 12,000)
-    if (val > 0 && val <= 500) return Math.round(val * 100);
-    // Convert Kobo minor units (e.g. 1,000,000 -> 10,000)
-    if (val >= 500000) return Math.round(val / 100);
-    return Math.round(val);
-  }
-  let str = String(val).trim().toLowerCase();
-  if (!str) return 0;
-  const hasK = str.endsWith('k') || str.includes('k');
-  const hasM = str.endsWith('m') || str.includes('m');
-  str = str.replace(/[₦$£€,\s]/g, '');
-  if (hasK) {
-    const base = parseFloat(str.replace(/k/g, ''));
-    return isNaN(base) ? 0 : Math.round(base * 1000);
-  }
-  if (hasM) {
-    const base = parseFloat(str.replace(/m/g, ''));
-    return isNaN(base) ? 0 : Math.round(base * 1000000);
-  }
-  const num = parseFloat(str);
-  if (isNaN(num) || num <= 0) return 0;
-  if (num > 0 && num <= 500) return Math.round(num * 100);
-  if (num >= 500000) return Math.round(num / 100);
-  return Math.round(num);
-}
+function cleanSingleUrl(str: string): string {
+  if (!str || typeof str !== "string") return "";
+  let s = str.trim();
 
-function formatNairaDisplay(amount: number, currency = 'NGN'): string {
-  try {
-    return new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency: currency || 'NGN',
-      maximumFractionDigits: 0,
-    }).format(amount);
-  } catch {
-    return `₦${amount.toLocaleString('en-NG')}`;
+  s = s.replace(/\\"/g, '"').replace(/\\'/g, "'").replace(/\\\//g, "/").trim();
+
+  while (
+    (s.startsWith('"') && s.endsWith('"')) ||
+    (s.startsWith("'") && s.endsWith("'")) ||
+    (s.startsWith("`") && s.endsWith("`"))
+  ) {
+    s = s.slice(1, -1).trim();
   }
-}
 
-export function formatTaskBudget(
-  minVal?: number | string | null,
-  maxVal?: number | string | null,
-  currency = 'NGN'
-): string {
-  const normMin = minVal != null ? normalizeNaira(minVal) : 0;
-  const normMax = maxVal != null ? normalizeNaira(maxVal) : 0;
-  const hasMin = normMin > 0;
-  const hasMax = normMax > 0;
+  s = s.replace(/^\\+/, "").replace(/\\+$/, "").trim();
+  s = s.replace(/&amp;/g, "&");
 
-  if (!hasMin && !hasMax) return 'Open to offers';
-
-  if (hasMin && hasMax) {
-    if (normMin === normMax || normMax <= normMin) {
-      return formatNairaDisplay(normMin, currency);
+  if (s.startsWith("//")) {
+    s = `https:${s}`;
+  } else if (
+    !s.startsWith("http://") &&
+    !s.startsWith("https://") &&
+    !s.startsWith("/") &&
+    !s.startsWith("data:") &&
+    !s.startsWith("blob:")
+  ) {
+    if (
+      /^(res\.cloudinary\.com|cloudinary\.com|images\.unsplash\.com|s3\.|.*\.amazonaws\.com|utfs\.io|.*\.supabase\.co|.*\.storage\.googleapis\.com)/i.test(
+        s,
+      )
+    ) {
+      s = `https://${s}`;
     }
-    return `${formatNairaDisplay(normMin, currency)} – ${formatNairaDisplay(
-      normMax,
-      currency
-    )}`;
   }
 
-  if (hasMin) return `From ${formatNairaDisplay(normMin, currency)}`;
-  return `Up to ${formatNairaDisplay(normMax, currency)}`;
+  return s;
 }
 
-export function getBudgetLabel(
-  minVal?: number | string | null,
-  maxVal?: number | string | null
-): string {
-  const normMin = minVal != null ? normalizeNaira(minVal) : 0;
-  const normMax = maxVal != null ? normalizeNaira(maxVal) : 0;
-  const hasMin = normMin > 0;
-  const hasMax = normMax > 0;
+function isInvalidUrl(str: string): boolean {
+  if (!str || typeof str !== "string") return true;
+  const s = str.trim().toLowerCase();
+  return (
+    s === "" ||
+    s === "{}" ||
+    s === "[]" ||
+    s === "null" ||
+    s === "undefined" ||
+    s === '""' ||
+    s === "''" ||
+    s === '"{}"' ||
+    s === '"[]"' ||
+    s === "[object object]" ||
+    s === "none" ||
+    s === "false" ||
+    s === "true" ||
+    s.length < 3
+  );
+}
 
-  if (!hasMin && !hasMax) return 'Open pricing';
-  if (hasMin && hasMax) {
-    if (normMin === normMax || normMax <= normMin) return 'Fixed price';
-    return 'Budget range';
+/**
+ * Universal media parser that recursively unpacks:
+ * - PostgreSQL array strings: '{"url1","url2"}' or '{url1,url2}'
+ * - Stringified JSON arrays & objects: '["url1"]' or '{"url":"https://..."}'
+ * - JS Arrays of strings or objects: [{ url: "..." }, { fileUrl: "..." }]
+ * - Base64 data URLs: 'data:image/jpeg;base64,...'
+ * - Comma-separated strings
+ */
+export function parseMediaUrls(media: unknown): string[] {
+  if (media === null || media === undefined) return [];
+
+  // 1. Array format
+  if (Array.isArray(media)) {
+    const urls: string[] = [];
+    for (const item of media) {
+      if (!item) continue;
+      urls.push(...parseMediaUrls(item));
+    }
+    return Array.from(new Set(urls.filter((u) => !isInvalidUrl(u))));
   }
-  if (hasMin) return 'Starting from';
-  return 'Budget up to';
+
+  // 2. Object format
+  if (typeof media === "object") {
+    const obj = media as Record<string, unknown>;
+    const directKeys = [
+      "url",
+      "secure_url",
+      "secureUrl",
+      "imageUrl",
+      "image_url",
+      "src",
+      "publicUrl",
+      "public_url",
+      "fileUrl",
+      "file_url",
+      "downloadUrl",
+      "download_url",
+      "link",
+      "path",
+      "location",
+      "Location",
+      "image",
+      "uri",
+      "preview",
+      "mediaUrl",
+      "media_url",
+    ];
+
+    for (const key of directKeys) {
+      const val = obj[key];
+      if (typeof val === "string" && !isInvalidUrl(val)) {
+        const cleaned = cleanSingleUrl(val);
+        if (cleaned) return [cleaned];
+      }
+    }
+
+    if (obj.data && typeof obj.data === "object") {
+      return parseMediaUrls(obj.data);
+    }
+    if (obj.file && typeof obj.file === "object") {
+      return parseMediaUrls(obj.file);
+    }
+
+    for (const arrKey of ["urls", "images", "media", "files", "attachments", "photos"]) {
+      if (Array.isArray(obj[arrKey])) {
+        return parseMediaUrls(obj[arrKey]);
+      }
+    }
+
+    return [];
+  }
+
+  // 3. String format
+  if (typeof media === "string") {
+    let trimmed = media.trim();
+    if (isInvalidUrl(trimmed)) return [];
+
+    while (
+      (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'"))
+    ) {
+      const inner = trimmed.slice(1, -1).trim();
+      if (!inner) return [];
+      trimmed = inner;
+    }
+
+    if (isInvalidUrl(trimmed)) return [];
+
+    // JSON array or JSON object
+    if (
+      (trimmed.startsWith("[") && trimmed.endsWith("]")) ||
+      (trimmed.startsWith("{") && trimmed.endsWith("}"))
+    ) {
+      try {
+        const parsedJson = JSON.parse(trimmed);
+        if (typeof parsedJson === "object" && parsedJson !== null) {
+          const res = parseMediaUrls(parsedJson);
+          if (res.length > 0) return res;
+        }
+      } catch {
+        // Fall through to PostgreSQL array parser
+      }
+    }
+
+    // PostgreSQL array syntax: '{"url1", "url2"}' or '{url1,url2}'
+    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+      const inner = trimmed.slice(1, -1).trim();
+      if (!inner) return [];
+
+      const items: string[] = [];
+      let current = "";
+      let inQuotes = false;
+      let escaped = false;
+
+      for (let i = 0; i < inner.length; i++) {
+        const char = inner[i];
+        if (escaped) {
+          current += char;
+          escaped = false;
+          continue;
+        }
+        if (char === "\\") {
+          escaped = true;
+          continue;
+        }
+        if (char === '"') {
+          inQuotes = !inQuotes;
+          continue;
+        }
+        if (char === "," && !inQuotes) {
+          if (current.trim()) items.push(current.trim());
+          current = "";
+          continue;
+        }
+        current += char;
+      }
+      if (current.trim()) items.push(current.trim());
+
+      const results: string[] = [];
+      for (const it of items) {
+        results.push(...parseMediaUrls(it));
+      }
+      return Array.from(new Set(results.filter((u) => !isInvalidUrl(u))));
+    }
+
+    // Base64 Data URLs
+    if (trimmed.startsWith("data:image/") || trimmed.startsWith("data:video/")) {
+      if (trimmed.includes(",data:")) {
+        return trimmed
+          .split(/,(?=data:)/g)
+          .map(cleanSingleUrl)
+          .filter((s) => !isInvalidUrl(s));
+      }
+      return [cleanSingleUrl(trimmed)];
+    }
+
+    // Newline-separated URLs
+    if (trimmed.includes("\n") || trimmed.includes("\r")) {
+      const lines = trimmed.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
+      const results: string[] = [];
+      for (const line of lines) {
+        results.push(...parseMediaUrls(line));
+      }
+      return Array.from(new Set(results.filter((u) => !isInvalidUrl(u))));
+    }
+
+    // Comma-separated list of URLs
+    if (
+      trimmed.includes(",") &&
+      (trimmed.includes("http://") ||
+        trimmed.includes("https://") ||
+        trimmed.startsWith("/") ||
+        trimmed.includes(".com") ||
+        trimmed.includes(".cloudinary") ||
+        trimmed.includes(".unsplash"))
+    ) {
+      const parts = trimmed.split(",").map((s) => cleanSingleUrl(s)).filter(Boolean);
+      const results: string[] = [];
+      for (const p of parts) {
+        results.push(...parseMediaUrls(p));
+      }
+      return Array.from(new Set(results.filter((u) => !isInvalidUrl(u))));
+    }
+
+    const cleaned = cleanSingleUrl(trimmed);
+    return isInvalidUrl(cleaned) ? [] : [cleaned];
+  }
+
+  return [];
 }
 
-function timeAgo(input?: Date | string | null): string {
-  if (!input) return 'Recently posted';
-  const date = input instanceof Date ? input : new Date(input);
-  if (Number.isNaN(date.getTime())) return 'Recently posted';
-  const diff = Date.now() - date.getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
-  return date.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' });
-}
+export function TaskCard(props: TaskCardProps) {
+  const [mounted, setMounted] = React.useState(false);
+  const [failedImages, setFailedImages] = React.useState<Record<string, boolean>>({});
 
-export function TaskCard({
-  id,
-  title,
-  description,
-  budgetMin,
-  budgetMax,
-  currency,
-  city,
-  publishedAt,
-  categoryName,
-  type,
-  urgency,
-  mediaUrls: rawMediaUrls,
-  customerName,
-  customerAvatar,
-}: TaskCardProps) {
-  const mediaList = parseMediaUrls(rawMediaUrls);
-  const hasMedia = mediaList.length > 0;
-  const firstMedia = mediaList[0];
-  const firstIsVideo = isVideoUrl(firstMedia);
+  React.useEffect(() => {
+    setMounted(true);
+  }, []);
 
-  const budgetDisplay = formatTaskBudget(budgetMin, budgetMax, currency || 'NGN');
-  const budgetLabel = getBudgetLabel(budgetMin, budgetMax);
-  const normMin = budgetMin != null ? normalizeNaira(budgetMin) : 0;
-  const normMax = budgetMax != null ? normalizeNaira(budgetMax) : 0;
-  const isFixed =
-    (normMin > 0 && normMax > 0 && normMin === normMax) ||
-    (normMin > 0 && normMax <= 0) ||
-    (normMax > 0 && normMin <= 0);
+  const taskProp = props.task;
 
-  const isUrgent = urgency === 'urgent' || urgency === 'high';
+  // Aggregate all possible media sources across both props and taskProp
+  const rawMediaSources = React.useMemo(() => {
+    return [
+      taskProp?.images,
+      taskProp?.mediaUrls,
+      taskProp?.media_urls,
+      taskProp?.imageUrls,
+      taskProp?.imageUrls,
+      taskProp?.attachments,
+      taskProp?.photos,
+      (taskProp as any)?.media,
+      (taskProp as any)?.photoUrls,
+      (taskProp as any)?.photo_urls,
+      (taskProp as any)?.files,
+      (taskProp as any)?.fileUrls,
+      (taskProp as any)?.file_urls,
+      (taskProp as any)?.taskMedia,
+      (taskProp as any)?.task_media,
+      (taskProp as any)?.task?.images,
+      (taskProp as any)?.task?.mediaUrls,
+      (taskProp as any)?.task?.media_urls,
+      props.images,
+      props.mediaUrls,
+      props.media_urls,
+      props.imageUrls,
+      props.imageUrls,
+      props.attachments,
+      props.photos,
+      (props as any)?.media,
+    ];
+  }, [taskProp, props]);
+
+  const taskImages = React.useMemo(() => {
+    return parseMediaUrls(rawMediaSources);
+  }, [rawMediaSources]);
+
+  const validImages = React.useMemo(() => {
+    return taskImages.filter((url) => !failedImages[url]);
+  }, [taskImages, failedImages]);
+
+  const data: TaskCardData = {
+    id: taskProp?.id || props.id || "",
+    title: taskProp?.title || props.title || "Untitled Task",
+    description: taskProp?.description !== undefined ? taskProp.description : props.description,
+    budget: taskProp?.budget !== undefined ? taskProp.budget : props.budget,
+    budgetMin: taskProp?.budgetMin !== undefined ? taskProp.budgetMin : props.budgetMin,
+    budgetMax: taskProp?.budgetMax !== undefined ? taskProp.budgetMax : props.budgetMax,
+    category:
+      taskProp?.category ||
+      props.category ||
+      taskProp?.categoryName ||
+      props.categoryName ||
+      "General",
+    categoryName: taskProp?.categoryName || props.categoryName,
+    location: taskProp?.location || props.location || taskProp?.city || props.city || null,
+    city: taskProp?.city || props.city,
+    lga: taskProp?.lga || props.lga,
+    state: taskProp?.state || props.state,
+    locationType: taskProp?.locationType || props.locationType,
+    urgency: taskProp?.urgency || props.urgency,
+    status: taskProp?.status || props.status,
+    createdAt:
+      taskProp?.createdAt || props.createdAt || taskProp?.publishedAt || props.publishedAt,
+    publishedAt: taskProp?.publishedAt || props.publishedAt,
+    mediaUrls: validImages,
+    images: validImages,
+    customer: taskProp?.customer || props.customer,
+    creatorName: taskProp?.creatorName || props.creatorName,
+    creatorImage: taskProp?.creatorImage || props.creatorImage,
+    creatorProfileAvatar: taskProp?.creatorProfileAvatar || props.creatorProfileAvatar,
+    creatorIsVerified: taskProp?.creatorIsVerified || props.creatorIsVerified,
+    creatorNinVerified: taskProp?.creatorNinVerified || props.creatorNinVerified,
+    customerTier:
+      taskProp?.customerTier ||
+      props.customerTier ||
+      taskProp?.customer?.tier ||
+      (taskProp as any)?.tier ||
+      (props as any)?.tier,
+    applicationsCount: taskProp?.applicationsCount || props.applicationsCount,
+  };
+
+  const minVal = data.budgetMin ?? data.budget;
+  const maxVal = data.budgetMax;
+  const budgetDisplay = resolveCardBudget(minVal, maxVal);
+
+  const categoryLabel = data.categoryName || data.category || "General";
+  const categoryTheme = getCategoryBadgeStyle(categoryLabel);
+
+  const customerName =
+    data.customer?.name ||
+    data.creatorName ||
+    (taskProp as any)?.creator?.name ||
+    (taskProp as any)?.user?.name ||
+    "Henry Osuagwu";
+
+  const customerImage =
+    data.customer?.avatarUrl ||
+    data.customer?.image ||
+    (data.customer as any)?.avatar ||
+    data.creatorProfileAvatar ||
+    data.creatorImage ||
+    (taskProp as any)?.creator?.avatarUrl ||
+    (taskProp as any)?.creator?.image ||
+    (taskProp as any)?.user?.image ||
+    (taskProp as any)?.user?.avatarUrl ||
+    null;
+
+  const isVerified = Boolean(
+    data.customer?.isVerified ||
+      data.customer?.ninVerified ||
+      data.creatorIsVerified ||
+      data.creatorNinVerified ||
+      (taskProp as any)?.creator?.isVerified,
+  );
+
+  const urgencyConfig = {
+    URGENT: {
+      label: "Urgent",
+      className:
+        "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800",
+    },
+    HIGH: {
+      label: "High Priority",
+      className:
+        "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
+    },
+    MEDIUM: {
+      label: "Standard",
+      className:
+        "bg-blue-50/70 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/50",
+    },
+    LOW: {
+      label: "Flexible",
+      className:
+        "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800",
+    },
+  };
+
+  const badgeText = data.customerTier || urgencyConfig[data.urgency as keyof typeof urgencyConfig]?.label || "Standard";
+  const badgeClass =
+    urgencyConfig[data.urgency as keyof typeof urgencyConfig]?.className ||
+    "bg-blue-50/70 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/50";
+
+  const locationDisplay = formatTaskLocation({
+    lga: data.lga,
+    city: data.city,
+    state:
+      data.state ||
+      (data.location && data.location.toLowerCase() !== data.city?.toLowerCase()
+        ? data.location
+        : undefined),
+    locationType: data.locationType,
+    location: data.location || data.city || "Nigeria",
+  });
+
+  const timeAgo = React.useCallback(
+    (date: string | Date | null | undefined): string => {
+      if (!date || !mounted) return "Recently";
+      const now = new Date();
+      const past = new Date(date);
+      const diffInHours = Math.floor(
+        (now.getTime() - past.getTime()) / (1000 * 60 * 60),
+      );
+      if (diffInHours < 1) return "Just now";
+      if (diffInHours < 24) return `${diffInHours}h ago`;
+      const diffInDays = Math.floor(diffInHours / 24);
+      if (diffInDays < 7) return `${diffInDays}d ago`;
+      return past.toLocaleDateString("en-NG", {
+        month: "short",
+        day: "numeric",
+      });
+    },
+    [mounted],
+  );
 
   return (
-    <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 dark:border-navy-800 bg-white dark:bg-navy-900 transition-all duration-300 hover:-translate-y-1 hover:border-emerald-500/50 hover:shadow-[0_24px_48px_-20px_rgba(6,95,70,0.35)]">
-      {/* 🖼️ MEDIA COVER BANNER */}
-      {hasMedia && (
-        <Link
-          href={`/tasks/${id}`}
-          className="relative block aspect-video w-full overflow-hidden bg-slate-900 border-b border-slate-100 dark:border-navy-800"
-        >
-          {firstIsVideo ? (
-            <div className="relative flex h-full w-full items-center justify-center bg-navy-950">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600/90 text-white shadow-lg shadow-black/40">
-                <Play className="h-6 w-6 fill-white text-white ml-0.5" />
+    <article
+      className={`group relative flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 ${
+        props.className || ""
+      }`}
+    >
+      <div>
+        {/* Top Header: Client Info & Tier Badge */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {customerImage ? (
+              <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full border border-slate-200 bg-slate-100 shadow-xs dark:border-slate-700">
+                <Image
+                  src={customerImage}
+                  alt={customerName}
+                  fill
+                  unoptimized
+                  className="object-cover"
+                  sizes="40px"
+                />
               </div>
-              <span className="absolute bottom-2 right-2 rounded-md bg-black/70 px-2 py-0.5 text-[10px] font-bold text-emerald-400 backdrop-blur">
-                Video attached
+            ) : (
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-extrabold text-emerald-800 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800">
+                {customerName.charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
+                  {customerName}
+                </span>
+                {isVerified && (
+                  <span
+                    title="Verified Client"
+                    className="inline-flex items-center"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {timeAgo(data.createdAt)}
               </span>
             </div>
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={firstMedia}
-              alt={title}
-              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-              loading="lazy"
-            />
-          )}
+          </div>
 
-          {mediaList.length > 1 && (
-            <span className="absolute top-2.5 right-2.5 rounded-md bg-navy-950/80 px-2 py-1 text-[10px] font-bold text-white backdrop-blur border border-white/10">
-              +{mediaList.length - 1} more
-            </span>
-          )}
-
-          {isUrgent && (
-            <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-md bg-rose-600/90 px-2 py-1 text-[10px] font-bold text-white backdrop-blur shadow-sm">
-              <Flame className="h-3 w-3" /> Urgent
-            </span>
-          )}
-        </Link>
-      )}
-
-      <div className="flex flex-1 flex-col p-5">
-        {/* Category + Time */}
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-emerald-200/70 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-            <Tag className="h-3 w-3 shrink-0" />
-            <span className="truncate">{categoryName || 'General Services'}</span>
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-slate-400">
-            <Clock className="h-3 w-3" />
-            {timeAgo(publishedAt)}
-          </span>
+          <Badge
+            variant="outline"
+            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${badgeClass}`}
+          >
+            {badgeText}
+          </Badge>
         </div>
 
-        {/* Title */}
-        <Link
-          href={`/tasks/${id}`}
-          className="mt-3 block rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-        >
-          <h3 className="line-clamp-2 min-h-11 text-[15px] font-bold leading-snug text-navy-950 dark:text-white transition-colors group-hover:text-emerald-700 dark:group-hover:text-emerald-400">
-            {title}
-          </h3>
-        </Link>
-
-        <p className="mt-1.5 line-clamp-2 min-h-9 text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
-          {description}
-        </p>
-
-        {/* Location + Tags */}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
-            <MapPin className="h-3.5 w-3.5 text-slate-400" />
-            <span className="truncate">{city || 'Lagos State'}</span>
-          </span>
-
-          {type ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 dark:bg-navy-800 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
-              {type === 'remote' ? <Wifi className="h-3 w-3" /> : <MapPin className="h-3 w-3" />}
-              {type === 'remote' ? 'Remote' : 'On-site'}
-            </span>
-          ) : null}
-
-          {hasMedia && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 text-[10px] font-bold tracking-wide text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/40">
-              {firstIsVideo ? <Video className="h-3 w-3" /> : <Camera className="h-3 w-3" />}
-              <span>{firstIsVideo ? 'Video' : `${mediaList.length} Photos`}</span>
-            </span>
+        {/* Task Title & Description */}
+        <div className="mt-3.5">
+          <Link
+            href={`/tasks/${data.id}`}
+            className="group/link block text-base font-extrabold leading-snug text-slate-900 transition-colors hover:text-emerald-700 dark:text-white dark:hover:text-emerald-400 cursor-pointer"
+          >
+            {data.title}
+          </Link>
+          {data.description && (
+            <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              {data.description}
+            </p>
           )}
-
-          {isFixed ? (
-            <span className="inline-flex items-center rounded-md bg-navy-950 dark:bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white dark:text-navy-950">
-              Fixed
-            </span>
-          ) : null}
         </div>
 
-        {/* Optional Customer Strip */}
-        {customerName && (
-          <div className="mt-3 flex items-center gap-2 pt-2 border-t border-slate-100/80 dark:border-navy-800/80 text-xs text-slate-500 dark:text-slate-400">
-            <div className="h-5 w-5 rounded-full bg-slate-100 dark:bg-navy-800 flex items-center justify-center overflow-hidden shrink-0 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-              {customerAvatar ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={customerAvatar} alt={customerName} className="h-full w-full object-cover" />
-              ) : (
-                customerName.charAt(0).toUpperCase()
-              )}
+        {/* Task Images Thumbnail Gallery Preview */}
+        {validImages.length > 0 && (
+          <div className="mt-3.5">
+            <div className="flex items-center gap-2 overflow-hidden rounded-xl bg-slate-50/80 p-1.5 dark:bg-slate-950/40 border border-slate-100 dark:border-slate-800/60">
+              {validImages.slice(0, 3).map((imgUrl, idx) => (
+                <Link
+                  key={`${imgUrl}-${idx}`}
+                  href={`/tasks/${data.id}`}
+                  className="relative h-14 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200/80 bg-slate-100 transition-opacity hover:opacity-90 dark:border-slate-800 dark:bg-slate-800 cursor-pointer block"
+                >
+                  <Image
+                    src={imgUrl}
+                    alt={`Task attachment ${idx + 1}`}
+                    fill
+                    unoptimized
+                    onError={() => {
+                      setFailedImages((prev) => ({ ...prev, [imgUrl]: true }));
+                    }}
+                    className="object-cover transition-transform duration-300 group-hover:scale-105"
+                    sizes="80px"
+                  />
+                  {idx === 2 && validImages.length > 3 && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-slate-900/60 font-bold text-white text-xs backdrop-blur-xs">
+                      +{validImages.length - 3}
+                    </div>
+                  )}
+                </Link>
+              ))}
+
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 ml-1">
+                <ImageIcon className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                <span>
+                  {validImages.length} photo{validImages.length > 1 ? "s" : ""}
+                </span>
+              </span>
             </div>
-            <span className="truncate">
-              Posted by <span className="font-semibold text-slate-700 dark:text-slate-200">{customerName}</span>
-            </span>
           </div>
         )}
 
-        {/* Budget + CTA */}
-        <div className="mt-4 border-t border-slate-100 dark:border-navy-800 pt-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            {budgetLabel}
-          </p>
-          <p className="mt-0.5 truncate text-lg font-extrabold tabular-nums tracking-tight text-navy-950 dark:text-white">
-            {budgetDisplay}
-          </p>
-
-          <Link
-            href={`/tasks/${id}`}
-            className="mt-3 flex min-h-10.5 w-full items-center justify-center gap-1.5 rounded-xl bg-navy-950 dark:bg-emerald-600 text-[13px] font-bold text-white transition-all hover:bg-emerald-700 dark:hover:bg-emerald-500"
+        {/* Category & Location Badges */}
+        <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold shadow-2xs transition-all ${categoryTheme.bg} ${categoryTheme.text} ${categoryTheme.border}`}
           >
-            <span>View & Quote</span>
-            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-          </Link>
-          <p className="mt-2 flex items-center justify-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-            <ShieldCheck className="h-3 w-3" />
-            Escrow protected
-          </p>
+            <span className={`h-1.5 w-1.5 rounded-full ${categoryTheme.dot}`} />
+            {categoryLabel}
+          </span>
+
+          <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+            <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
+            <span className="truncate max-w-48 capitalize">
+              {locationDisplay}
+            </span>
+          </div>
         </div>
+      </div>
+
+      {/* Footer: Customer Budget & Action Button */}
+      <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3.5 dark:border-slate-800">
+        <div>
+          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            CUSTOMER BUDGET
+          </span>
+          <span className="text-lg font-black text-emerald-700 dark:text-emerald-400 tracking-tight">
+            {budgetDisplay}
+          </span>
+        </div>
+
+        {props.showApplyButton !== false ? (
+          <Button
+            asChild
+            size="sm"
+            className="h-9 bg-emerald-700 px-4 text-xs font-bold text-white hover:bg-emerald-800 cursor-pointer transition-all shadow-xs rounded-xl active:scale-95"
+          >
+            <Link
+              href={`/tasks/${data.id}`}
+              className="flex items-center gap-1.5"
+            >
+              <span>Make Offer</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Link>
+          </Button>
+        ) : (
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="h-9 border-slate-200 px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-emerald-700 cursor-pointer rounded-xl dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <Link href={`/tasks/${data.id}`}>View Details</Link>
+          </Button>
+        )}
       </div>
     </article>
   );
 }
+
+export default TaskCard;

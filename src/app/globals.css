@@ -197,6 +197,31 @@
     box-sizing: border-box;
   }
 
+  /* Interactive Elements: System-wide Hand / Pointer Cursor */
+  button,
+  [type='button'],
+  [type='reset'],
+  [type='submit'],
+  [role='button'],
+  a,
+  summary,
+  select,
+  input[type='checkbox'],
+  input[type='radio'],
+  input[type='file'],
+  label[for] {
+    cursor: pointer;
+  }
+
+  /* Disabled state: Reset cursor to not-allowed */
+  button:disabled,
+  [type='button']:disabled,
+  [type='reset']:disabled,
+  [type='submit']:disabled,
+  [role='button'][aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+
   /* HARD STOP: Zero accidental horizontal scroll on mobile */
   html {
     scroll-behavior: smooth;

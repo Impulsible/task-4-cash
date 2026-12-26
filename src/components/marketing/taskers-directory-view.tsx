@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
 import * as React from "react";
@@ -7,13 +6,10 @@ import {
   Search,
   ShieldCheck,
   Users2,
-  Filter,
-  CheckCircle2,
   Lock,
   ArrowRight,
   PlusCircle,
   Briefcase,
-  SlidersHorizontal,
 } from "lucide-react";
 import { TaskerCard, TaskerCardProps } from "@/components/shared/tasker-card";
 import { cn } from "@/lib/utils";
@@ -42,7 +38,7 @@ const LAGOS_LOCATIONS = [
   "Magodo",
 ];
 
-interface TaskersDirectoryViewProps {
+export interface TaskersDirectoryViewProps {
   initialTaskers: TaskerCardProps[];
 }
 
@@ -53,19 +49,19 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
   const [verifiedOnly, setVerifiedOnly] = React.useState(false);
 
   const filteredTaskers = React.useMemo(() => {
-    return initialTaskers.filter((tasker) => {
+    return (initialTaskers || []).filter((tasker) => {
       const q = searchQuery.trim().toLowerCase();
       const matchesSearch =
         q === "" ||
         (tasker.name && tasker.name.toLowerCase().includes(q)) ||
         (tasker.headline && tasker.headline.toLowerCase().includes(q)) ||
         (tasker.skills &&
-          tasker.skills.some((s) => s.toLowerCase().includes(q)));
+          tasker.skills.some((s: string) => s.toLowerCase().includes(q)));
 
       const matchesTrade =
         selectedTrade === "All Trades" ||
         (tasker.skills &&
-          tasker.skills.some((s) =>
+          tasker.skills.some((s: string) =>
             s.toLowerCase().includes(selectedTrade.toLowerCase())
           )) ||
         (tasker.headline &&
@@ -76,7 +72,9 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
         (tasker.city &&
           tasker.city.toLowerCase().includes(selectedLocation.toLowerCase())) ||
         (tasker.state &&
-          tasker.state.toLowerCase().includes(selectedLocation.toLowerCase()));
+          tasker.state.toLowerCase().includes(selectedLocation.toLowerCase())) ||
+        (tasker.lga &&
+          tasker.lga.toLowerCase().includes(selectedLocation.toLowerCase()));
 
       const matchesVerified = !verifiedOnly || tasker.isVerified;
 
@@ -124,6 +122,7 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery("")}
                   className="absolute right-4 rounded-lg px-2 py-1 text-xs font-semibold text-navy-300 hover:text-white"
                 >
@@ -145,6 +144,7 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
               const isActive = selectedTrade === trade;
               return (
                 <button
+                  type="button"
                   key={trade}
                   onClick={() => setSelectedTrade(trade)}
                   className={cn(
@@ -163,6 +163,7 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
           {/* Secondary Controls: Location + Verified Switch */}
           <div className="flex items-center gap-3">
             <select
+              aria-label="Filter by Location"
               value={selectedLocation}
               onChange={(e) => setSelectedLocation(e.target.value)}
               className="rounded-xl border border-navy-800/10 bg-white px-3 py-2 text-xs font-bold text-navy-800 focus:outline-hidden dark:border-navy-800 dark:bg-navy-900 dark:text-navy-200"
@@ -175,6 +176,7 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
             </select>
 
             <button
+              type="button"
               onClick={() => setVerifiedOnly((prev) => !prev)}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors",
@@ -219,6 +221,7 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
 
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <button
+                  type="button"
                   onClick={() => {
                     setSearchQuery("");
                     setSelectedTrade("All Trades");

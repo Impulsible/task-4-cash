@@ -43,7 +43,7 @@ export function AuthCarousel() {
   }, []);
 
   return (
-    <div className="relative w-full h-full flex flex-col justify-between p-12 xl:p-16 text-white overflow-hidden bg-slate-950 select-none">
+    <div className="relative w-full h-full flex flex-col justify-between p-10 xl:p-14 text-white overflow-hidden bg-slate-950 select-none">
       {/* Background Images with smooth cross-fade */}
       {SLIDES.map((slide, index) => (
         <div
@@ -61,17 +61,14 @@ export function AuthCarousel() {
             priority={index === 0}
           />
           {/* Moody Dark Film Gradient Overlay */}
-          <div className="absolute inset-0 bg-linear-to-t from-black/95 via-navy/65 to-black/45" />
+          <div className="absolute inset-0 bg-linear-to-t from-black/95 via-slate-900/65 to-black/45" />
         </div>
       ))}
-
-      {/* Frosted Magnifying Glass Lens Element */}
-      <div className="absolute top-1/3 right-16 w-36 h-36 rounded-full border border-white/20 bg-white/10 backdrop-blur-md shadow-2xl pointer-events-none z-10" />
 
       {/* Top Status Telemetry */}
       <div className="relative z-20 flex items-center justify-between">
         <span className="text-xs font-bold uppercase tracking-widest text-white/80">
-          Lagos Task & Service Network
+          Lagos Task &amp; Service Network
         </span>
         <span className="text-[10px] font-bold uppercase tracking-widest bg-white/10 backdrop-blur-md px-3 py-1 rounded-full border border-white/15 text-emerald-300">
           ● Escrow Protection Active
@@ -80,11 +77,11 @@ export function AuthCarousel() {
 
       {/* Center & Lower Platform Feature Statement */}
       <div className="relative z-20 my-auto text-center space-y-6 max-w-lg mx-auto px-4">
-        {/* Brand Vector Emblem */}
+        {/* Brand Vector Emblem (showText={false} prevents duplicate text) */}
         <div className="inline-flex items-center gap-3 justify-center">
-          <Task4CashLogo size={42} variant="monochrome-white" />
+          <Task4CashLogo size={42} showText={false} variant="monochrome-white" />
           <span className="text-2xl font-black font-heading tracking-tight text-white uppercase">
-            TASK 4 CASH<span className="text-gold">.</span>
+            TASK <span className="text-amber-400">4</span> CASH<span className="text-emerald-400">.</span>
           </span>
         </div>
 

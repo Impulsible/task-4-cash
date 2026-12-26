@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 "use client";
 
 import * as React from "react";
@@ -30,7 +32,7 @@ export interface CreateTaskFormProps {
 
 export interface MediaItem {
   id: string;
-  url: string; // Permanent Data URL or Cloud URL
+  url: string;
   type: "image" | "video";
   file?: File;
   name: string;
@@ -40,42 +42,103 @@ interface FormFieldErrors {
   title?: string;
   categoryId?: string;
   description?: string;
-  address?: string;
+  state?: string;
+  lga?: string;
   budget?: string;
   budgetMin?: string;
   budgetMax?: string;
   media?: string;
 }
 
-const LAGOS_LGAS = [
-  "Ikeja (Mainland Capital)",
-  "Lekki / Victoria Island / Ikoyi (Island)",
-  "Surulere",
-  "Yaba / Ebute Metta",
-  "Alimosho / Egbeda / Iyana Ipaja",
-  "Ikorodu",
-  "Ajah / Sangotedo / Epe",
-  "Oshodi / Isolo",
-  "Agege / Ogba",
-  "Kosofe / Gbagada / Ogudu",
-  "Festac / Amuwo Odofin",
-  "Apapa / Orile",
-  "Other Lagos Area",
+const NIGERIA_STATES = [
+  "Lagos",
+  "Abuja (FCT)",
+  "Rivers",
+  "Oyo",
+  "Ogun",
+  "Kano",
+  "Enugu",
+  "Delta",
+  "Edo",
+  "Kaduna",
+  "Anambra",
+  "Akwa Ibom",
+  "Ondo",
+  "Kwara",
+  "Imo",
+  "Abia",
+  "Plateau",
+  "Other State",
 ];
+
+const POPULAR_AREAS_BY_STATE: Record<string, string[]> = {
+  Lagos: [
+    "Ikeja",
+    "Lekki / Victoria Island / Ikoyi",
+    "Surulere",
+    "Yaba / Ebute Metta",
+    "Alimosho / Egbeda / Iyana Ipaja",
+    "Ikorodu",
+    "Ajah / Sangotedo / Epe",
+    "Oshodi / Isolo",
+    "Agege / Ogba",
+    "Kosofe / Gbagada / Ogudu",
+    "Festac / Amuwo Odofin",
+    "Apapa / Orile",
+    "Other Lagos Area",
+  ],
+  "Abuja (FCT)": [
+    "Garki / Central Business District",
+    "Wuse / Wuse 2",
+    "Maitama",
+    "Asokoro",
+    "Gwarinpa",
+    "Kubwa",
+    "Lugbe / Airport Road",
+    "Utako / Jabi",
+    "Life Camp / Lokogoma",
+    "Other Abuja Area",
+  ],
+  Rivers: [
+    "Port Harcourt City",
+    "Obio-Akpor",
+    "GRA Phase 1-3",
+    "Rumuokoro / Choba",
+    "Trans-Amadi",
+    "Eleme / Oyigbo",
+    "Other Rivers Area",
+  ],
+  Oyo: [
+    "Ibadan North / Bodija",
+    "Ibadan South-West / Ring Road",
+    "Oluyole",
+    "Ibadan North-East / Agodi",
+    "Iwo Road",
+    "Other Oyo Area",
+  ],
+  Ogun: [
+    "Abeokuta",
+    "Ota / Sango",
+    "Mowe / Ibafo / Arepo",
+    "Sagamu",
+    "Ijebu Ode",
+    "Other Ogun Area",
+  ],
+};
 
 function getTemplateDefaults(template?: string) {
   if (template === "ac") {
     return {
-      title: "Fix 1.5HP Split AC Not Cooling in Lekki",
+      title: "Fix 1.5HP Split AC Not Cooling",
       description:
-        "My Panasonic 1.5HP split unit in the master bedroom blows warm air. Needs diagnosis, gas top-up, and coil wash.",
+        "My Panasonic 1.5HP split unit blows warm air. Needs diagnosis, gas top-up, and coil wash.",
     };
   }
   if (template === "generator") {
     return {
       title: "Service 5kVA Mikano/Sumec Firman Generator",
       description:
-        "Routine monthly servicing: change engine oil, replace spark plug, and clean carburetor.",
+        "Routine servicing: change engine oil, replace spark plug, and clean carburetor.",
     };
   }
   if (template === "plumbing") {
@@ -88,15 +151,12 @@ function getTemplateDefaults(template?: string) {
   return { title: "", description: "" };
 }
 
-/**
- * Compresses an image client-side to max 1280px and quality 0.78
- */
 async function processImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = (event) => {
-      const img = new Image();
+      const img = new window.Image();
       img.src = event.target?.result as string;
       img.onload = () => {
         const canvas = document.createElement("canvas");
@@ -129,19 +189,21 @@ async function processImageFile(file: File): Promise<string> {
         const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.78);
         resolve(compressedDataUrl);
       };
-      img.onerror = () => reject(new Error("Failed to load image for processing"));
+      img.onerror = () =>
+        reject(new Error("Failed to load image for processing"));
     };
     reader.onerror = () => reject(new Error("Failed to read image file"));
   });
 }
 
-/**
- * Processes a short video file (validates size limit of 15MB)
- */
 async function processVideoFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     if (file.size > 15 * 1024 * 1024) {
-      reject(new Error("Video exceeds maximum limit of 15MB. Please upload a shorter clip."));
+      reject(
+        new Error(
+          "Video exceeds maximum limit of 15MB. Please upload a shorter clip.",
+        ),
+      );
       return;
     }
     const reader = new FileReader();
@@ -151,7 +213,10 @@ async function processVideoFile(file: File): Promise<string> {
   });
 }
 
-export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormProps) {
+export function CreateTaskForm({
+  categories,
+  initialTemplate,
+}: CreateTaskFormProps) {
   const [isPending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<FormFieldErrors>({});
@@ -159,22 +224,36 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
   const [isProcessingMedia, setIsProcessingMedia] = React.useState(false);
 
   // Form State
-  const [title, setTitle] = React.useState(() => getTemplateDefaults(initialTemplate).title);
-  const [description, setDescription] = React.useState(() => getTemplateDefaults(initialTemplate).description);
+  const [title, setTitle] = React.useState(
+    () => getTemplateDefaults(initialTemplate).title,
+  );
+  const [description, setDescription] = React.useState(
+    () => getTemplateDefaults(initialTemplate).description,
+  );
   const [categoryId, setCategoryId] = React.useState(categories[0]?.id || "");
-  const [locationType, setLocationType] = React.useState<"on_site" | "remote">("on_site");
-  const [lga, setLga] = React.useState("Ikeja (Mainland Capital)");
-  const [address, setAddress] = React.useState("");
-  const [budgetType, setBudgetType] = React.useState<"fixed" | "range">("fixed");
-  const [budget, setBudget] = React.useState<number>(10000);
-  const [budgetMin, setBudgetMin] = React.useState<number>(8000);
-  const [budgetMax, setBudgetMax] = React.useState<number>(15000);
+  const [locationType, setLocationType] = React.useState<"on_site" | "remote">(
+    "on_site",
+  );
 
-  // Media (Photos and Videos of fault)
+  // Location States: Safe LGA + State Only
+  const [stateName, setStateName] = React.useState("Lagos");
+  const [lga, setLga] = React.useState("Ikeja");
+  const [customLga, setCustomLga] = React.useState("");
+
+  // Budget States (1:1 Whole Naira)
+  const [budgetType, setBudgetType] = React.useState<"fixed" | "range">(
+    "fixed",
+  );
+  const [budget, setBudget] = React.useState<string>("10000");
+  const [budgetMin, setBudgetMin] = React.useState<string>("8000");
+  const [budgetMax, setBudgetMax] = React.useState<string>("15000");
+
+  // Media
   const [mediaItems, setMediaItems] = React.useState<MediaItem[]>([]);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  // Clear single field error when user modifies that field
+  const availableAreas = POPULAR_AREAS_BY_STATE[stateName] || [];
+
   const clearFieldError = (fieldName: keyof FormFieldErrors) => {
     if (fieldErrors[fieldName]) {
       setFieldErrors((prev) => {
@@ -182,6 +261,16 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
         delete next[fieldName];
         return next;
       });
+    }
+  };
+
+  const handleStateChange = (newState: string) => {
+    setStateName(newState);
+    const newAreas = POPULAR_AREAS_BY_STATE[newState];
+    if (newAreas && newAreas.length > 0) {
+      setLga(newAreas[0]);
+    } else {
+      setLga("Other Area");
     }
   };
 
@@ -215,12 +304,13 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
             file,
             name: file.name,
           };
-        })
+        }),
       );
 
       setMediaItems((prev) => [...prev, ...processed].slice(0, 5));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to process media file.";
+      const msg =
+        err instanceof Error ? err.message : "Failed to process media file.";
       setFieldErrors((prev) => ({ ...prev, media: msg }));
       setError(msg);
     } finally {
@@ -246,23 +336,25 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
     }
 
     if (!description || description.trim().length < 25) {
-      errors.description = "Please provide more details (at least 25 characters) to help artisans quote accurately.";
+      errors.description =
+        "Please provide more details (at least 25 characters) to help artisans quote accurately.";
     }
 
-    if (locationType === "on_site" && !address.trim()) {
-      errors.address = "Please provide a landmark or street address for in-person service.";
-    }
+    const numBudget = Number(budget.replace(/[^0-9]/g, ""));
+    const numMin = Number(budgetMin.replace(/[^0-9]/g, ""));
+    const numMax = Number(budgetMax.replace(/[^0-9]/g, ""));
 
     if (budgetType === "fixed") {
-      if (!budget || budget < 1000) {
+      if (!numBudget || numBudget < 1000) {
         errors.budget = "Minimum budget for any task is ₦1,000.";
       }
     } else {
-      if (!budgetMin || budgetMin < 1000) {
+      if (!numMin || numMin < 1000) {
         errors.budgetMin = "Minimum budget cannot be less than ₦1,000.";
       }
-      if (!budgetMax || budgetMax <= (budgetMin || 0)) {
-        errors.budgetMax = "Maximum budget must be greater than the minimum budget.";
+      if (!numMax || numMax <= numMin) {
+        errors.budgetMax =
+          "Maximum budget must be greater than the minimum budget.";
       }
     }
 
@@ -277,25 +369,47 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
 
     const isValid = validateForm();
     if (!isValid) {
-      setError("Please fix the highlighted errors before submitting your task.");
+      setError(
+        "Please fix the highlighted errors before submitting your task.",
+      );
+      window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
+
+    const resolvedLga =
+      lga === "Other Lagos Area" || lga === "Other Area"
+        ? customLga.trim() || lga
+        : lga;
 
     const formData = new FormData();
     formData.append("title", title.trim());
     formData.append("description", description.trim());
     formData.append("categoryId", categoryId);
     formData.append("locationType", locationType);
-    formData.append("city", "Lagos");
-    formData.append("lga", lga);
-    formData.append("address", address.trim());
+
+    if (locationType === "on_site") {
+      formData.append("city", stateName);
+      formData.append("state", stateName);
+      formData.append("lga", resolvedLga);
+    } else {
+      formData.append("city", "Remote");
+      formData.append("state", "Remote");
+      formData.append("lga", "Remote");
+    }
+
     formData.append("budgetType", budgetType);
 
     if (budgetType === "fixed") {
-      formData.append("budget", String(budget));
+      const cleanBudget = budget.replace(/[^0-9]/g, "");
+      formData.append("budget", cleanBudget);
+      formData.append("budgetMin", cleanBudget);
+      formData.append("budgetMax", cleanBudget);
     } else {
-      formData.append("budgetMin", String(budgetMin));
-      formData.append("budgetMax", String(budgetMax));
+      const cleanMin = budgetMin.replace(/[^0-9]/g, "");
+      const cleanMax = budgetMax.replace(/[^0-9]/g, "");
+      formData.append("budgetMin", cleanMin);
+      formData.append("budgetMax", cleanMax);
+      formData.append("budget", cleanMin);
     }
 
     const mediaUrls = mediaItems.map((m) => m.url);
@@ -312,16 +426,25 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
         const result = await createTaskAction(formData);
 
         if (!result.success) {
-          setError(result.error || "Failed to post task. Please review your entries.");
+          setError(
+            result.error || "Failed to post task. Please review your entries.",
+          );
+          window.scrollTo({ top: 0, behavior: "smooth" });
           return;
         }
 
         setSuccess("Task published successfully! Redirecting...");
-        const dest = result.redirectTo || (result.taskId ? `/tasks/${result.taskId}` : "/my-tasks");
+        const dest =
+          (result as any).redirectTo ||
+          (result.data?.taskId ? `/tasks/${result.data.taskId}` : "/tasks");
         window.location.href = dest;
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "An unexpected network error occurred.";
+        const message =
+          err instanceof Error
+            ? err.message
+            : "An unexpected network error occurred.";
         setError(message);
+        window.scrollTo({ top: 0, behavior: "smooth" });
       }
     });
   };
@@ -333,19 +456,23 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
       className="w-full max-w-full min-w-0 rounded-3xl border border-slate-200/90 dark:border-navy-800 bg-white dark:bg-navy-900 p-4 sm:p-8 shadow-xs space-y-7"
     >
       {error && (
-        <div className="flex items-start gap-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 p-4 text-xs sm:text-sm text-rose-800 dark:text-rose-200">
+        <div className="flex items-start gap-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 p-4 text-xs sm:text-sm text-rose-800 dark:text-rose-200 animate-in fade-in">
           <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" />
           <div className="min-w-0">
-            <strong className="font-bold block mb-0.5">Please check your form:</strong>
+            <strong className="font-bold block mb-0.5">
+              Please check your form:
+            </strong>
             <span className="wrap-break-word">{error}</span>
           </div>
         </div>
       )}
 
       {success && (
-        <div className="flex items-center gap-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 p-4 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200">
+        <div className="flex items-center gap-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 p-4 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 animate-in fade-in">
           <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
-          <span className="min-w-0 wrap-break-word font-semibold">{success}</span>
+          <span className="min-w-0 wrap-break-word font-semibold">
+            {success}
+          </span>
         </div>
       )}
 
@@ -353,7 +480,7 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
       <div className="space-y-4 min-w-0">
         <div>
           <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white mb-1.5">
-            What do you need done in Lagos? <span className="text-rose-500">*</span>
+            What do you need done? <span className="text-rose-500">*</span>
           </label>
           <input
             type="text"
@@ -364,12 +491,12 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
               setTitle(e.target.value);
               clearFieldError("title");
             }}
-            placeholder="e.g. Repair 1.5HP Inverter AC & gas refill in Victoria Island"
+            placeholder="e.g. Paint 3-bedroom apartment or Build a custom website"
             className={cn(
               "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-4 text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden focus:ring-2",
               fieldErrors.title
                 ? "border-rose-500 focus:border-rose-500 focus:ring-rose-500/20 bg-rose-50/20"
-                : "border-slate-200 dark:border-navy-700 focus:border-emerald-500 focus:ring-emerald-500/20"
+                : "border-slate-200 dark:border-navy-700 focus:border-emerald-500 focus:ring-emerald-500/20",
             )}
           />
           {fieldErrors.title ? (
@@ -378,7 +505,9 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
               <span>{fieldErrors.title}</span>
             </p>
           ) : (
-            <p className="mt-1 text-[11px] text-slate-400">Be clear and specific (at least 10 characters)</p>
+            <p className="mt-1 text-[11px] text-slate-400">
+              Be clear and specific (at least 10 characters)
+            </p>
           )}
         </div>
 
@@ -396,7 +525,7 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
               "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-4 text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
               fieldErrors.categoryId
                 ? "border-rose-500 bg-rose-50/20"
-                : "border-slate-200 dark:border-navy-700 focus:border-emerald-500"
+                : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
             )}
           >
             <option value="">-- Choose Category --</option>
@@ -429,12 +558,12 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
             setDescription(e.target.value);
             clearFieldError("description");
           }}
-          placeholder="Describe the issue, brand, symptoms, floor level, materials you have, or any specific requirements..."
+          placeholder="Describe the issue, dimensions, floor level, materials you have, or any specific requirements..."
           className={cn(
             "w-full rounded-2xl border bg-slate-50/50 dark:bg-navy-800 p-4 text-sm font-medium text-navy-950 dark:text-white leading-relaxed transition-colors focus:outline-hidden",
             fieldErrors.description
               ? "border-rose-500 focus:border-rose-500 bg-rose-50/20"
-              : "border-slate-200 dark:border-navy-700 focus:border-emerald-500"
+              : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
           )}
         />
         {fieldErrors.description ? (
@@ -444,7 +573,9 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
           </p>
         ) : (
           <div className="flex justify-between items-center mt-1 text-[11px] text-slate-400">
-            <span>Detailed descriptions receive faster and more accurate artisan quotes.</span>
+            <span>
+              Detailed descriptions receive faster and more accurate quotes.
+            </span>
             <span>{description.length}/25 min characters</span>
           </div>
         )}
@@ -455,7 +586,10 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <div>
             <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white">
-              Add Photos or Short Video of Fault <span className="text-slate-400 font-normal normal-case">(Recommended)</span>
+              Add Photos or Short Video of Fault{" "}
+              <span className="text-slate-400 font-normal normal-case">
+                (Recommended)
+              </span>
             </label>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Tasks with photos receive 3x more quotes from verified artisans.
@@ -488,7 +622,9 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
             ) : (
               <Camera className="w-4 h-4 text-emerald-600" />
             )}
-            <span>{isProcessingMedia ? "Processing..." : "Take Photo / Add Image"}</span>
+            <span>
+              {isProcessingMedia ? "Processing..." : "Take Photo / Add Image"}
+            </span>
           </button>
 
           <button
@@ -509,7 +645,6 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
           </p>
         )}
 
-        {/* Media Previews */}
         {mediaItems.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 pt-2">
             {mediaItems.map((media, idx) => (
@@ -549,7 +684,7 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
         )}
       </div>
 
-      {/* 4. Location */}
+      {/* 4. Safe Location (LGA + State Only - Physical Address Removed) */}
       <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-navy-800 min-w-0">
         <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white">
           Where will this task take place?
@@ -562,11 +697,11 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
               "min-h-11 flex items-center justify-center gap-2 rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-bold transition-all",
               locationType === "on_site"
                 ? "border-emerald-600 bg-emerald-50/80 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
-                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
             )}
           >
             <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span className="truncate">In-Person (Lagos)</span>
+            <span className="truncate">In-Person (On-Site)</span>
           </button>
           <button
             type="button"
@@ -575,7 +710,7 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
               "min-h-11 flex items-center justify-center gap-2 rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-bold transition-all",
               locationType === "remote"
                 ? "border-emerald-600 bg-emerald-50/80 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
-                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
             )}
           >
             <Briefcase className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -584,48 +719,64 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
         </div>
 
         {locationType === "on_site" && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                Lagos Area / LGA
-              </label>
-              <select
-                value={lga}
-                onChange={(e) => setLga(e.target.value)}
-                className="w-full h-11 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
-              >
-                {LAGOS_LGAS.map((area) => (
-                  <option key={area} value={area}>
-                    {area}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                Landmark / Area Description <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={address}
-                onChange={(e) => {
-                  setAddress(e.target.value);
-                  clearFieldError("address");
-                }}
-                placeholder="e.g. Near Chevron Tollgate, Lekki"
-                className={cn(
-                  "w-full h-11 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
-                  fieldErrors.address
-                    ? "border-rose-500 bg-rose-50/20"
-                    : "border-slate-200 dark:border-navy-700 focus:border-emerald-500"
+          <div className="space-y-4 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                  State
+                </label>
+                <select
+                  value={stateName}
+                  onChange={(e) => handleStateChange(e.target.value)}
+                  className="w-full h-11 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
+                >
+                  {NIGERIA_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                  City / LGA / Area
+                </label>
+                {availableAreas.length > 0 ? (
+                  <select
+                    value={lga}
+                    onChange={(e) => setLga(e.target.value)}
+                    className="w-full h-11 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
+                  >
+                    {availableAreas.map((area) => (
+                      <option key={area} value={area}>
+                        {area}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={customLga}
+                    onChange={(e) => setCustomLga(e.target.value)}
+                    placeholder="e.g. Area, Town or LGA"
+                    className="w-full h-11 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
+                  />
                 )}
-              />
-              {fieldErrors.address && (
-                <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{fieldErrors.address}</span>
-                </p>
-              )}
+              </div>
+            </div>
+
+            {/* Privacy Protection Notice */}
+            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs">
+              <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span>
+                <strong>Privacy Guaranteed:</strong> For user safety, only your
+                general area (
+                <strong>
+                  {lga}, {stateName}
+                </strong>
+                ) is shown to taskers. Street addresses are disabled.
+              </span>
             </div>
           </div>
         )}
@@ -647,8 +798,10 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
                 clearFieldError("budgetMax");
               }}
               className={cn(
-                "rounded-md px-2.5 py-1 transition-colors",
-                budgetType === "fixed" ? "bg-white text-navy-950 shadow-xs dark:bg-navy-700 dark:text-white" : "text-slate-500"
+                "rounded-md px-2.5 py-1 transition-colors cursor-pointer",
+                budgetType === "fixed"
+                  ? "bg-white text-navy-950 shadow-xs dark:bg-navy-700 dark:text-white"
+                  : "text-slate-500",
               )}
             >
               Fixed Price
@@ -662,8 +815,10 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
                 clearFieldError("budgetMax");
               }}
               className={cn(
-                "rounded-md px-2.5 py-1 transition-colors",
-                budgetType === "range" ? "bg-white text-navy-950 shadow-xs dark:bg-navy-700 dark:text-white" : "text-slate-500"
+                "rounded-md px-2.5 py-1 transition-colors cursor-pointer",
+                budgetType === "range"
+                  ? "bg-white text-navy-950 shadow-xs dark:bg-navy-700 dark:text-white"
+                  : "text-slate-500",
               )}
             >
               Budget Range
@@ -678,19 +833,20 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
                 ₦
               </span>
               <input
-                type="number"
-                min={1000}
-                step={500}
+                type="text"
+                inputMode="numeric"
                 value={budget}
                 onChange={(e) => {
-                  setBudget(Number(e.target.value));
+                  const val = e.target.value.replace(/[^0-9]/g, "");
+                  setBudget(val);
                   clearFieldError("budget");
                 }}
+                placeholder="50,000"
                 className={cn(
                   "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 pl-9 pr-4 text-sm font-bold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
                   fieldErrors.budget
                     ? "border-rose-500 bg-rose-50/20"
-                    : "border-slate-200 dark:border-navy-700 focus:border-emerald-500"
+                    : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
                 )}
               />
             </div>
@@ -700,48 +856,57 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
                 <span>{fieldErrors.budget}</span>
               </p>
             ) : (
-              <p className="mt-1 text-[11px] text-slate-400">Taskers can counter-offer with their quotes</p>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Artisans can counter-offer with their quotes
+              </p>
             )}
           </div>
         ) : (
           <div className="space-y-2">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <span className="block text-[11px] font-bold text-slate-500 mb-1">Minimum (₦)</span>
+                <span className="block text-[11px] font-bold text-slate-500 mb-1">
+                  Minimum (₦)
+                </span>
                 <input
-                  type="number"
-                  min={1000}
-                  step={500}
+                  type="text"
+                  inputMode="numeric"
                   value={budgetMin}
                   onChange={(e) => {
-                    setBudgetMin(Number(e.target.value));
+                    const val = e.target.value.replace(/[^0-9]/g, "");
+                    setBudgetMin(val);
                     clearFieldError("budgetMin");
                     clearFieldError("budgetMax");
                   }}
+                  placeholder="20,000"
                   className={cn(
                     "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-sm font-bold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
                     fieldErrors.budgetMin
                       ? "border-rose-500 bg-rose-50/20"
-                      : "border-slate-200 dark:border-navy-700 focus:border-emerald-500"
+                      : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
                   )}
                 />
               </div>
               <div>
-                <span className="block text-[11px] font-bold text-slate-500 mb-1">Maximum (₦)</span>
+                <span className="block text-[11px] font-bold text-slate-500 mb-1">
+                  Maximum (₦)
+                </span>
                 <input
-                  type="number"
-                  min={budgetMin + 500}
-                  step={500}
+                  type="text"
+                  inputMode="numeric"
                   value={budgetMax}
                   onChange={(e) => {
-                    setBudgetMax(Number(e.target.value));
+                    const val = e.target.value.replace(/[^0-9]/g, "");
+                    setBudgetMax(val);
+                    clearFieldError("budgetMin");
                     clearFieldError("budgetMax");
                   }}
+                  placeholder="50,000"
                   className={cn(
                     "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-sm font-bold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
                     fieldErrors.budgetMax
                       ? "border-rose-500 bg-rose-50/20"
-                      : "border-slate-200 dark:border-navy-700 focus:border-emerald-500"
+                      : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
                   )}
                 />
               </div>
@@ -760,7 +925,9 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
       <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 dark:bg-emerald-950/30 p-4 flex items-center gap-3 min-w-0">
         <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
         <p className="text-xs text-emerald-950 dark:text-emerald-200 font-medium min-w-0">
-          <strong className="font-bold">100% Platform Protected:</strong> Money is held in Escrow. Your payment is released only after you inspect and sign off on the work.
+          <strong className="font-bold">100% Platform Protected:</strong> Money
+          is held in Escrow. Your payment is released only after you inspect and
+          sign off on the work.
         </p>
       </div>
 
@@ -773,7 +940,7 @@ export function CreateTaskForm({ categories, initialTemplate }: CreateTaskFormPr
         {isPending ? (
           <>
             <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Publishing to Lagos Artisans...</span>
+            <span>Publishing Task...</span>
           </>
         ) : (
           <>

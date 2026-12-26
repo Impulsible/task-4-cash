@@ -1,13 +1,13 @@
-﻿/* eslint-disable @typescript-eslint/no-unused-vars */
-import * as React from "react";
-import Link from "next/link";
-import { redirect } from "next/navigation";
-import { Suspense } from "react";
-import { desc, eq, and, sql, ilike, or } from "drizzle-orm";
-import { db } from "@/db";
-import { tasks, categories, users, taskerProfiles } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth/session";
-import { formatMoney } from "@/lib/payments/money";
+﻿import * as React from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { redirect } from 'next/navigation';
+import { Suspense } from 'react';
+import { desc, eq, and, sql, ilike, or } from 'drizzle-orm';
+import { db } from '@/db';
+import { tasks, categories, users, taskerProfiles, applications } from '@/db/schema';
+import { getCurrentUser } from '@/lib/auth/session';
+import { formatMoney } from '@/lib/payments/money';
 import {
   Plus,
   Clock,
@@ -31,16 +31,14 @@ import {
   Wallet,
   BadgeCheck,
   MessagesSquare,
-  Star,
   Phone,
-} from "lucide-react";
-
-export const instant = false;
+  HardHat,
+} from 'lucide-react';
 
 export const metadata = {
-  title: "Customer Dashboard | TASK 4 CASH Lagos",
+  title: 'Customer Dashboard | TASK 4 CASH Lagos',
   description:
-    "Manage your tasks, evaluate bids from verified Lagos artisans, and release escrow payments securely.",
+    'Manage your tasks, evaluate bids from verified Lagos artisans, and release escrow payments securely.',
 };
 
 type StatusConfig = {
@@ -56,127 +54,107 @@ type StatusConfig = {
 
 const STATUS_CONFIG: Record<string, StatusConfig> = {
   draft: {
-    label: "Draft",
-    badge: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700",
-    dot: "bg-slate-400",
-    actionLabel: "Complete Draft",
+    label: 'Draft',
+    badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+    dot: 'bg-slate-400',
+    actionLabel: 'Complete Draft',
     canEdit: true,
-    accent: "bg-slate-300 dark:bg-slate-600",
-    actionClass: "bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 text-white",
-    guidance: "Finish posting details to start receiving artisan quotes.",
+    accent: 'bg-slate-300 dark:bg-slate-600',
+    actionClass: 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 text-white',
+    guidance: 'Finish posting details to start receiving artisan quotes.',
   },
   open: {
-    label: "Accepting Quotes",
-    badge: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
-    dot: "bg-emerald-500 animate-pulse",
-    actionLabel: "Review Quotes",
+    label: 'Accepting Quotes',
+    badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+    dot: 'bg-emerald-500 animate-pulse',
+    actionLabel: 'Review Quotes',
     canEdit: true,
-    accent: "bg-emerald-500",
-    actionClass: "bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs shadow-emerald-600/20",
-    guidance: "Verified Lagos artisans can now submit quotes for your review.",
+    accent: 'bg-emerald-500',
+    actionClass: 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs shadow-emerald-600/20',
+    guidance: 'Verified Lagos artisans can now submit quotes for your review.',
   },
   reviewing_applications: {
-    label: "Reviewing Quotes",
-    badge: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800",
-    dot: "bg-amber-500 animate-pulse",
-    actionLabel: "Hire Artisan",
+    label: 'Reviewing Quotes',
+    badge: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+    dot: 'bg-amber-500 animate-pulse',
+    actionLabel: 'Hire Artisan',
     canEdit: true,
-    accent: "bg-amber-500",
-    actionClass: "bg-amber-600 hover:bg-amber-500 text-white shadow-xs shadow-amber-600/20",
-    guidance: "Quotes submitted. Compare artisan profiles, ratings, and hire.",
+    accent: 'bg-amber-500',
+    actionClass: 'bg-amber-600 hover:bg-amber-500 text-white shadow-xs shadow-amber-600/20',
+    guidance: 'Quotes submitted. Compare artisan profiles, ratings, and hire.',
   },
   assigned: {
-    label: "Artisan Assigned",
-    badge: "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border-blue-200 dark:border-blue-800",
-    dot: "bg-blue-500",
-    actionLabel: "Fund Escrow",
+    label: 'Artisan Assigned',
+    badge: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border-blue-200 dark:border-blue-800',
+    dot: 'bg-blue-500',
+    actionLabel: 'Fund Escrow',
     canEdit: false,
-    accent: "bg-blue-500",
-    actionClass: "bg-blue-600 hover:bg-blue-500 text-white shadow-xs shadow-blue-600/20",
-    guidance: "Lock agreed funds in escrow so the artisan can start work.",
+    accent: 'bg-blue-500',
+    actionClass: 'bg-blue-600 hover:bg-blue-500 text-white shadow-xs shadow-blue-600/20',
+    guidance: 'Lock agreed funds in escrow so the artisan can start work.',
   },
   in_progress: {
-    label: "In Progress",
-    badge: "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
-    dot: "bg-indigo-500",
-    actionLabel: "Track Progress",
+    label: 'In Progress',
+    badge: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
+    dot: 'bg-indigo-500',
+    actionLabel: 'Track Progress',
     canEdit: false,
-    accent: "bg-indigo-500",
-    actionClass: "bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs shadow-indigo-600/20",
-    guidance: "Funds locked in escrow. Artisan is currently working.",
+    accent: 'bg-indigo-500',
+    actionClass: 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs shadow-indigo-600/20',
+    guidance: 'Funds locked in escrow. Artisan is currently working.',
   },
   submitted_for_completion: {
-    label: "Awaiting Your Approval",
-    badge: "bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200 dark:border-purple-800",
-    dot: "bg-purple-500 animate-pulse",
-    actionLabel: "Inspect & Release",
+    label: 'Awaiting Your Approval',
+    badge: 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200 dark:border-purple-800',
+    dot: 'bg-purple-500 animate-pulse',
+    actionLabel: 'Inspect & Release',
     canEdit: false,
-    accent: "bg-purple-500",
-    actionClass: "bg-purple-600 hover:bg-purple-500 text-white shadow-xs shadow-purple-600/20",
-    guidance: "Work marked complete. Inspect deliverable and release payment.",
+    accent: 'bg-purple-500',
+    actionClass: 'bg-purple-600 hover:bg-purple-500 text-white shadow-xs shadow-purple-600/20',
+    guidance: 'Work marked complete. Inspect deliverable and release payment.',
   },
   completed: {
-    label: "Completed & Paid",
-    badge: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800",
-    dot: "bg-emerald-600",
-    actionLabel: "View Receipt",
+    label: 'Completed & Paid',
+    badge: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800',
+    dot: 'bg-emerald-600',
+    actionLabel: 'View Receipt',
     canEdit: false,
-    accent: "bg-emerald-600",
-    actionClass: "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-400 text-slate-900 dark:text-white",
-    guidance: "Escrow payment released. Job closed successfully.",
+    accent: 'bg-emerald-600',
+    actionClass: 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-400 text-slate-900 dark:text-white',
+    guidance: 'Escrow payment released. Job closed successfully.',
   },
   disputed: {
-    label: "Dispute in Review",
-    badge: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800",
-    dot: "bg-rose-500",
-    actionLabel: "View Dispute",
+    label: 'Dispute in Review',
+    badge: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+    dot: 'bg-rose-500',
+    actionLabel: 'View Dispute',
     canEdit: false,
-    accent: "bg-rose-500",
-    actionClass: "bg-rose-600 hover:bg-rose-500 text-white shadow-xs shadow-rose-600/20",
-    guidance: "TASK 4 CASH mediation team is reviewing this task within 48 hours.",
-  },
-  cancelled: {
-    label: "Cancelled",
-    badge: "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border-slate-200 dark:border-slate-700",
-    dot: "bg-slate-400",
-    actionLabel: "Details",
-    canEdit: false,
-    accent: "bg-slate-300 dark:bg-slate-700",
-    actionClass: "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200",
-    guidance: "This task was closed before assignment.",
-  },
-  expired: {
-    label: "Expired",
-    badge: "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border-slate-200 dark:border-slate-700",
-    dot: "bg-slate-400",
-    actionLabel: "Repost Task",
-    canEdit: true,
-    accent: "bg-slate-300 dark:bg-slate-700",
-    actionClass: "bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 text-white",
-    guidance: "Listing reached expiry date. Repost with updated budget or timing.",
+    accent: 'bg-rose-500',
+    actionClass: 'bg-rose-600 hover:bg-rose-500 text-white shadow-xs shadow-rose-600/20',
+    guidance: 'TASK 4 CASH mediation team is reviewing this task within 48 hours.',
   },
 };
 
 const POPULAR_LAGOS_TEMPLATES = [
   {
-    title: "AC Servicing & Gas Refill",
-    category: "HVAC & Appliance Repairs",
-    area: "Lekki • VI • Ikoyi",
-    price: "From ₦15,000",
+    title: 'AC Servicing & Gas Refill',
+    category: 'HVAC & Appliance Repairs',
+    area: 'Lekki • VI • Ikoyi',
+    price: 'From ₦15,000',
     icon: Zap,
   },
   {
-    title: "Generator Mechanic & Servicing",
-    category: "Generator & Electricals",
-    area: "Ikeja • Magodo • Omole",
-    price: "From ₦12,000",
+    title: 'Generator Mechanic & Servicing',
+    category: 'Generator & Electricals',
+    area: 'Ikeja • Magodo • Omole',
+    price: 'From ₦12,000',
     icon: Wrench,
   },
   {
-    title: "Full House Deep Cleaning",
-    category: "Cleaning & Janitorial",
-    area: "Yaba • Surulere • Gbagada",
-    price: "From ₦25,000",
+    title: 'Full House Deep Cleaning',
+    category: 'Cleaning & Janitorial',
+    area: 'Yaba • Surulere • Gbagada',
+    price: 'From ₦25,000',
     icon: Home,
   },
 ];
@@ -185,10 +163,10 @@ function formatCustomerBudget(
   fixedVal?: number | string | null,
   minVal?: number | string | null,
   maxVal?: number | string | null,
-  currency = "NGN",
+  currency = 'NGN'
 ): string {
-  const min = minVal != null && minVal !== "" ? Number(minVal) : null;
-  const max = maxVal != null && maxVal !== "" ? Number(maxVal) : null;
+  const min = minVal != null && minVal !== '' ? Number(minVal) : null;
+  const max = maxVal != null && maxVal !== '' ? Number(maxVal) : null;
 
   const validMin = min != null && !Number.isNaN(min) && min > 0 ? min : null;
   const validMax = max != null && !Number.isNaN(max) && max > 0 ? max : null;
@@ -202,41 +180,41 @@ function formatCustomerBudget(
   if (validMin != null) return `From ${formatMoney(validMin, currency)}`;
   if (validMax != null) return `Up to ${formatMoney(validMax, currency)}`;
 
-  return "Negotiable";
+  return 'Negotiable';
 }
 
 function getLagosGreeting(): string {
   try {
-    const hourStr = new Intl.DateTimeFormat("en-NG", {
-      hour: "numeric",
+    const hourStr = new Intl.DateTimeFormat('en-NG', {
+      hour: 'numeric',
       hour12: false,
-      timeZone: "Africa/Lagos",
+      timeZone: 'Africa/Lagos',
     }).format(new Date());
     const hour = parseInt(hourStr, 10);
-    if (hour < 12) return "Good morning";
-    if (hour < 17) return "Good afternoon";
-    return "Good evening";
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
   } catch {
     const h = new Date().getHours();
-    if (h < 12) return "Good morning";
-    if (h < 17) return "Good afternoon";
-    return "Good evening";
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
   }
 }
 
 function getTodayLabel(): string {
   try {
-    return new Intl.DateTimeFormat("en-NG", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      timeZone: "Africa/Lagos",
+    return new Intl.DateTimeFormat('en-NG', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      timeZone: 'Africa/Lagos',
     }).format(new Date());
   } catch {
-    return new Date().toLocaleDateString("en-GB", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
+    return new Date().toLocaleDateString('en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
     });
   }
 }
@@ -250,29 +228,42 @@ interface DashboardPageProps {
 
 async function DashboardContent({ searchParams }: DashboardPageProps) {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect('/login');
 
-  const { tab = "all", q = "" } = await searchParams;
+  const { tab = 'all', q = '' } = await searchParams;
 
   const conditions = [eq(tasks.customerId, user.id)];
 
-  if (tab === "open") {
-    conditions.push(or(eq(tasks.status, "open"), eq(tasks.status, "reviewing_applications"))!);
-  } else if (tab === "in_progress") {
-    conditions.push(or(eq(tasks.status, "assigned"), eq(tasks.status, "in_progress"))!);
-  } else if (tab === "approval") {
-    conditions.push(eq(tasks.status, "submitted_for_completion"));
-  } else if (tab === "completed") {
-    conditions.push(eq(tasks.status, "completed"));
+  if (tab === 'open') {
+    conditions.push(
+      or(eq(tasks.status, 'open'), eq(tasks.status, 'reviewing_applications'))!
+    );
+  } else if (tab === 'in_progress') {
+    conditions.push(
+      or(eq(tasks.status, 'assigned'), eq(tasks.status, 'in_progress'))!
+    );
+  } else if (tab === 'approval') {
+    conditions.push(eq(tasks.status, 'submitted_for_completion'));
+  } else if (tab === 'completed') {
+    conditions.push(eq(tasks.status, 'completed'));
   }
 
   if (q.trim()) {
     conditions.push(
-      or(ilike(tasks.title, `%${q.trim()}%`), ilike(tasks.city, `%${q.trim()}%`))!,
+      or(ilike(tasks.title, `%${q.trim()}%`), ilike(tasks.city, `%${q.trim()}%`))!
     );
   }
 
-  // Fetch tasks with assigned artisan info joined safely
+  // 1. Check if this user is also a registered Artisan / Tasker
+  const [existingTaskerProfile] = await db
+    .select({ id: taskerProfiles.id })
+    .from(taskerProfiles)
+    .where(eq(taskerProfiles.userId, user.id))
+    .limit(1);
+
+  const isDualRoleUser = Boolean(existingTaskerProfile) || user.role === 'tasker';
+
+  // 2. Fetch user tasks with assigned artisan info joined safely
   const myTasks = await db
     .select({
       id: tasks.id,
@@ -300,7 +291,29 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
     .orderBy(desc(tasks.createdAt))
     .limit(50);
 
-  // Aggregate counts
+  // 3. Fetch quotes/offers count received per task
+  const quotesCountMap = new Map<string, number>();
+  if (myTasks.length > 0) {
+    try {
+      const quotesCounts = await db
+        .select({
+          taskId: applications.taskId,
+          count: sql<number>`count(${applications.id})::int`,
+        })
+        .from(applications)
+        .groupBy(applications.taskId);
+
+      for (const row of quotesCounts) {
+        if (row.taskId) {
+          quotesCountMap.set(row.taskId, Number(row.count) || 0);
+        }
+      }
+    } catch {
+      // Ignore if table mapping variation
+    }
+  }
+
+  // 4. Aggregate status counts
   const counts = await db
     .select({ status: tasks.status, count: sql<number>`count(*)::int` })
     .from(tasks)
@@ -313,99 +326,152 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
   });
 
   const totalTasks = Object.values(countMap).reduce((a, b) => a + b, 0);
-  const openCount = (countMap["open"] ?? 0) + (countMap["reviewing_applications"] ?? 0);
-  const inProgressCount = (countMap["assigned"] ?? 0) + (countMap["in_progress"] ?? 0);
-  const approvalCount = countMap["submitted_for_completion"] ?? 0;
-  const completedCount = countMap["completed"] ?? 0;
+  const openCount = (countMap['open'] ?? 0) + (countMap['reviewing_applications'] ?? 0);
+  const inProgressCount = (countMap['assigned'] ?? 0) + (countMap['in_progress'] ?? 0);
+  const approvalCount = countMap['submitted_for_completion'] ?? 0;
+  const completedCount = countMap['completed'] ?? 0;
 
-  const firstName = user.name ? user.name.split(" ")[0] : "Customer";
+  // Tasks with offers waiting for customer review
+  const tasksWithOffers = myTasks.filter(
+    (t) =>
+      (!t.assignedToId || t.status === 'open' || t.status === 'reviewing_applications') &&
+      (quotesCountMap.get(t.id) || 0) > 0
+  );
+
+  const firstName = user.name ? user.name.split(' ')[0] : 'Customer';
   const greeting = getLagosGreeting();
   const todayLabel = getTodayLabel();
-  const initial = (firstName.charAt(0) || "C").toUpperCase();
+  const initial = (firstName.charAt(0) || 'C').toUpperCase();
 
   const tabHref = (id: string) => {
-    const base = id === "all" ? "/dashboard" : `/dashboard?tab=${id}`;
+    const base = id === 'all' ? '/dashboard' : `/dashboard?tab=${id}`;
     if (!q.trim()) return base;
-    const sep = base.includes("?") ? "&" : "?";
+    const sep = base.includes('?') ? '&' : '?';
     return `${base}${sep}q=${encodeURIComponent(q.trim())}`;
   };
 
-  const clearSearchHref = tab === "all" ? "/dashboard" : `/dashboard?tab=${tab}`;
+  const clearSearchHref = tab === 'all' ? '/dashboard' : `/dashboard?tab=${tab}`;
 
   const TABS = [
-    { id: "all", label: "All Tasks", count: totalTasks },
-    { id: "open", label: "Accepting Quotes", count: openCount },
-    { id: "in_progress", label: "Active Artisans", count: inProgressCount },
-    { id: "approval", label: "Approval Needed", count: approvalCount },
-    { id: "completed", label: "Completed", count: completedCount },
+    { id: 'all', label: 'All Tasks', count: totalTasks },
+    { id: 'open', label: 'Accepting Quotes', count: openCount },
+    { id: 'in_progress', label: 'Active Artisans', count: inProgressCount },
+    { id: 'approval', label: 'Approval Needed', count: approvalCount },
+    { id: 'completed', label: 'Completed', count: completedCount },
   ];
 
   const KPIS = [
     {
-      id: "all",
-      label: "Total Posted",
+      id: 'all',
+      label: 'Total Posted',
       value: totalTasks,
-      sub: "All-time listings",
+      sub: 'All-time listings',
       icon: Briefcase,
-      iconCls: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300",
-      valueCls: "text-slate-900 dark:text-white",
-      barCls: "bg-slate-400",
-      href: "/dashboard",
-      active: tab === "all",
-      ring: "border-slate-900 dark:border-white ring-2 ring-slate-900/10 dark:ring-white/10",
+      iconCls: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300',
+      valueCls: 'text-slate-900 dark:text-white',
+      barCls: 'bg-slate-400',
+      href: '/dashboard',
+      active: tab === 'all',
+      ring: 'border-slate-900 dark:border-white ring-2 ring-slate-900/10 dark:ring-white/10',
     },
     {
-      id: "open",
-      label: "Accepting Quotes",
+      id: 'open',
+      label: 'Accepting Quotes',
       value: openCount,
-      sub: "Awaiting hire",
+      sub: 'Awaiting hire',
       icon: Clock,
-      iconCls: "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400",
-      valueCls: "text-emerald-600 dark:text-emerald-400",
-      barCls: "bg-emerald-500",
-      href: "/dashboard?tab=open",
-      active: tab === "open",
-      ring: "border-emerald-500 ring-2 ring-emerald-500/20",
+      iconCls: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400',
+      valueCls: 'text-emerald-600 dark:text-emerald-400',
+      barCls: 'bg-emerald-500',
+      href: '/dashboard?tab=open',
+      active: tab === 'open',
+      ring: 'border-emerald-500 ring-2 ring-emerald-500/20',
     },
     {
-      id: "in_progress",
-      label: "Active Artisans",
+      id: 'in_progress',
+      label: 'Active Artisans',
       value: inProgressCount,
-      sub: "Working in escrow",
+      sub: 'Working in escrow',
       icon: Lock,
-      iconCls: "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400",
-      valueCls: "text-indigo-600 dark:text-indigo-400",
-      barCls: "bg-indigo-500",
-      href: "/dashboard?tab=in_progress",
-      active: tab === "in_progress",
-      ring: "border-indigo-500 ring-2 ring-indigo-500/20",
+      iconCls: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400',
+      valueCls: 'text-indigo-600 dark:text-indigo-400',
+      barCls: 'bg-indigo-500',
+      href: '/dashboard?tab=in_progress',
+      active: tab === 'in_progress',
+      ring: 'border-indigo-500 ring-2 ring-indigo-500/20',
     },
     {
-      id: "completed",
-      label: "Completed",
+      id: 'completed',
+      label: 'Completed',
       value: completedCount,
-      sub: "Closed & released",
+      sub: 'Closed & released',
       icon: CheckCircle2,
-      iconCls: "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300",
-      valueCls: "text-slate-900 dark:text-white",
-      barCls: "bg-emerald-600",
-      href: "/dashboard?tab=completed",
-      active: tab === "completed",
-      ring: "border-emerald-600 ring-2 ring-emerald-600/20",
+      iconCls: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300',
+      valueCls: 'text-slate-900 dark:text-white',
+      barCls: 'bg-emerald-600',
+      href: '/dashboard?tab=completed',
+      active: tab === 'completed',
+      ring: 'border-emerald-600 ring-2 ring-emerald-600/20',
     },
   ];
 
   return (
     <div className="mx-auto max-w-7xl w-full space-y-6 px-4 py-6 sm:space-y-8 sm:px-6 sm:py-8 lg:px-8">
-      {/* ── 1. COMMAND HEADER ── */}
-      <header className="flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
-          <div
-            aria-hidden
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-base font-black text-white shadow-xs dark:bg-emerald-600 sm:h-14 sm:w-14 sm:text-xl"
-          >
-            {initial}
+      {/* ── 0. DUAL-ROLE BANNER ── */}
+      {isDualRoleUser && (
+        <div className="rounded-2xl border-2 border-amber-300 bg-linear-to-r from-amber-500/15 via-amber-500/5 to-emerald-500/10 p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-xs">
+                <HardHat className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>You are currently in Customer View</span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200">
+                    Artisan Pro
+                  </span>
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                  Looking to review tasks you quoted on, view hired client jobs, or find new artisan work?
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/tasker/dashboard"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 dark:bg-amber-500 dark:text-slate-950 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-600 dark:hover:bg-amber-400 transition-colors shrink-0 whitespace-nowrap"
+            >
+              <span>Go to Artisan Dashboard</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
+        </div>
+      )}
+
+      {/* ── 1. COMMAND HEADER WITH PRIMARY ACTIONS ── */}
+      <header className="flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-center lg:justify-between bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
+          {/* User Profile Avatar with Fallback Initial */}
+          {user.image ? (
+            <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-2xl border border-slate-200 shadow-xs dark:border-slate-800 sm:h-14 sm:w-14">
+              <Image
+                src={user.image}
+                alt={user.name ?? 'User profile photo'}
+                width={56}
+                height={56}
+                className="h-full w-full object-cover"
+                priority
+              />
+            </div>
+          ) : (
+            <div
+              aria-hidden
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-base font-black text-white shadow-xs dark:bg-emerald-600 sm:h-14 sm:w-14 sm:text-xl"
+            >
+              {initial}
+            </div>
+          )}
+
           <div className="min-w-0 flex-1 space-y-1 sm:space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
@@ -420,11 +486,13 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
               {greeting}, {firstName}
             </h1>
             <p className="max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-slate-400 sm:text-sm">
-              Review artisan quotes, track active taskers, and release payment only when you approve the work.
+              Review artisan quotes, track active taskers, and release payment
+              only when you approve the work.
             </p>
           </div>
         </div>
 
+        {/* Clean Dashboard Actions */}
         <div className="flex items-center gap-2.5 shrink-0 w-full sm:w-auto">
           <Link
             href="/tasks"
@@ -443,7 +511,37 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
         </div>
       </header>
 
-      {/* ── 2. APPROVAL ALERT ── */}
+      {/* ── 2. NEW OFFERS ALERT BANNER ── */}
+      {tasksWithOffers.length > 0 && (
+        <div className="rounded-2xl border-2 border-emerald-500/80 bg-emerald-50/90 dark:bg-emerald-950/40 p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-emerald-950 dark:text-emerald-200">
+                  Artisans have submitted quotes for your task!
+                </h3>
+                <p className="mt-0.5 text-xs text-emerald-800 dark:text-emerald-300">
+                  You have offers ready on{' '}
+                  <strong>&ldquo;{tasksWithOffers[0].title}&rdquo;</strong>. Review
+                  profiles, check pricing, and hire.
+                </p>
+              </div>
+            </div>
+            <Link
+              href={`/tasks/${tasksWithOffers[0].id}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors shrink-0"
+            >
+              <span>Review Offers ({quotesCountMap.get(tasksWithOffers[0].id) || 1})</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {/* ── 3. APPROVAL ALERT ── */}
       {approvalCount > 0 && (
         <div
           role="alert"
@@ -461,7 +559,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                   <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-amber-400" />
                 </p>
                 <p className="mt-1 text-sm font-bold sm:text-base">
-                  {approvalCount} task{approvalCount > 1 ? "s" : ""} submitted for completion
+                  {approvalCount} task{approvalCount > 1 ? 's' : ''} submitted for completion
                 </p>
                 <p className="mt-0.5 max-w-xl text-xs leading-relaxed text-purple-200/80">
                   Inspect the work in person or via photos, then release escrow directly to the artisan.
@@ -481,7 +579,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
         </div>
       )}
 
-      {/* ── 3. KPI GRID ── */}
+      {/* ── 4. KPI GRID ── */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {KPIS.map((kpi) => {
           const pct =
@@ -490,11 +588,11 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
             <Link
               key={kpi.id}
               href={kpi.href}
-              aria-current={kpi.active ? "page" : undefined}
+              aria-current={kpi.active ? 'page' : undefined}
               className={`group min-w-0 rounded-2xl border bg-white p-3.5 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md dark:bg-slate-900 sm:p-5 ${
                 kpi.active
                   ? kpi.ring
-                  : "border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                  : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
               <div className="flex items-center justify-between gap-1.5">
@@ -524,7 +622,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
         })}
       </div>
 
-      {/* ── 4. MAIN SPLIT: FEED + SIDEBAR ── */}
+      {/* ── 5. MAIN SPLIT: FEED + SIDEBAR ── */}
       <div className="grid items-start gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8 min-w-0">
           {/* Filter card */}
@@ -546,16 +644,16 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                       href={tabHref(t.id)}
                       className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold whitespace-nowrap transition-all ${
                         active
-                          ? "bg-slate-900 text-white shadow-xs dark:bg-slate-800 dark:text-white"
-                          : "bg-slate-100/70 text-slate-600 hover:text-slate-900 dark:bg-slate-800/50 dark:text-slate-400 dark:hover:text-white sm:bg-transparent"
+                          ? 'bg-slate-900 text-white shadow-xs dark:bg-slate-800 dark:text-white'
+                          : 'bg-slate-100/70 text-slate-600 hover:text-slate-900 dark:bg-slate-800/50 dark:text-slate-400 dark:hover:text-white sm:bg-transparent'
                       }`}
                     >
                       <span>{t.label}</span>
                       <span
                         className={`rounded-md px-1.5 py-0.5 text-[11px] font-black tabular-nums ${
                           active
-                            ? "bg-white/20 text-white dark:bg-emerald-600"
-                            : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                            ? 'bg-white/20 text-white dark:bg-emerald-600'
+                            : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                         }`}
                       >
                         {t.count}
@@ -567,7 +665,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
 
               {/* Search Box */}
               <form method="GET" action="/dashboard" role="search" className="relative w-full">
-                {tab !== "all" && <input type="hidden" name="tab" value={tab} />}
+                {tab !== 'all' && <input type="hidden" name="tab" value={tab} />}
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <label htmlFor="dashboard-q" className="sr-only">
                   Search your tasks
@@ -578,11 +676,11 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                   name="q"
                   defaultValue={q}
                   placeholder="Search by title or area — e.g. Lekki, generator…"
-                  className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-20 text-xs font-medium text-slate-800 placeholder:text-slate-400 transition focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                  className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-20 text-xs font-medium text-slate-800 placeholder:text-slate-400 transition focus:border-emerald-600 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
                 />
                 <button
                   type="submit"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 cursor-pointer"
                 >
                   Search
                 </button>
@@ -591,9 +689,9 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
               {/* Active Search chip */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  <span className="font-bold text-slate-900 dark:text-white">{myTasks.length}</span>{" "}
-                  task{myTasks.length === 1 ? "" : "s"} shown
-                  {q.trim() ? ` for “${q.trim()}”` : ""}
+                  <span className="font-bold text-slate-900 dark:text-white">{myTasks.length}</span>{' '}
+                  task{myTasks.length === 1 ? '' : 's'} shown
+                  {q.trim() ? ` for “${q.trim()}”` : ''}
                 </p>
                 {q.trim() && (
                   <Link
@@ -615,7 +713,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                 <Briefcase className="h-7 w-7" />
               </div>
               <h3 className="mt-4 text-base font-black text-slate-900 dark:text-white sm:text-lg">
-                {q ? "No matching tasks found" : "No tasks in this view yet"}
+                {q ? 'No matching tasks found' : 'No tasks in this view yet'}
               </h3>
               <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-slate-500 dark:text-slate-400 sm:text-sm">
                 Post an electrical, plumbing, generator or cleaning job in minutes. Payment stays locked in escrow until you approve.
@@ -633,20 +731,26 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
           ) : (
             <div className="space-y-3.5">
               {myTasks.map((t) => {
-                const config = STATUS_CONFIG[t.status] ?? STATUS_CONFIG.draft;
-                const budgetText = formatCustomerBudget(null, t.budgetMin, t.budgetMax, "NGN");
+                const quotesCount = quotesCountMap.get(t.id) || 0;
+                const hasAssignedArtisan = Boolean(t.assignedToId && t.artisanName);
+                const hasOffers = quotesCount > 0 && !hasAssignedArtisan;
+
+                let config = STATUS_CONFIG[t.status] ?? STATUS_CONFIG.draft;
+                if (hasOffers) {
+                  config = STATUS_CONFIG.reviewing_applications;
+                }
+
+                const budgetText = formatCustomerBudget(null, t.budgetMin, t.budgetMax, 'NGN');
                 const postedDate = t.createdAt
-                  ? new Date(t.createdAt).toLocaleDateString("en-GB", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
+                  ? new Date(t.createdAt).toLocaleDateString('en-GB', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
                     })
-                  : "Recent";
+                  : 'Recent';
 
                 const locationLabel =
-                  t.locationType === "remote" ? "Remote Work" : t.city || t.state || "Lagos State";
-
-                const hasAssignedArtisan = Boolean(t.assignedToId && t.artisanName);
+                  t.locationType === 'remote' ? 'Remote Work' : t.city || t.state || 'Lagos State';
 
                 return (
                   <article
@@ -657,20 +761,31 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                       aria-hidden
                       className={`absolute bottom-0 left-0 top-0 w-1 ${config.accent}`}
                     />
-                    
+
                     <div className="p-4 pl-5 sm:p-5 sm:pl-6 space-y-3">
                       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                         {/* Task Scope */}
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                            <span
-                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${config.badge}`}
-                            >
-                              <span className={`h-1.5 w-1.5 rounded-full ${config.dot}`} />
-                              <span>{config.label}</span>
-                            </span>
+                            {/* Prominent Offer Badge */}
+                            {hasOffers ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200 animate-pulse">
+                                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                                <span>
+                                  {quotesCount} {quotesCount === 1 ? 'Offer Received' : 'Offers Received'}
+                                </span>
+                              </span>
+                            ) : (
+                              <span
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${config.badge}`}
+                              >
+                                <span className={`h-1.5 w-1.5 rounded-full ${config.dot}`} />
+                                <span>{config.label}</span>
+                              </span>
+                            )}
+
                             <span className="font-medium text-slate-500 dark:text-slate-400 truncate max-w-40">
-                              {t.categoryName || "General Artisan"}
+                              {t.categoryName || 'General Artisan'}
                             </span>
                             <span className="text-slate-300 dark:text-slate-700">•</span>
                             <span className="inline-flex items-center gap-1 font-medium text-slate-400">
@@ -702,7 +817,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
 
                         {/* Action Buttons */}
                         <div className="flex shrink-0 items-center gap-2">
-                          {config.canEdit && (
+                          {config.canEdit && !hasAssignedArtisan && (
                             <Link
                               href={`/tasks/${t.id}/edit`}
                               title="Edit task scope and budget"
@@ -714,9 +829,17 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                           )}
                           <Link
                             href={`/tasks/${t.id}`}
-                            className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold transition active:scale-[0.98] ${config.actionClass}`}
+                            className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold transition active:scale-[0.98] ${
+                              hasOffers
+                                ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs shadow-emerald-600/30'
+                                : config.actionClass
+                            }`}
                           >
-                            <span>{config.actionLabel}</span>
+                            <span>
+                              {hasOffers
+                                ? `Review Offers (${quotesCount})`
+                                : config.actionLabel}
+                            </span>
                             <ChevronRight className="h-3.5 w-3.5" />
                           </Link>
                         </div>
@@ -726,9 +849,23 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                       {hasAssignedArtisan ? (
                         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/20 bg-emerald-50/50 p-3 dark:border-emerald-800/40 dark:bg-emerald-950/30">
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-sm font-bold text-white shadow-xs">
-                              {t.artisanName?.charAt(0).toUpperCase()}
-                            </div>
+                            {/* Artisan Avatar / Photo */}
+                            {t.artisanImage ? (
+                              <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-emerald-500/30 shadow-xs">
+                                <Image
+                                  src={t.artisanImage}
+                                  alt={t.artisanName ?? 'Artisan profile photo'}
+                                  width={40}
+                                  height={40}
+                                  className="h-full w-full object-cover"
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-sm font-bold text-white shadow-xs">
+                                {t.artisanName?.charAt(0).toUpperCase()}
+                              </div>
+                            )}
+
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
@@ -742,7 +879,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                                 )}
                               </div>
                               <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                                {t.artisanHeadline || "Hired Artisan on this Task"}
+                                {t.artisanHeadline || 'Hired Artisan on this Task'}
                               </p>
                             </div>
                           </div>
@@ -768,7 +905,9 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                         </div>
                       ) : (
                         <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 pt-1">
-                          {config.guidance}
+                          {hasOffers
+                            ? "Artisans have placed competitive quotes on your task. Tap 'Review Offers' to compare proposals and hire."
+                            : config.guidance}
                         </p>
                       )}
                     </div>
@@ -840,9 +979,9 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
             </div>
             <ol className="mt-4 space-y-3">
               {[
-                { icon: Wallet, title: "You fund escrow", desc: "Money is locked, not sent." },
-                { icon: MessagesSquare, title: "Artisan does work", desc: "Track progress in chat." },
-                { icon: BadgeCheck, title: "You approve & release", desc: "Pay only when satisfied." },
+                { icon: Wallet, title: 'You fund escrow', desc: 'Money is locked, not sent.' },
+                { icon: MessagesSquare, title: 'Artisan does work', desc: 'Track progress in chat.' },
+                { icon: BadgeCheck, title: 'You approve & release', desc: 'Pay only when satisfied.' },
               ].map((s, i) => (
                 <li key={s.title} className="flex items-start gap-3">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[11px] font-black text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -880,7 +1019,10 @@ function DashboardSkeleton() {
       </div>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-28 rounded-2xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900" />
+          <div
+            key={i}
+            className="h-28 rounded-2xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900"
+          />
         ))}
       </div>
     </div>

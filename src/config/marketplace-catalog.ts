@@ -13,7 +13,9 @@ export interface MarketplaceCategoryService {
   name: string;
   slug: string;
   description: string;
-  startingPriceKobo: number;
+  startingPrice: number;
+  startingPriceNaira?: number;
+  startingPriceKobo?: number; // Kept for type compatibility
   startingPriceDisplay: string;
   isPopular?: boolean;
 }
@@ -32,8 +34,10 @@ export interface MarketplaceCategoryConfig {
   accentColor: string;
   badge: string;
   demandBadge: string;
-  startingPriceKobo: number;
+  startingPrice: number;
   defaultStartingPrice: number;
+  startingPriceNaira?: number;
+  startingPriceKobo?: number; // Kept for type compatibility
   startingPriceDisplay: string;
   popularSubServices: string[];
   subServices: string[];
@@ -47,7 +51,7 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     name: 'Home & Domestic Services',
     shortName: 'Home Help',
     description:
-      'Verified domestic assistance, post-construction cleaning, laundry, fumigation, and private chef services in Lagos.',
+      'Verified domestic assistance, post-construction cleaning, laundry, fumigation, and private chef services.',
     icon: Home,
     iconName: 'Home',
     cardImage:
@@ -59,8 +63,10 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     accentColor: '#087F5B',
     badge: 'High Demand',
     demandBadge: 'High Demand',
-    startingPriceKobo: 1500000, // ₦15,000
-    defaultStartingPrice: 1500000,
+    startingPrice: 15000,
+    defaultStartingPrice: 15000,
+    startingPriceNaira: 15000,
+    startingPriceKobo: 15000,
     startingPriceDisplay: '₦15,000',
     popularSubServices: [
       'Deep Cleaning',
@@ -81,7 +87,9 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
         name: 'Deep House & Post-Tenancy Cleaning',
         slug: 'deep-house-cleaning',
         description: 'Comprehensive scrubbing, sanitization, and dust clearance for flats and duplexes.',
-        startingPriceKobo: 1500000,
+        startingPrice: 15000,
+        startingPriceNaira: 15000,
+        startingPriceKobo: 15000,
         startingPriceDisplay: '₦15,000',
         isPopular: true,
       },
@@ -89,14 +97,18 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
         name: 'Move-in Fumigation & Pest Treatment',
         slug: 'move-in-fumigation',
         description: 'Safety-first pest elimination using odorless, approved agents for homes and offices.',
-        startingPriceKobo: 2000000,
+        startingPrice: 20000,
+        startingPriceNaira: 20000,
+        startingPriceKobo: 20000,
         startingPriceDisplay: '₦20,000',
       },
       {
         name: 'Laundry, Ironing & Wardrobe Organizing',
         slug: 'laundry-wardrobe-organizing',
         description: 'Careful wash, starching, steam pressing, and color-coded wardrobe setup.',
-        startingPriceKobo: 1000000,
+        startingPrice: 10000,
+        startingPriceNaira: 10000,
+        startingPriceKobo: 10000,
         startingPriceDisplay: '₦10,000',
       },
     ],
@@ -119,8 +131,10 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     accentColor: '#F4A340',
     badge: 'Certified Only',
     demandBadge: 'Certified Only',
-    startingPriceKobo: 2000000, // ₦20,000
-    defaultStartingPrice: 2000000,
+    startingPrice: 20000,
+    defaultStartingPrice: 20000,
+    startingPriceNaira: 20000,
+    startingPriceKobo: 20000,
     startingPriceDisplay: '₦20,000',
     popularSubServices: [
       'AC Servicing & Gas Refill',
@@ -141,7 +155,9 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
         name: 'Inverter & Battery Bank Diagnosis',
         slug: 'inverter-battery-diagnosis',
         description: 'Load testing, circuit breaker checks, and battery equalization to restore reliable power.',
-        startingPriceKobo: 2500000,
+        startingPrice: 25000,
+        startingPriceNaira: 25000,
+        startingPriceKobo: 25000,
         startingPriceDisplay: '₦25,000',
         isPopular: true,
       },
@@ -149,7 +165,9 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
         name: 'Generator Routine Servicing & Carburetor Tune',
         slug: 'generator-routine-servicing',
         description: 'Oil flushing, filter replacement, spark plug tuning, and governor calibration.',
-        startingPriceKobo: 1800000,
+        startingPrice: 18000,
+        startingPriceNaira: 18000,
+        startingPriceKobo: 18000,
         startingPriceDisplay: '₦18,000',
         isPopular: true,
       },
@@ -157,7 +175,9 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
         name: 'AC Gas Refill & Deep Coil Flush',
         slug: 'ac-gas-refill-coil-flush',
         description: 'Pressure vacuuming, leak detection, R22/R410A gas top-up, and outdoor unit washing.',
-        startingPriceKobo: 2000000,
+        startingPrice: 20000,
+        startingPriceNaira: 20000,
+        startingPriceKobo: 20000,
         startingPriceDisplay: '₦20,000',
       },
     ],
@@ -168,7 +188,7 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     name: 'Errands & Shopping',
     shortName: 'Errands',
     description:
-      'Reliable runners for Mile 12 / Oyingbo bulk market purchases, supermarket runs, and official document submissions.',
+      'Reliable runners for bulk market purchases, supermarket runs, and official document submissions.',
     icon: ShoppingBag,
     iconName: 'ShoppingBag',
     cardImage:
@@ -180,8 +200,10 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     accentColor: '#172B3A',
     badge: 'Popular',
     demandBadge: 'Popular',
-    startingPriceKobo: 800000, // ₦8,000
-    defaultStartingPrice: 800000,
+    startingPrice: 8000,
+    defaultStartingPrice: 8000,
+    startingPriceNaira: 8000,
+    startingPriceKobo: 8000,
     startingPriceDisplay: '₦8,000',
     popularSubServices: [
       'Bulk Market Shopping',
@@ -199,10 +221,12 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     ],
     services: [
       {
-        name: 'Fresh Market Bulk Shopping (Mile 12 / Oyingbo)',
+        name: 'Fresh Market Bulk Shopping',
         slug: 'fresh-market-bulk-shopping',
         description: 'Negotiated wholesale purchases of tubers, grains, proteins, and produce with photo receipts.',
-        startingPriceKobo: 1200000,
+        startingPrice: 12000,
+        startingPriceNaira: 12000,
+        startingPriceKobo: 12000,
         startingPriceDisplay: '₦12,000',
         isPopular: true,
       },
@@ -210,7 +234,9 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
         name: 'Document Clearance & Office Errand',
         slug: 'document-clearance-errand',
         description: 'Physical pickup, stamping, embassy queues, or courthouse filing with real-time status updates.',
-        startingPriceKobo: 800000,
+        startingPrice: 8000,
+        startingPriceNaira: 8000,
+        startingPriceKobo: 8000,
         startingPriceDisplay: '₦8,000',
       },
     ],
@@ -221,7 +247,7 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     name: 'Delivery & Logistics',
     shortName: 'Logistics',
     description:
-      'On-demand motorcycle dispatch riders, mini-van furniture moving, and fast Island-Mainland parcel transit.',
+      'On-demand motorcycle dispatch riders, mini-van furniture moving, and fast parcel transit.',
     icon: Truck,
     iconName: 'Truck',
     cardImage:
@@ -233,8 +259,10 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     accentColor: '#087F5B',
     badge: 'Fast Transit',
     demandBadge: 'Fast Transit',
-    startingPriceKobo: 1200000, // ₦12,000
-    defaultStartingPrice: 1200000,
+    startingPrice: 12000,
+    defaultStartingPrice: 12000,
+    startingPriceNaira: 12000,
+    startingPriceKobo: 12000,
     startingPriceDisplay: '₦12,000',
     popularSubServices: [
       'Same-Day Motorcycle Dispatch',
@@ -252,10 +280,12 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     ],
     services: [
       {
-        name: 'Island-to-Mainland Express Package Delivery',
-        slug: 'island-mainland-express',
-        description: 'Tracked point-to-point delivery across bridges with digital sign-off and photo proof.',
-        startingPriceKobo: 1200000,
+        name: 'Express Package Delivery',
+        slug: 'express-package-delivery',
+        description: 'Tracked point-to-point delivery with digital sign-off and photo proof.',
+        startingPrice: 12000,
+        startingPriceNaira: 12000,
+        startingPriceKobo: 12000,
         startingPriceDisplay: '₦12,000',
         isPopular: true,
       },
@@ -263,7 +293,9 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
         name: 'Apartment Move Mini-Van & Offloaders',
         slug: 'apartment-move-van',
         description: 'Covered transit van with 2 verified porters for bed frames, appliances, and wardrobe boxes.',
-        startingPriceKobo: 3500000,
+        startingPrice: 35000,
+        startingPriceNaira: 35000,
+        startingPriceKobo: 35000,
         startingPriceDisplay: '₦35,000',
       },
     ],
@@ -274,7 +306,7 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     name: 'Digital & Professional',
     shortName: 'Digital',
     description:
-      'Vetted Lagos professionals for CAC company filing, graphic design, bookkeeping, and remote administrative work.',
+      'Vetted professionals for CAC company filing, graphic design, bookkeeping, and web development.',
     icon: Laptop,
     iconName: 'Laptop',
     cardImage:
@@ -286,8 +318,10 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     accentColor: '#172B3A',
     badge: 'Remote & Hybrid',
     demandBadge: 'Remote & Hybrid',
-    startingPriceKobo: 2500000, // ₦25,000
-    defaultStartingPrice: 2500000,
+    startingPrice: 25000,
+    defaultStartingPrice: 25000,
+    startingPriceNaira: 25000,
+    startingPriceKobo: 25000,
     startingPriceDisplay: '₦25,000',
     popularSubServices: [
       'CAC Business Registration',
@@ -308,7 +342,9 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
         name: 'CAC Business Name & Tax Registration',
         slug: 'cac-business-registration',
         description: 'Name reservation, documentation vetting, filing, and delivery of official CAC certificate.',
-        startingPriceKobo: 3000000,
+        startingPrice: 30000,
+        startingPriceNaira: 30000,
+        startingPriceKobo: 30000,
         startingPriceDisplay: '₦30,000',
         isPopular: true,
       },
@@ -316,7 +352,9 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
         name: 'Brand Identity & Marketing Assets Pack',
         slug: 'brand-identity-pack',
         description: 'Vector logo, business card, Instagram templates, and letterhead in print-ready formats.',
-        startingPriceKobo: 2500000,
+        startingPrice: 25000,
+        startingPriceNaira: 25000,
+        startingPriceKobo: 25000,
         startingPriceDisplay: '₦25,000',
       },
     ],
@@ -327,7 +365,7 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     name: 'Events & Assistance',
     shortName: 'Events',
     description:
-      'On-site event ushers, sound technicians, drinks chilling, and venue setup crews for Lagos celebrations.',
+      'On-site event ushers, sound technicians, drinks chilling, and venue setup crews for celebrations.',
     icon: Calendar,
     iconName: 'Calendar',
     cardImage:
@@ -339,8 +377,10 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
     accentColor: '#F4A340',
     badge: 'Weekend Rush',
     demandBadge: 'Weekend Rush',
-    startingPriceKobo: 3000000, // ₦30,000
-    defaultStartingPrice: 3000000,
+    startingPrice: 30000,
+    defaultStartingPrice: 30000,
+    startingPriceNaira: 30000,
+    startingPriceKobo: 30000,
     startingPriceDisplay: '₦30,000',
     popularSubServices: [
       'Event Ushers & Protocol',
@@ -361,15 +401,19 @@ export const MARKETPLACE_CATALOG: MarketplaceCategoryConfig[] = [
         name: 'Trained Event Ushers & Guest Protocol Crew',
         slug: 'event-ushers-crew',
         description: 'Professional, uniformed ushers for guest coordination, program handoff, and VIP seating.',
-        startingPriceKobo: 3000000,
+        startingPrice: 30000,
+        startingPriceNaira: 30000,
+        startingPriceKobo: 30000,
         startingPriceDisplay: '₦30,000',
         isPopular: true,
       },
       {
         name: 'Post-Event Hall Scraping & Deep Clean',
         slug: 'post-event-cleanup',
-        description: 'Fast post-event waste bagging, floor mopping, and venue handover to avoid forfeit deposits.',
-        startingPriceKobo: 2000000,
+        description: 'Fast post-event waste bagging, floor mopping, and venue handover.',
+        startingPrice: 20000,
+        startingPriceNaira: 20000,
+        startingPriceKobo: 20000,
         startingPriceDisplay: '₦20,000',
       },
     ],
@@ -381,7 +425,7 @@ const DEFAULT_FALLBACK_CATEGORY: MarketplaceCategoryConfig = {
   slug: 'general-task',
   name: 'General Tasks & Services',
   shortName: 'General',
-  description: 'Custom on-demand services and general manual tasks across Lagos.',
+  description: 'Custom on-demand services and general manual tasks.',
   icon: Layers,
   iconName: 'Layers',
   cardImage:
@@ -393,8 +437,10 @@ const DEFAULT_FALLBACK_CATEGORY: MarketplaceCategoryConfig = {
   accentColor: '#172B3A',
   badge: 'Active',
   demandBadge: 'Active',
-  startingPriceKobo: 1000000, // ₦10,000
-  defaultStartingPrice: 1000000,
+  startingPrice: 10000,
+  defaultStartingPrice: 10000,
+  startingPriceNaira: 10000,
+  startingPriceKobo: 10000,
   startingPriceDisplay: '₦10,000',
   popularSubServices: ['Custom Handyman', 'Ad-hoc Assistance', 'Local Pickup'],
   subServices: ['Custom Handyman', 'Ad-hoc Assistance', 'Local Pickup'],

@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/db";
 import { users, profiles, taskerProfiles, reviews } from "@/db/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, sql } from "drizzle-orm";
 import {
   ShieldCheck,
   Star,
@@ -23,8 +23,11 @@ import {
   Award,
   Wallet,
   Calendar,
+  AlertCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+export const instant = false;
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,7 +35,8 @@ const UUID_REGEX =
 async function getTaskerProfile(id: string) {
   "use cache";
   cacheLife("minutes");
-  cacheTag("taskers", `tasker-${id}`);
+  cacheTag("taskers");
+  cacheTag(`tasker-${id}`);
 
   if (!UUID_REGEX.test(id)) {
     return null;
@@ -43,14 +47,18 @@ async function getTaskerProfile(id: string) {
       .select({
         userId: users.id,
         name: users.name,
+        image: users.image,
         bio: profiles.bio,
         city: profiles.city,
+        lga: sql<string | null>`profiles.lga`,
         state: profiles.state,
         skills: profiles.skills,
         portfolio: profiles.portfolio,
         averageRating: profiles.averageRating,
         totalReviews: profiles.totalReviews,
         completedTasksCount: profiles.completedTasksCount,
+        ninVerified: sql<boolean | null>`profiles.nin_verified`,
+        verificationStatus: sql<string | null>`profiles.verification_status`,
         headline: taskerProfiles.headline,
         hourlyRate: taskerProfiles.hourlyRate,
         currency: taskerProfiles.currency,
@@ -59,8 +67,8 @@ async function getTaskerProfile(id: string) {
         isVerified: taskerProfiles.isVerified,
       })
       .from(users)
-      .innerJoin(profiles, eq(users.id, profiles.userId))
-      .innerJoin(taskerProfiles, eq(users.id, taskerProfiles.userId))
+      .leftJoin(profiles, eq(users.id, profiles.userId))
+      .leftJoin(taskerProfiles, eq(users.id, taskerProfiles.userId))
       .where(eq(users.id, id))
       .limit(1);
 
@@ -74,7 +82,8 @@ async function getTaskerProfile(id: string) {
 async function getTaskerReviews(id: string) {
   "use cache";
   cacheLife("minutes");
-  cacheTag("reviews", `tasker-reviews-${id}`);
+  cacheTag("reviews");
+  cacheTag(`tasker-reviews-${id}`);
 
   if (!UUID_REGEX.test(id)) {
     return [];
@@ -114,15 +123,19 @@ export async function generateMetadata({
     };
   }
 
-  const displayName = row.name || "Verified Tasker";
+  const displayName = row.name || "Tasker";
   const headline = row.headline || "Professional Tasker on Task 4 Cash";
+  const reviewText =
+    row.totalReviews && Number(row.totalReviews) > 0
+      ? ` with ${Number(row.averageRating).toFixed(1)} star rating`
+      : "";
 
   return {
     title: `${displayName} — ${headline} | Task 4 Cash`,
-    description: `Hire ${displayName} in Lagos. ${row.completedTasksCount} tasks completed with ${Number(row.averageRating).toFixed(1)} star rating. Escrow protected.`,
+    description: `Hire ${displayName} in Lagos. ${row.completedTasksCount || 0} tasks completed${reviewText}. Escrow protected.`,
     openGraph: {
       title: `${displayName} — ${headline} | Task 4 Cash`,
-      description: `Hire verified artisan ${displayName} in Lagos. 100% Escrow Protected.`,
+      description: `Hire artisan ${displayName} in Lagos. 100% Escrow Protected.`,
     },
   };
 }
@@ -134,7 +147,12 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
 
   const recentReviews = await getTaskerReviews(id);
 
-  const displayName = row.name || "Verified Tasker";
+  const displayName = row.name || "Tasker";
+  const avatarUrl = row.image || null;
+
+  // Strict verification check (Requires both admin isVerified and approved ninVerified)
+  const isFullyVerified = Boolean(row.isVerified && row.ninVerified);
+
   const initials = displayName
     .split(" ")
     .map((n) => n[0])
@@ -142,17 +160,23 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
     .slice(0, 2)
     .toUpperCase();
 
-  const numericRating = Number(row.averageRating) || 0;
-  const locationLabel = [row.city, row.state || "Lagos"].filter(Boolean).join(", ");
+  // Strict review check: Must have reviews in database and totalReviews > 0
+  const totalReviewsCount = Number(row.totalReviews) || 0;
+  const hasRealReviews = totalReviewsCount > 0 && recentReviews.length > 0;
+  const numericRating = hasRealReviews ? Number(row.averageRating) || 0 : 0;
+
+  const locationLabel = row.lga
+    ? `${row.lga}, ${row.state || "Lagos State"}`
+    : [row.city, row.state || "Lagos"].filter(Boolean).join(", ");
+
   const skillList = Array.isArray(row.skills) ? row.skills : [];
   const portfolioList = Array.isArray(row.portfolio) ? row.portfolio : [];
   const languageList = Array.isArray(row.languages) ? row.languages : [];
 
-  const formattedRate = row.hourlyRate
-    ? Number(row.hourlyRate) > 100000
-      ? `₦${(Number(row.hourlyRate) / 100).toLocaleString()}/hr`
-      : `₦${Number(row.hourlyRate).toLocaleString()}/hr`
-    : "Custom Quote";
+  // Exact 1:1 Whole Naira pricing
+  const rawRateNum = Number(row.hourlyRate);
+  const formattedRate =
+    rawRateNum > 0 ? `₦${rawRateNum.toLocaleString()}/hr` : "Custom Quote";
 
   // Schema.org Person Schema
   const personSchema = {
@@ -162,18 +186,17 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
     jobTitle: row.headline || "Service Professional",
     address: {
       "@type": "PostalAddress",
-      addressLocality: row.city || "Lagos",
+      addressLocality: row.city || row.lga || "Lagos",
       addressRegion: row.state || "Lagos State",
       addressCountry: "NG",
     },
-    aggregateRating:
-      row.totalReviews > 0
-        ? {
-            "@type": "AggregateRating",
-            ratingValue: numericRating.toFixed(1),
-            reviewCount: row.totalReviews,
-          }
-        : undefined,
+    aggregateRating: hasRealReviews
+      ? {
+          "@type": "AggregateRating",
+          ratingValue: numericRating.toFixed(1),
+          reviewCount: totalReviewsCount,
+        }
+      : undefined,
   };
 
   return (
@@ -193,15 +216,33 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
             <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-4">
                 <div className="relative">
-                  <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-3xl bg-linear-to-br from-navy-900 to-navy-800 font-heading text-2xl font-bold text-white shadow-md dark:from-brand-600 dark:to-brand-800">
-                    {initials}
+                  {/* Profile Photo Uploader Render */}
+                  <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-3xl border-2 border-brand-500/20 bg-linear-to-br from-navy-900 to-navy-800 font-heading text-2xl font-bold text-white shadow-md dark:border-brand-500/30 dark:from-brand-600 dark:to-brand-800">
+                    {avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={avatarUrl}
+                        alt={displayName}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span>{initials}</span>
+                    )}
                   </div>
-                  {row.isVerified && (
+
+                  {isFullyVerified ? (
                     <span
-                      title="NIN & BVN Screened"
+                      title="NIN & BVN Screened Pro"
                       className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-brand-600 text-white ring-4 ring-white dark:ring-navy-900"
                     >
                       <ShieldCheck className="h-3.5 w-3.5" />
+                    </span>
+                  ) : (
+                    <span
+                      title="Verification Pending Review"
+                      className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-white ring-4 ring-white dark:ring-navy-900"
+                    >
+                      <Clock className="h-3.5 w-3.5" />
                     </span>
                   )}
                 </div>
@@ -211,10 +252,15 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
                     <h1 className="font-heading text-2xl font-extrabold text-navy-950 sm:text-3xl dark:text-white">
                       {displayName}
                     </h1>
-                    {row.isVerified && (
+                    {isFullyVerified ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-extrabold uppercase text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
                         <ShieldCheck className="h-3.5 w-3.5" />
                         <span>NIN Verified</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-extrabold uppercase text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                        <Clock className="h-3.5 w-3.5" />
+                        <span>Verification Pending</span>
                       </span>
                     )}
                   </div>
@@ -242,11 +288,19 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
                   Rating
                 </span>
                 <div className="mt-1 flex items-center justify-center gap-1 font-heading text-base font-extrabold text-navy-950 sm:justify-start dark:text-white">
-                  <Star className="h-4 w-4 fill-gold-400 text-gold-400" />
-                  <span>{numericRating > 0 ? numericRating.toFixed(1) : "New"}</span>
-                  <span className="text-xs font-normal text-navy-400">
-                    ({row.totalReviews})
-                  </span>
+                  {hasRealReviews ? (
+                    <>
+                      <Star className="h-4 w-4 fill-gold-400 text-gold-400" />
+                      <span>{numericRating.toFixed(1)}</span>
+                      <span className="text-xs font-normal text-navy-400">
+                        ({totalReviewsCount})
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-xs font-semibold text-navy-500 dark:text-navy-400">
+                      No reviews yet
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -255,7 +309,7 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
                   Completed
                 </span>
                 <p className="mt-1 font-heading text-base font-extrabold text-navy-950 dark:text-white">
-                  {row.completedTasksCount} tasks
+                  {row.completedTasksCount || 0} tasks
                 </p>
               </div>
 
@@ -264,7 +318,7 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
                   Experience
                 </span>
                 <p className="mt-1 font-heading text-base font-extrabold text-navy-950 dark:text-white">
-                  {row.yearsExperience ? `${row.yearsExperience} yrs` : "Verified Pro"}
+                  {row.yearsExperience ? `${row.yearsExperience} yrs` : "Artisan Pro"}
                 </p>
               </div>
 
@@ -369,17 +423,22 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
                   Client Reviews
                 </h2>
                 <p className="text-xs text-navy-500 dark:text-navy-400">
-                  Verified customer feedback from completed Lagos tasks
+                  {hasRealReviews
+                    ? "Verified customer feedback from completed Lagos tasks"
+                    : "No reviews submitted yet"}
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 rounded-xl bg-gold-400/15 px-3 py-1 text-xs font-bold text-gold-700 dark:text-gold-300">
-                <Star className="h-4 w-4 fill-gold-400 text-gold-400" />
-                <span>{numericRating.toFixed(1)} / 5.0</span>
-              </div>
+              {/* ONLY show rating badge if reviews genuinely exist */}
+              {hasRealReviews && (
+                <div className="flex items-center gap-1.5 rounded-xl bg-gold-400/15 px-3 py-1 text-xs font-bold text-gold-700 dark:text-gold-300">
+                  <Star className="h-4 w-4 fill-gold-400 text-gold-400" />
+                  <span>{numericRating.toFixed(1)} / 5.0</span>
+                </div>
+              )}
             </div>
 
-            {recentReviews.length > 0 ? (
+            {hasRealReviews ? (
               <div className="mt-6 space-y-4">
                 {recentReviews.map((r) => (
                   <div
@@ -491,41 +550,94 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
               </div>
             </div>
 
-            {/* Verification Checklist */}
+            {/* Dynamic Verification Checklist */}
             <div className="rounded-3xl border border-navy-800/10 bg-white p-6 shadow-xs dark:border-navy-800 dark:bg-navy-900">
-              <h3 className="font-heading text-xs font-extrabold uppercase tracking-wider text-navy-400">
-                Tasker Trust Badges
-              </h3>
-
-              <div className="mt-4 space-y-3">
-                <div className="flex items-center gap-2.5 text-xs">
-                  <CheckCircle2 className="h-4 w-4 text-brand-600 dark:text-brand-400" />
-                  <span className="font-medium text-navy-800 dark:text-navy-200">
-                    National ID (NIN) Verified
+              <div className="flex items-center justify-between pb-3 border-b border-navy-800/10 dark:border-navy-800">
+                <h3 className="font-heading text-xs font-extrabold uppercase tracking-wider text-navy-400">
+                  Tasker Trust Badges
+                </h3>
+                {isFullyVerified ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
+                    <ShieldCheck className="h-3 w-3" />
+                    Verified Pro
                   </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                    <Clock className="h-3 w-3" />
+                    Pending Verification
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-4 space-y-3.5">
+                {/* National ID (NIN) */}
+                <div className="flex items-start gap-2.5 text-xs">
+                  {isFullyVerified ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400 mt-0.5" />
+                  ) : (
+                    <Clock className="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
+                  )}
+                  <div>
+                    <span className={cn("font-medium", isFullyVerified ? "text-navy-800 dark:text-navy-200" : "text-navy-600 dark:text-navy-300")}>
+                      National ID (NIN) {isFullyVerified ? "Verified" : "Verification Pending"}
+                    </span>
+                    {!isFullyVerified && (
+                      <span className="block text-[10px] text-navy-400">Awaiting admin document review</span>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 text-xs">
-                  <CheckCircle2 className="h-4 w-4 text-brand-600 dark:text-brand-400" />
-                  <span className="font-medium text-navy-800 dark:text-navy-200">
-                    BVN Name-Match Confirmed
-                  </span>
+                {/* BVN Name-Match */}
+                <div className="flex items-start gap-2.5 text-xs">
+                  {isFullyVerified ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400 mt-0.5" />
+                  ) : (
+                    <Clock className="h-4 w-4 shrink-0 text-amber-500 mt-0.5" />
+                  )}
+                  <div>
+                    <span className={cn("font-medium", isFullyVerified ? "text-navy-800 dark:text-navy-200" : "text-navy-600 dark:text-navy-300")}>
+                      BVN Name-Match {isFullyVerified ? "Confirmed" : "Not Confirmed"}
+                    </span>
+                    {!isFullyVerified && (
+                      <span className="block text-[10px] text-navy-400">Identity check pending</span>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 text-xs">
-                  <CheckCircle2 className="h-4 w-4 text-brand-600 dark:text-brand-400" />
-                  <span className="font-medium text-navy-800 dark:text-navy-200">
-                    Nigerian Commercial Bank Verified
-                  </span>
+                {/* Nigerian Commercial Bank */}
+                <div className="flex items-start gap-2.5 text-xs">
+                  {isFullyVerified ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400 mt-0.5" />
+                  ) : (
+                    <Clock className="h-4 w-4 shrink-0 text-navy-300 dark:text-navy-600 mt-0.5" />
+                  )}
+                  <div>
+                    <span className={cn("font-medium", isFullyVerified ? "text-navy-800 dark:text-navy-200" : "text-navy-600 dark:text-navy-300")}>
+                      Nigerian Commercial Bank {isFullyVerified ? "Verified" : "Pending Setup"}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 text-xs">
-                  <CheckCircle2 className="h-4 w-4 text-brand-600 dark:text-brand-400" />
-                  <span className="font-medium text-navy-800 dark:text-navy-200">
-                    Lagos District Check-in Active
-                  </span>
+                {/* Lagos District Check-in */}
+                <div className="flex items-start gap-2.5 text-xs">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400 mt-0.5" />
+                  <div>
+                    <span className="font-medium text-navy-800 dark:text-navy-200">
+                      {locationLabel} Active Location
+                    </span>
+                    <span className="block text-[10px] text-navy-400">Physical address protected</span>
+                  </div>
                 </div>
               </div>
+
+              {!isFullyVerified && (
+                <div className="mt-4 rounded-xl border border-amber-200/60 bg-amber-50/70 p-3 text-[11px] leading-relaxed text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300 flex items-start gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                  <p>
+                    This artisan is completing verification. Your payments are 100% protected under our Escrow Vault until you approve the job.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </aside>

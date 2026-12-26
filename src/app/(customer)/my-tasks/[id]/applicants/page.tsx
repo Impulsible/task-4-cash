@@ -1,10 +1,17 @@
-﻿import { notFound, redirect } from 'next/navigation';
+﻿import { Suspense } from 'react';
+import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { db } from '@/db';
 import { tasks, applications, users, profiles } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { getCurrentUser } from '@/lib/auth/session';
 import { ApplicantCard } from '@/components/shared/applicant-card';
+import { ArrowLeft, Users } from 'lucide-react';
+
+export const metadata = {
+  title: 'Task Applicants — Task 4 Cash',
+  description: 'Review artisan quotes and proposals for your task.',
+};
 
 async function getTaskAndApplicants(taskId: string, customerId: string) {
   const [task] = await db
@@ -57,13 +64,13 @@ async function getTaskAndApplicants(taskId: string, customerId: string) {
   return { task, applicantsList };
 }
 
-export default async function TaskApplicantsPage({
+async function TaskApplicantsContent({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const user = await getCurrentUser();
-  if (!user) {
+  if (!user || !user.id) {
     redirect('/login?redirect=/dashboard');
   }
 
@@ -87,19 +94,20 @@ export default async function TaskApplicantsPage({
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8">
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="mb-6 flex items-center justify-between">
         <div>
           <Link
             href="/dashboard"
-            className="text-xs font-semibold text-emerald-600 hover:underline"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
           >
-            ← Back to Dashboard
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to Dashboard</span>
           </Link>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">
+          <h1 className="mt-2 font-heading text-2xl font-bold text-slate-900 dark:text-white">
             Applicants for: {task.title}
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {applicantsList.length}{' '}
             {applicantsList.length === 1 ? 'artisan has' : 'artisans have'} applied
             for this task.
@@ -108,11 +116,12 @@ export default async function TaskApplicantsPage({
       </div>
 
       {applicantsList.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <p className="text-base font-semibold text-slate-700">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-navy-800 dark:bg-navy-900">
+          <Users className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600" />
+          <p className="mt-3 text-base font-semibold text-slate-700 dark:text-slate-200">
             No applications received yet
           </p>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Verified Lagos artisans will appear here once they submit their quotes.
           </p>
         </div>
@@ -124,5 +133,33 @@ export default async function TaskApplicantsPage({
         </div>
       )}
     </div>
+  );
+}
+
+function TaskApplicantsSkeleton() {
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mb-6">
+        <div className="h-4 w-28 animate-pulse rounded bg-slate-200 dark:bg-navy-800" />
+        <div className="mt-3 h-8 w-1/2 animate-pulse rounded bg-slate-200 dark:bg-navy-800" />
+        <div className="mt-2 h-4 w-1/3 animate-pulse rounded bg-slate-100 dark:bg-navy-800/60" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="h-44 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs animate-pulse dark:border-navy-800 dark:bg-navy-900" />
+        <div className="h-44 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs animate-pulse dark:border-navy-800 dark:bg-navy-900" />
+      </div>
+    </div>
+  );
+}
+
+export default function TaskApplicantsPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  return (
+    <Suspense fallback={<TaskApplicantsSkeleton />}>
+      <TaskApplicantsContent params={params} />
+    </Suspense>
   );
 }

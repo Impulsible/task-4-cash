@@ -3,13 +3,50 @@
 
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
+import { revalidateTag } from "next/cache";
 import { db } from "@/db";
-import { users } from "@/db/schema";
-import { sql, ilike, or } from "drizzle-orm";
+import { users, profiles, taskerProfiles } from "@/db/schema";
+import { sql, ilike, or, eq } from "drizzle-orm";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 
 const SALT = "task4cash_secure_salt_v1";
+
+const ALL_AUTH_COOKIES = [
+  "session_user_id",
+  "user_id",
+  "userId",
+  "auth_user_id",
+  "session_user_role",
+  "task4cash_role",
+  "session_token",
+  "session",
+  "auth_token",
+  "authjs.session-token",
+  "authjs.csrf-token",
+  "authjs.callback-url",
+  "next-auth.session-token",
+  "next-auth.csrf-token",
+  "next-auth.callback-url",
+  "__Secure-next-auth.session-token",
+  "__Secure-authjs.session-token",
+  "__Host-next-auth.csrf-token",
+  "__Host-authjs.csrf-token",
+];
+
+/**
+ * Universal Next.js 16 Safe Revalidation Helper
+ * Compatible with Next.js 16 (requires profile parameter) and Next.js 15.
+ */
+function safeRevalidateTag(tag: string): void {
+  try {
+    (revalidateTag as any)(tag, "default");
+  } catch {
+    try {
+      (revalidateTag as any)(tag);
+    } catch {}
+  }
+}
 
 function hashWithScrypt(password: string): string {
   return crypto.scryptSync(password.trim(), SALT, 64).toString("hex");
@@ -62,26 +99,29 @@ export interface ActionResult {
  * 1. Log In Action
  */
 export async function loginAction(formData: FormData): Promise<ActionResult> {
-  const email = (formData.get("email") as string)?.trim().toLowerCase();
+  const email = (
+    (formData.get("email") ||
+      formData.get("emailOrPhone") ||
+      formData.get("identifier")) as string
+  )
+    ?.trim()
+    .toLowerCase();
   const password = (formData.get("password") as string)?.trim();
-  const redirectTo = (formData.get("redirectTo") as string)?.trim() || "/dashboard";
+  const explicitRedirect = (formData.get("redirectTo") || formData.get("redirect")) as string;
 
   if (!email || !password) {
-    return { success: false, error: "Please enter both your email and password." };
+    return { success: false, error: "Please enter your email and password." };
   }
 
   try {
-    console.log(`[Auth Login] Checking credentials for: "${email}"`);
-
     const [user] = await db
       .select()
       .from(users)
-      .where(or(ilike(users.email, email), sql`lower(${users.email}) = ${email}`))
+      .where(or(ilike(users.email, email), eq(users.phone, email), sql`lower(${users.email}) = ${email}`))
       .limit(1);
 
     if (!user) {
-      console.warn(`[Auth Login] No user found for: "${email}"`);
-      return { success: false, error: "No account found with this email. Please sign up." };
+      return { success: false, error: "No account found with this email or phone. Please sign up." };
     }
 
     const storedHash =
@@ -91,7 +131,6 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
       (user as any).password;
 
     if (!storedHash) {
-      console.warn(`[Auth Login] Account "${email}" has no password set (OAuth account).`);
       return {
         success: false,
         error: "This account was created via social login. Please sign in with Google or Apple.",
@@ -101,31 +140,58 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
     const isMatch = verifyPassword(password, storedHash);
 
     if (!isMatch) {
-      console.warn(`[Auth Login] Password mismatch for: "${email}"`);
       return { success: false, error: "Invalid email or password. Please check your credentials." };
+    }
+
+    // Determine user role by checking both taskerProfiles and profiles tables
+    const [taskerProfileRow] = await db
+      .select({ id: taskerProfiles.id })
+      .from(taskerProfiles)
+      .where(eq(taskerProfiles.userId, user.id))
+      .limit(1);
+
+    const [userProfileRow] = await db
+      .select({ isTasker: profiles.isTasker })
+      .from(profiles)
+      .where(eq(profiles.userId, user.id))
+      .limit(1);
+
+    const isTasker = Boolean(taskerProfileRow || userProfileRow?.isTasker);
+    const role = isTasker ? "tasker" : "customer";
+
+    // Determine target destination
+    let finalRedirect = isTasker ? "/tasker/dashboard" : "/dashboard";
+    if (explicitRedirect && !explicitRedirect.includes("/login")) {
+      finalRedirect = explicitRedirect;
     }
 
     // Set secure authentication cookies
     const cookieStore = await cookies();
-    cookieStore.set("session_user_id", user.id, {
+    const isProduction = process.env.NODE_ENV === "production";
+    const cookieOptions = {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isProduction,
+      sameSite: "lax" as const,
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7, // 7 days
+    };
+
+    cookieStore.set("session_user_id", user.id, cookieOptions);
+    cookieStore.set("user_id", user.id, cookieOptions);
+    cookieStore.set("userId", user.id, cookieOptions);
+    cookieStore.set("session_user_role", role, cookieOptions);
+    cookieStore.set("session_token", user.id, cookieOptions);
+    cookieStore.set("session", user.id, cookieOptions);
+
+    cookieStore.set("task4cash_role", role, {
+      httpOnly: false,
+      secure: isProduction,
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
     });
 
-    const role = (user as any).role || "customer";
-    cookieStore.set("session_user_role", role, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
-    });
-
-    console.log(`[Auth Login] User "${email}" logged in successfully!`);
-    return { success: true, redirectTo };
+    return { success: true, redirectTo: finalRedirect };
   } catch (err: unknown) {
     console.error("[Auth Login Database Error]:", err);
     return {
@@ -136,7 +202,7 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
 }
 
 /**
- * 2. Register Action
+ * 2. Register Action (Automatically picks up tasker registration)
  */
 export async function registerAction(formData: FormData): Promise<ActionResult> {
   const rawName = (formData.get("name") as string)?.trim();
@@ -148,10 +214,16 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
   const phone = ((formData.get("phone") || formData.get("phoneNumber")) as string)?.trim();
   const password = (formData.get("password") as string)?.trim();
   const rawRole = (formData.get("role") as string)?.trim().toLowerCase();
-  const role = rawRole === "tasker" ? "tasker" : "customer";
+  const city = (formData.get("city") as string)?.trim() || "Lagos";
+  const state = (formData.get("state") as string)?.trim() || "Lagos";
+
+  const isTasker = rawRole === "tasker";
+  const role = isTasker ? "tasker" : "customer";
+
+  const explicitRedirect = (formData.get("redirectTo") || formData.get("redirect")) as string;
   const redirectTo =
-    (formData.get("redirectTo") as string)?.trim() ||
-    (role === "tasker" ? "/dashboard?welcome=tasker" : "/dashboard");
+    explicitRedirect ||
+    (isTasker ? "/tasker/dashboard?welcome=tasker" : "/dashboard?welcome=customer");
 
   if (!name || !email || !password || !phone) {
     return { success: false, error: "Please fill in all required fields." };
@@ -165,16 +237,17 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
     const [existing] = await db
       .select({ id: users.id })
       .from(users)
-      .where(or(ilike(users.email, email), sql`lower(${users.email}) = ${email}`))
+      .where(or(ilike(users.email, email), eq(users.phone, phone), sql`lower(${users.email}) = ${email}`))
       .limit(1);
 
     if (existing) {
-      return { success: false, error: "An account with this email address already exists. Please log in." };
+      return { success: false, error: "An account with this email address or phone already exists. Please log in." };
     }
 
     const passwordHash = hashWithScrypt(password);
     const userId = crypto.randomUUID();
 
+    // 1. Insert into users table
     const [newUser] = await db
       .insert(users)
       .values({
@@ -189,18 +262,70 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
 
     const finalUserId = newUser?.id || userId;
 
+    // 2. Automatically create main user profile
+    try {
+      await db.insert(profiles).values({
+        userId: finalUserId,
+        isTasker: isTasker,
+        city: city,
+        state: state,
+        skills: isTasker ? ["Handyman", "General Maintenance"] : [],
+        bio: isTasker
+          ? "Professional Lagos artisan ready for verified tasks across Lagos State."
+          : "",
+        averageRating: "5.0",
+        totalReviews: 0,
+        completedTasksCount: 0,
+      } as any);
+    } catch (profileErr) {
+      console.warn("[Auth Register Profile Warning]:", profileErr);
+    }
+
+    // 3. If registered as tasker, create the taskerProfile record (awaiting NIN verification)
+    if (isTasker) {
+      try {
+        await db.insert(taskerProfiles).values({
+          id: crypto.randomUUID(),
+          userId: finalUserId,
+          headline: `${name} (Verified Artisan Pro)`,
+          bio: "Artisan on Task 4 Cash awaiting final NIN / BVN document verification.",
+          hourlyRate: 15000,
+          currency: "NGN",
+          isAvailable: true,
+          isVerified: false, // Remains unverified until NIN/BVN approved
+          badgeLevel: "starter",
+          yearsExperience: 1,
+        } as any);
+
+        // Invalidate Next.js 16 cache tags using the safe helper
+        safeRevalidateTag("taskers");
+        safeRevalidateTag("profiles");
+      } catch (taskerErr) {
+        console.error("[Auth Register Tasker Profile Warning]:", taskerErr);
+      }
+    }
+
+    // 4. Set Session Cookies
     const cookieStore = await cookies();
-    cookieStore.set("session_user_id", finalUserId, {
+    const isProduction = process.env.NODE_ENV === "production";
+    const cookieOptions = {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      secure: isProduction,
+      sameSite: "lax" as const,
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
-    });
+    };
 
-    cookieStore.set("session_user_role", role, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+    cookieStore.set("session_user_id", finalUserId, cookieOptions);
+    cookieStore.set("user_id", finalUserId, cookieOptions);
+    cookieStore.set("userId", finalUserId, cookieOptions);
+    cookieStore.set("session_user_role", role, cookieOptions);
+    cookieStore.set("session_token", finalUserId, cookieOptions);
+    cookieStore.set("session", finalUserId, cookieOptions);
+
+    cookieStore.set("task4cash_role", role, {
+      httpOnly: false,
+      secure: isProduction,
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
@@ -214,22 +339,30 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
 }
 
 /**
- * 3. Log Out Action (Purges all session cookies)
+ * 3. Log Out Action (Purges all session cookies completely)
  */
 export async function logoutAction(): Promise<void> {
   const cookieStore = await cookies();
 
-  // Custom DB cookies
-  cookieStore.delete("session_user_id");
-  cookieStore.delete("session_user_role");
-
-  // NextAuth / Auth.js cookies
-  cookieStore.delete("authjs.session-token");
-  cookieStore.delete("__Secure-authjs.session-token");
-  cookieStore.delete("next-auth.session-token");
-  cookieStore.delete("__Secure-next-auth.session-token");
-  cookieStore.delete("next-auth.csrf-token");
-  cookieStore.delete("__Host-next-auth.csrf-token");
+  for (const cookieName of ALL_AUTH_COOKIES) {
+    try {
+      cookieStore.delete(cookieName);
+      cookieStore.set(cookieName, "", {
+        path: "/",
+        maxAge: 0,
+        expires: new Date(0),
+        httpOnly: true,
+      });
+      cookieStore.set(cookieName, "", {
+        path: "/",
+        maxAge: 0,
+        expires: new Date(0),
+        httpOnly: false,
+      });
+    } catch {
+      // Continue clearing remaining cookies
+    }
+  }
 
   redirect("/login");
 }
@@ -297,7 +430,7 @@ export async function resetPasswordAction(formData: FormData): Promise<ActionRes
       await db
         .update(users)
         .set({ passwordHash: newPasswordHash } as any)
-        .where(sql`${users.id} = ${userId}`);
+        .where(eq(users.id, userId));
     }
 
     return {
@@ -327,7 +460,7 @@ export async function verifyEmailAction(formData: FormData): Promise<ActionResul
       await db
         .update(users)
         .set({ emailVerified: new Date() } as any)
-        .where(sql`${users.id} = ${userId}`);
+        .where(eq(users.id, userId));
     }
 
     return {

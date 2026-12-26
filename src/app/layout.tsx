@@ -1,4 +1,5 @@
-﻿import type { Metadata, Viewport } from "next";
+﻿// src/app/layout.tsx
+import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { Inter, Manrope, Playfair_Display } from "next/font/google";
 import { Toaster } from "sonner";
@@ -170,6 +171,7 @@ export default function RootLayout({
   return (
     <html
       lang="en-NG"
+      data-scroll-behavior="smooth"
       suppressHydrationWarning
       className={`${manrope.variable} ${inter.variable} ${playfair.variable}`}
     >
