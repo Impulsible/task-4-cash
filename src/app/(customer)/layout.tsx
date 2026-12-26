@@ -17,13 +17,13 @@ export default function CustomerLayout({
         {children}
       </main>
 
-      {/* Mobile Bottom Navigation Bar matching the exact screenshot design */}
+      {/* Mobile Bottom Navigation Bar */}
       <nav
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-6 pt-2 pb-3 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]"
         aria-label="Mobile Navigation"
       >
         <div className="flex items-end justify-around max-w-sm mx-auto">
-          {/* 1. Dashboard (Green active state with 4-square grid icon) */}
+          {/* 1. Dashboard (Green active state) */}
           <Link
             href="/dashboard"
             className="flex flex-col items-center gap-1 text-emerald-600 dark:text-emerald-400 group"
@@ -34,13 +34,13 @@ export default function CustomerLayout({
             </span>
           </Link>
 
-          {/* 2. Post Task (Green circular button + 'Post Task' lettering) */}
+          {/* 2. Post Task (Green circular button with ring + 'Post Task' lettering) */}
           <Link
             href="/tasks/create"
             className="flex flex-col items-center group -mt-3"
             aria-label="Post a Task"
           >
-            <div className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white flex items-center justify-center shadow-md shadow-emerald-600/30 transition-transform mb-1">
+            <div className="w-11 h-11 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white flex items-center justify-center shadow-lg shadow-emerald-600/30 ring-4 ring-white dark:ring-slate-900 transition-all mb-1">
               <Plus className="w-5 h-5 stroke-[2.8]" />
             </div>
             <span className="text-[11px] font-bold text-slate-900 dark:text-white tracking-tight">
@@ -48,7 +48,7 @@ export default function CustomerLayout({
             </span>
           </Link>
 
-          {/* 3. Home (Globe icon matching the screenshot) */}
+          {/* 3. Home (Globe icon) */}
           <Link
             href="/"
             className="flex flex-col items-center gap-1 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 group"

@@ -84,10 +84,16 @@ export function CustomerHeader() {
         </div>
       </div>
 
-      {/* MOBILE BAR: Sub-bar for Mode Switcher preventing header overflow */}
-      <div className="sm:hidden flex items-center justify-between border-t border-slate-100 dark:border-slate-800 px-3 py-1.5 bg-slate-50/90 dark:bg-slate-900/90">
-        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Mode:</span>
+      {/* MOBILE SUB-BAR: Mode Switcher on LEFT, "My Tasks" on RIGHT */}
+      <div className="sm:hidden flex items-center justify-between border-t border-slate-100 dark:border-slate-800 px-4 py-1.5 bg-white dark:bg-slate-900">
         <ModeSwitcher currentMode="customer" />
+
+        <Link
+          href="/dashboard"
+          className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 px-2.5 py-1 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
+        >
+          My Tasks
+        </Link>
       </div>
     </header>
   );

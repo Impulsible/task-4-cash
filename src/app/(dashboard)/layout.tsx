@@ -10,7 +10,7 @@ export default function DashboardLayout({
 }) {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col antialiased text-slate-900 dark:text-slate-100">
-      {/* Unified Customer Header with Mode Switcher & Notification Bell */}
+      {/* Unified Customer Header */}
       <CustomerHeader />
 
       {/* Main Content View with mobile safe-padding */}
@@ -41,7 +41,7 @@ export default function DashboardLayout({
             className="flex flex-col items-center group -mt-3"
             aria-label="Post a Task"
           >
-            <div className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white flex items-center justify-center shadow-md shadow-emerald-600/30 transition-transform mb-1">
+            <div className="w-11 h-11 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white flex items-center justify-center shadow-lg shadow-emerald-600/30 ring-4 ring-white dark:ring-slate-900 transition-all mb-1">
               <Plus className="w-5 h-5 stroke-[2.8]" />
             </div>
             <span className="text-[11px] font-bold text-slate-900 dark:text-white tracking-tight">
