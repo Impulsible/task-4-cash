@@ -1,4 +1,3 @@
-// src/app/tasker/dashboard/page.tsx
 import { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -45,12 +44,11 @@ import {
 } from "@/lib/payments/money";
 
 export const metadata: Metadata = {
-  title: "Artisan & Tasker Workspace | TASK 4 CASH Lagos",
+  title: "Artisan Workspace | Task4Cash Lagos",
   description:
-    "Manage your Lagos artisan quotes, active bookings, NIN/BVN verification, and guaranteed escrow earnings.",
+    "Manage your Lagos artisan quotes, active bookings, NIN verification, and guaranteed escrow payouts.",
 };
 
-// Safe helper to format location strictly by LGA/City and State
 function formatTaskLocation(
   lgaOrCity: string | null | undefined,
   state: string | null | undefined,
@@ -92,7 +90,7 @@ function getTimeAgo(date: Date | string | null | undefined): string {
 
 function DashboardSkeleton() {
   return (
-    <div className="mx-auto max-w-7xl w-full space-y-4 sm:space-y-6 lg:space-y-8 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 animate-pulse">
+    <div className="mx-auto max-w-7xl w-full space-y-4 sm:space-y-6 lg:space-y-8 animate-pulse">
       <div className="h-40 rounded-3xl bg-slate-200 dark:bg-slate-800" />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {[...Array(4)].map((_, i) => (
@@ -149,7 +147,7 @@ async function TaskerDashboardContent() {
     .from(userVerifications)
     .where(eq(userVerifications.userId, user.id));
 
-  // STRICT VERIFICATION CHECK
+  // Verification status evaluation
   const hasPendingDocs = verifications.some(
     (v: Record<string, unknown>) => v.status === "pending",
   );
@@ -194,7 +192,7 @@ async function TaskerDashboardContent() {
     .orderBy(desc(tasks.updatedAt))
     .limit(5);
 
-  // 3. Fetch Completed Jobs for Earnings calculation
+  // 3. Fetch Completed Jobs for Earnings
   const completedJobs = await db
     .select({
       budgetMin: tasks.budgetMin,
@@ -226,7 +224,7 @@ async function TaskerDashboardContent() {
     .orderBy(desc(applications.createdAt))
     .limit(6);
 
-  // 5. Fetch Available Tasks in Lagos
+  // 5. Fetch Open Lagos Tasks
   const availableTasks = await db
     .select({
       id: tasks.id,
@@ -248,7 +246,7 @@ async function TaskerDashboardContent() {
     .orderBy(desc(tasks.createdAt))
     .limit(6);
 
-  // Aggregate Metrics
+  // Calculations
   const activeJobsCount = activeJobs.length;
   const pendingQuotesCount = submittedOffers.filter(
     (o) => o.status === "pending",
@@ -282,14 +280,15 @@ async function TaskerDashboardContent() {
     : 0;
 
   return (
-    <div className="mx-auto max-w-7xl w-full space-y-4 sm:space-y-6 lg:space-y-8 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8">
+    <div className="mx-auto max-w-7xl w-full space-y-4 sm:space-y-6 lg:space-y-8">
+      
       {/* ── 1. HERO WORKSPACE HEADER ── */}
-      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl dark:bg-emerald-500/15" />
         <div className="pointer-events-none absolute -left-16 -bottom-16 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl dark:bg-blue-500/10" />
 
         <div className="relative flex flex-col gap-4 sm:gap-6 lg:flex-row lg:items-center lg:justify-between">
-          {/* Artisan Identity */}
+          {/* Artisan Identity Details */}
           <div className="flex items-start gap-3.5 sm:gap-5 min-w-0">
             <div className="relative shrink-0">
               {userAvatar ? (
@@ -303,16 +302,16 @@ async function TaskerDashboardContent() {
                   />
                 </div>
               ) : (
-                <div className="flex h-14 w-14 sm:h-20 sm:w-20 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-600 to-teal-800 text-xl sm:text-2xl font-black text-white shadow-md ring-4 ring-emerald-500/15">
+                <div className="flex h-14 w-14 sm:h-20 sm:w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-800 text-xl sm:text-2xl font-black text-white shadow-md ring-4 ring-emerald-500/15">
                   {userInitial}
                 </div>
               )}
 
-              {/* Status Badge Over Avatar */}
+              {/* Status Indicator on Avatar */}
               {isTaskerVerified ? (
                 <div
                   className="absolute -bottom-1 -right-1 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md ring-2 ring-white dark:ring-slate-900"
-                  title="NIN Verified Artisan"
+                  title="NIN Verified Lagos Pro"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-white text-emerald-600" />
                 </div>
@@ -332,19 +331,19 @@ async function TaskerDashboardContent() {
 
             <div className="space-y-1 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <h1 className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white truncate">
+                <h1 className="text-base sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white truncate">
                   {user.name || "Artisan Workspace"}
                 </h1>
 
                 {isTaskerVerified ? (
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-50 px-2.5 py-0.5 text-[10px] sm:text-xs font-bold text-emerald-700 shadow-xs dark:bg-emerald-950/60 dark:text-emerald-300">
                     <ShieldCheck className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-600 dark:text-emerald-400" />
-                    Verified Lagos Pro
+                    Verified Pro
                   </span>
                 ) : isPendingVerification ? (
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-50 px-2.5 py-0.5 text-[10px] sm:text-xs font-bold text-amber-700 shadow-xs dark:bg-amber-950/60 dark:text-amber-300">
                     <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-600 dark:text-amber-400" />
-                    Pending ID Review
+                    Pending Review
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[10px] sm:text-xs font-bold text-slate-600 shadow-xs dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400">
@@ -355,7 +354,7 @@ async function TaskerDashboardContent() {
               </div>
 
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <span className="font-semibold text-slate-700 dark:text-slate-300 truncate max-w-35 sm:max-w-none">
+                <span className="font-semibold text-slate-700 dark:text-slate-300 truncate max-w-[140px] sm:max-w-none">
                   {artisanCategory}
                 </span>
                 <span>•</span>
@@ -380,7 +379,7 @@ async function TaskerDashboardContent() {
           <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 shrink-0 w-full lg:w-auto">
             <Link
               href="/tasks"
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-xs shadow-emerald-600/20 transition hover:bg-emerald-500 active:scale-[0.98]"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-sm shadow-emerald-600/20 transition hover:bg-emerald-500 active:scale-[0.98]"
             >
               <Search className="h-3.5 w-3.5" />
               <span>Find Tasks</span>
@@ -400,7 +399,7 @@ async function TaskerDashboardContent() {
       {/* ── 2. METRIC GRID ── */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
         {/* Metric 1: Escrow Vault */}
-        <div className="relative overflow-hidden rounded-2xl border border-emerald-500/20 bg-linear-to-br from-white to-emerald-50/40 p-3.5 sm:p-5 shadow-xs dark:border-emerald-500/20 dark:from-slate-900 dark:to-emerald-950/20">
+        <div className="relative overflow-hidden rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-white to-emerald-50/40 p-3.5 sm:p-5 shadow-xs dark:border-emerald-500/20 dark:from-slate-900 dark:to-emerald-950/20">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               In Escrow
@@ -482,7 +481,7 @@ async function TaskerDashboardContent() {
         </div>
       </div>
 
-      {/* ── 3. VERIFICATION CARD ── */}
+      {/* ── 3. NIN VERIFICATION MODAL / CARD ── */}
       <NinVerificationCard
         user={{
           id: user.id,
@@ -495,7 +494,7 @@ async function TaskerDashboardContent() {
         initialLga={profile?.city || profile?.location || ""}
       />
 
-      {/* ── 4. ACTIVE JOBS IN PROGRESS ── */}
+      {/* ── 4. ACTIVE CONTRACTS IN PROGRESS ── */}
       <section className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
           <div className="space-y-0.5">
@@ -564,7 +563,7 @@ async function TaskerDashboardContent() {
 
                 <div className="mt-4 space-y-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    <span className="flex items-center gap-1 truncate max-w-35 sm:max-w-none">
+                    <span className="flex items-center gap-1 truncate max-w-[140px] sm:max-w-none">
                       <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
                       {formatTaskLocation(job.city, job.state, job.locationType)}
                     </span>
@@ -588,7 +587,7 @@ async function TaskerDashboardContent() {
         )}
       </section>
 
-      {/* ── 5. SUBMITTED QUOTES TRACKER (Mobile Cards + Desktop Table) ── */}
+      {/* ── 5. SUBMITTED QUOTES TRACKER ── */}
       <section className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
           <div className="space-y-0.5">
@@ -746,7 +745,7 @@ async function TaskerDashboardContent() {
         )}
       </section>
 
-      {/* ── 6. RECENT OPEN OPPORTUNITIES ── */}
+      {/* ── 6. RECENT OPEN OPPORTUNITIES IN LAGOS ── */}
       <section className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
           <div className="space-y-0.5">
@@ -806,7 +805,7 @@ async function TaskerDashboardContent() {
                 </div>
 
                 <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  <span className="flex items-center gap-1 truncate max-w-32.5 sm:max-w-none">
+                  <span className="flex items-center gap-1 truncate max-w-[130px] sm:max-w-none">
                     <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
                     {formatTaskLocation(task.city, task.state, task.locationType)}
                   </span>
@@ -830,7 +829,7 @@ async function TaskerDashboardContent() {
       </section>
 
       {/* ── 7. FINTECH ESCROW VAULT GUARANTEE BANNER ── */}
-      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-linear-to-br from-emerald-950 via-slate-900 to-slate-950 p-4 sm:p-6 lg:p-8 text-white shadow-lg">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 p-4 sm:p-6 lg:p-8 text-white shadow-lg">
         <div className="pointer-events-none absolute right-0 top-0 h-48 w-48 rounded-full bg-emerald-500/10 blur-2xl" />
 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -856,7 +855,7 @@ async function TaskerDashboardContent() {
           </div>
           <div className="flex items-center gap-2 rounded-xl bg-white/5 p-2.5 sm:p-3 border border-white/10">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-            <span>Chat inside TASK 4 CASH for transparent proof of work</span>
+            <span>Chat inside Task4Cash for transparent proof of work</span>
           </div>
           <div className="flex items-center gap-2 rounded-xl bg-white/5 p-2.5 sm:p-3 border border-white/10">
             <Star className="h-4 w-4 shrink-0 fill-amber-400 text-amber-400" />

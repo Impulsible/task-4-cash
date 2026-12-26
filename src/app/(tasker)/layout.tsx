@@ -1,7 +1,7 @@
 ﻿import { Suspense } from "react";
 import Link from "next/link";
 import { TaskerNav } from "@/components/layout/tasker-nav";
-import { LayoutDashboard, PlusCircle, Globe, Search } from "lucide-react";
+import { LayoutDashboard, PlusCircle, Globe } from "lucide-react";
 
 function NavSkeleton() {
   return (
@@ -21,47 +21,46 @@ export default function TaskerLayout({
 }) {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col antialiased text-slate-900 dark:text-slate-100">
+      {/* Top Header Navigation */}
       <Suspense fallback={<NavSkeleton />}>
         <TaskerNav />
       </Suspense>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-20 md:pb-8">
+      {/* Main Content Area */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 pb-24 md:pb-8">
         {children}
       </main>
 
+      {/* Mobile Sticky Bottom Navigation Bar (Streamlined to 3 items) */}
       <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-4 py-2 flex items-center justify-around shadow-lg"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 px-6 py-2 flex items-center justify-between shadow-lg"
         aria-label="Mobile Navigation"
       >
+        {/* 1. Artisan Dashboard */}
         <Link
           href="/tasker/dashboard"
-          className="flex flex-col items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 min-h-11 justify-center"
+          className="flex flex-col items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 min-h-[44px] min-w-[60px] justify-center"
         >
           <LayoutDashboard className="w-5 h-5" />
           <span>Dashboard</span>
         </Link>
 
-        <Link
-          href="/tasks"
-          className="flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 min-h-11 justify-center"
-        >
-          <Search className="w-5 h-5" />
-          <span>Find Jobs</span>
-        </Link>
-
+        {/* 2. Floating Post Task Action */}
         <Link
           href="/tasks/create"
-          className="flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-900 dark:text-white"
+          className="flex flex-col items-center gap-1 text-[11px] font-bold text-slate-900 dark:text-white -mt-5"
+          aria-label="Post a Task"
         >
-          <div className="w-10 h-10 -mt-5 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-lg border-2 border-white dark:border-slate-900">
-            <PlusCircle className="w-5 h-5" />
+          <div className="w-12 h-12 rounded-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white flex items-center justify-center shadow-lg shadow-emerald-600/30 border-2 border-white dark:border-slate-900 transition-all">
+            <PlusCircle className="w-6 h-6" />
           </div>
           <span>Post Task</span>
         </Link>
 
+        {/* 3. Homepage */}
         <Link
           href="/"
-          className="flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 min-h-11 justify-center"
+          className="flex flex-col items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white min-h-[44px] min-w-[60px] justify-center"
         >
           <Globe className="w-5 h-5" />
           <span>Home</span>

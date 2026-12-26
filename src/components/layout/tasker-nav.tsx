@@ -55,6 +55,7 @@ export function TaskerNav() {
     <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 transition-colors">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-4">
+          
           {/* LEFT: Logo + Desktop Mode Switcher */}
           <div className="flex items-center gap-2 sm:gap-4 shrink-0">
             <Link 
@@ -70,7 +71,7 @@ export function TaskerNav() {
             </div>
           </div>
 
-          {/* CENTER: Navigation Links (Desktop) */}
+          {/* CENTER: Navigation Links (Desktop only) */}
           <nav className="hidden md:flex items-center gap-1">
             <Link
               href="/tasker/dashboard"
@@ -112,23 +113,15 @@ export function TaskerNav() {
         </div>
       </div>
 
-      {/* MOBILE BAR: Mode Switcher & Quick Navigation */}
+      {/* MOBILE BAR: Clean Mode Switcher & Direct Quotes shortcut without text overflow */}
       <div className="flex sm:hidden items-center justify-between border-t border-slate-100 dark:border-slate-800 px-3 py-1.5 bg-slate-50/90 dark:bg-slate-900/90">
         <ModeSwitcher currentMode="tasker" />
-        <div className="flex items-center gap-3 text-xs font-bold">
-          <Link
-            href="/my-applications"
-            className="text-emerald-700 dark:text-emerald-400 py-1"
-          >
-            My Quotes
-          </Link>
-          <Link 
-            href="/tasks" 
-            className="text-slate-600 dark:text-slate-300 py-1"
-          >
-            Find Tasks
-          </Link>
-        </div>
+        <Link
+          href="/my-applications"
+          className="text-xs font-bold text-emerald-700 dark:text-emerald-400 px-2 py-1 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
+        >
+          My Quotes
+        </Link>
       </div>
     </header>
   );
