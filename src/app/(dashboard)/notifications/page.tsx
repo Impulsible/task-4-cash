@@ -1,12 +1,10 @@
 import * as React from "react";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getUserNotifications } from "@/actions/notifications";
 import { NotificationsClientView } from "./notifications-client-view";
-
-// Force dynamic server-rendering at request time (bypasses static build prerender error)
-export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Notifications | Task4Cash",
@@ -37,6 +35,9 @@ function NotificationsSkeleton() {
 }
 
 async function NotificationsDataLoader() {
+  // Signals dynamic request-time rendering safely within Suspense
+  await connection();
+
   const user = await getCurrentUser();
 
   if (!user) {
