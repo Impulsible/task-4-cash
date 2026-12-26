@@ -5,10 +5,10 @@ import { LayoutDashboard, PlusCircle, Globe, Search } from "lucide-react";
 
 function NavSkeleton() {
   return (
-    <header className="sticky top-0 z-40 bg-white/95 dark:bg-navy-900/95 backdrop-blur-md border-b border-slate-200 dark:border-navy-800 h-16 animate-pulse">
+    <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 h-14 sm:h-16 animate-pulse">
       <div className="max-w-7xl mx-auto px-4 h-full flex items-center justify-between">
-        <div className="w-32 h-8 bg-slate-200 dark:bg-navy-800 rounded-lg" />
-        <div className="w-40 h-8 bg-slate-200 dark:bg-navy-800 rounded-lg" />
+        <div className="w-32 h-8 bg-slate-200 dark:bg-slate-800 rounded-lg" />
+        <div className="w-40 h-8 bg-slate-200 dark:bg-slate-800 rounded-lg" />
       </div>
     </header>
   );
@@ -20,27 +20,22 @@ export default function TaskerLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-navy-950 flex flex-col antialiased text-navy-900 dark:text-slate-100">
-      {/* Top Header Navigation */}
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col antialiased text-slate-900 dark:text-slate-100">
       <Suspense fallback={<NavSkeleton />}>
-        <TaskerNav user={{
-          id: "",
-          name: undefined,
-          email: undefined,
-          image: undefined
-        }} />
+        <TaskerNav />
       </Suspense>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-20 md:pb-8">
         {children}
       </main>
 
-      {/* Mobile Sticky Bottom Navigation Bar */}
-      <div className="md:hidden sticky bottom-0 z-40 bg-white/95 dark:bg-navy-900/95 backdrop-blur-md border-t border-slate-200 dark:border-navy-800 px-4 py-2 flex items-center justify-around">
+      <nav
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-4 py-2 flex items-center justify-around shadow-lg"
+        aria-label="Mobile Navigation"
+      >
         <Link
           href="/tasker/dashboard"
-          className="flex flex-col items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400"
+          className="flex flex-col items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 min-h-11 justify-center"
         >
           <LayoutDashboard className="w-5 h-5" />
           <span>Dashboard</span>
@@ -48,17 +43,17 @@ export default function TaskerLayout({
 
         <Link
           href="/tasks"
-          className="flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+          className="flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 min-h-11 justify-center"
         >
           <Search className="w-5 h-5" />
-          <span>Tasks</span>
+          <span>Find Jobs</span>
         </Link>
 
         <Link
           href="/tasks/create"
-          className="flex flex-col items-center gap-1 text-[11px] font-semibold text-navy-900 dark:text-white"
+          className="flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-900 dark:text-white"
         >
-          <div className="w-10 h-10 -mt-5 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-lg border-2 border-white dark:border-navy-900">
+          <div className="w-10 h-10 -mt-5 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-lg border-2 border-white dark:border-slate-900">
             <PlusCircle className="w-5 h-5" />
           </div>
           <span>Post Task</span>
@@ -66,12 +61,12 @@ export default function TaskerLayout({
 
         <Link
           href="/"
-          className="flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400"
+          className="flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 min-h-11 justify-center"
         >
           <Globe className="w-5 h-5" />
           <span>Home</span>
         </Link>
-      </div>
+      </nav>
     </div>
   );
 }
