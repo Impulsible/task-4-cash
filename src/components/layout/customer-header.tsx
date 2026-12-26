@@ -10,7 +10,7 @@ import { db } from "@/db";
 import { userVerifications, tasks, notifications } from "@/db/schema";
 import { eq, and, ne, count } from "drizzle-orm";
 
-async function ProfileBadgeWrapper() {
+async function HeaderUserAsync() {
   const user = await getCurrentUser();
 
   if (!user) {
@@ -24,9 +24,9 @@ async function ProfileBadgeWrapper() {
     );
   }
 
-  let isVerified = false;
-  try {
-    const ninCheck = await db
+  // Run NIN check and unread notification count IN PARALLEL (1 DB roundtrip)
+  const [ninRes, notifRes] = await Promise.allSettled([
+    db
       .select({ id: userVerifications.id })
       .from(userVerifications)
       .where(
@@ -36,47 +36,32 @@ async function ProfileBadgeWrapper() {
           eq(userVerifications.status, "approved"),
         ),
       )
-      .limit(1);
+      .limit(1),
+    db
+      .select({ total: count() })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.userId, user.id),
+          eq(notifications.isRead, false)
+        ),
+      ),
+  ]);
 
-    isVerified = ninCheck.length > 0;
-  } catch {
-    isVerified = false;
-  }
+  const isVerified =
+    ninRes.status === "fulfilled" && ninRes.value.length > 0;
+  const unreadCount =
+    notifRes.status === "fulfilled" ? Number(notifRes.value[0]?.total ?? 0) : 0;
 
   return (
-    <UserDropdownMenu
-      user={user}
-      mode="customer"
-      isVerified={isVerified}
-    />
+    <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      <NotificationsPopover role="customer" unreadCount={unreadCount} />
+      <UserDropdownMenu user={user} mode="customer" isVerified={isVerified} />
+    </div>
   );
 }
 
-async function NotificationBellWrapper() {
-  const user = await getCurrentUser();
-  let unreadCount = 0;
-
-  if (user?.id) {
-    try {
-      const [res] = await db
-        .select({ total: count() })
-        .from(notifications)
-        .where(
-          and(
-            eq(notifications.userId, user.id),
-            eq(notifications.isRead, false)
-          )
-        );
-      unreadCount = Number(res?.total ?? 0);
-    } catch {
-      unreadCount = 0;
-    }
-  }
-
-  return <NotificationsPopover role="customer" unreadCount={unreadCount} />;
-}
-
-async function MyTasksBadge() {
+async function MyTasksBadgeAsync() {
   const user = await getCurrentUser();
   let activeCount = 0;
 
@@ -132,23 +117,16 @@ export function CustomerHeader() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <Suspense
-              fallback={
+          <Suspense
+            fallback={
+              <div className="flex items-center gap-2">
                 <div className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
-              }
-            >
-              <NotificationBellWrapper />
-            </Suspense>
-
-            <Suspense
-              fallback={
                 <div className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
-              }
-            >
-              <ProfileBadgeWrapper />
-            </Suspense>
-          </div>
+              </div>
+            }
+          >
+            <HeaderUserAsync />
+          </Suspense>
         </div>
       </div>
 
@@ -162,7 +140,7 @@ export function CustomerHeader() {
             </span>
           }
         >
-          <MyTasksBadge />
+          <MyTasksBadgeAsync />
         </Suspense>
       </div>
     </header>

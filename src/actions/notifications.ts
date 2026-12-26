@@ -16,15 +16,19 @@ export interface DBNotification {
   createdAt: string;
 }
 
-export async function getUserNotifications(): Promise<DBNotification[]> {
-  const user = await getCurrentUser();
-  if (!user?.id) return [];
+export async function getUserNotifications(providedUserId?: string): Promise<DBNotification[]> {
+  let userId = providedUserId;
+  if (!userId) {
+    const user = await getCurrentUser();
+    userId = user?.id;
+  }
+  if (!userId) return [];
 
   try {
     const records = await db
       .select()
       .from(notifications)
-      .where(eq(notifications.userId, user.id))
+      .where(eq(notifications.userId, userId))
       .orderBy(desc(notifications.createdAt))
       .limit(50);
 
