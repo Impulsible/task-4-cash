@@ -1,8 +1,10 @@
+// src/app/tasker/dashboard/page.tsx
 import { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/db";
 import {
@@ -48,7 +50,7 @@ export const metadata: Metadata = {
     "Manage your Lagos artisan quotes, active bookings, NIN/BVN verification, and guaranteed escrow earnings.",
 };
 
-// Safe helper to format location strictly by LGA/City and State (Masking street addresses)
+// Safe helper to format location strictly by LGA/City and State
 function formatTaskLocation(
   lgaOrCity: string | null | undefined,
   state: string | null | undefined,
@@ -58,7 +60,7 @@ function formatTaskLocation(
     return "Remote / Online";
   }
   if (lgaOrCity && state) return `${lgaOrCity}, ${state}`;
-  if (lgaOrCity) return `${lgaOrCity}, Lagos State`;
+  if (lgaOrCity) return `${lgaOrCity}, Lagos`;
   if (state) return state;
   return "Lagos, Nigeria";
 }
@@ -69,7 +71,6 @@ function formatDate(date: Date | string | null | undefined): string {
   return d.toLocaleDateString("en-NG", {
     day: "numeric",
     month: "short",
-    year: "numeric",
   });
 }
 
@@ -91,19 +92,18 @@ function getTimeAgo(date: Date | string | null | undefined): string {
 
 function DashboardSkeleton() {
   return (
-    <div className="space-y-8 pb-16 animate-pulse">
-      <div className="h-36 rounded-3xl bg-slate-200 dark:bg-slate-800" />
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className="mx-auto max-w-7xl w-full space-y-4 sm:space-y-6 lg:space-y-8 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 animate-pulse">
+      <div className="h-40 rounded-3xl bg-slate-200 dark:bg-slate-800" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {[...Array(4)].map((_, i) => (
           <div
             key={i}
-            className="h-32 rounded-3xl bg-slate-200 dark:bg-slate-800"
+            className="h-28 rounded-2xl bg-slate-200 dark:bg-slate-800"
           />
         ))}
       </div>
-      <div className="h-44 rounded-3xl bg-slate-200 dark:bg-slate-800" />
-      <div className="h-72 rounded-3xl bg-slate-200 dark:bg-slate-800" />
-      <div className="h-72 rounded-3xl bg-slate-200 dark:bg-slate-800" />
+      <div className="h-48 rounded-3xl bg-slate-200 dark:bg-slate-800" />
+      <div className="h-64 rounded-3xl bg-slate-200 dark:bg-slate-800" />
     </div>
   );
 }
@@ -149,9 +149,7 @@ async function TaskerDashboardContent() {
     .from(userVerifications)
     .where(eq(userVerifications.userId, user.id));
 
-  // STRICT VERIFICATION CHECK:
-  // 1. Must NOT be 'pending' review or 'unverified'
-  // 2. Verified via taskerProfiles status and userVerifications records
+  // STRICT VERIFICATION CHECK
   const hasPendingDocs = verifications.some(
     (v: Record<string, unknown>) => v.status === "pending",
   );
@@ -168,12 +166,11 @@ async function TaskerDashboardContent() {
     Boolean(taskerProf?.isVerified) &&
     (verifications.length === 0 || hasApprovedDocs || taskerProf?.verificationLevel === "verified");
 
-  // Dynamic LGA & State Resolution from profile city / location
   const taskerLocationDisplay = profile?.city
-    ? `${profile.city}, ${profile.state || "Lagos State"}`
+    ? `${profile.city}, ${profile.state || "Lagos"}`
     : profile?.location || profile?.state || "Lagos, Nigeria";
 
-  // 2. Fetch Active Jobs (Assigned to this tasker)
+  // 2. Fetch Active Jobs
   const activeJobs = await db
     .select({
       id: tasks.id,
@@ -197,7 +194,7 @@ async function TaskerDashboardContent() {
     .orderBy(desc(tasks.updatedAt))
     .limit(5);
 
-  // 3. Fetch Completed Jobs to calculate total earnings
+  // 3. Fetch Completed Jobs for Earnings calculation
   const completedJobs = await db
     .select({
       budgetMin: tasks.budgetMin,
@@ -206,7 +203,7 @@ async function TaskerDashboardContent() {
     .from(tasks)
     .where(and(eq(tasks.assignedToId, user.id), eq(tasks.status, "completed")));
 
-  // 4. Fetch Submitted Applications by this tasker
+  // 4. Fetch Submitted Applications
   const submittedOffers = await db
     .select({
       offerId: applications.id,
@@ -251,7 +248,7 @@ async function TaskerDashboardContent() {
     .orderBy(desc(tasks.createdAt))
     .limit(6);
 
-  // Aggregate Metrics (Normalized to whole Naira 1:1)
+  // Aggregate Metrics
   const activeJobsCount = activeJobs.length;
   const pendingQuotesCount = submittedOffers.filter(
     (o) => o.status === "pending",
@@ -278,7 +275,6 @@ async function TaskerDashboardContent() {
   const artisanCategory =
     taskerProf?.headline || profile?.skills?.[0] || "General Services & Artisan";
 
-  // Dynamic reviews verification (Strictly no hardcoded reviews)
   const totalReviewsCount = Number(profile?.totalReviews) || 0;
   const hasRealReviews = totalReviewsCount > 0;
   const numericRating = hasRealReviews
@@ -286,25 +282,28 @@ async function TaskerDashboardContent() {
     : 0;
 
   return (
-    <div className="space-y-8 pb-16">
-      {/* 1. STANDOUT HERO WORKSPACE HEADER */}
-      <div className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all hover:shadow-md dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+    <div className="mx-auto max-w-7xl w-full space-y-4 sm:space-y-6 lg:space-y-8 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8">
+      {/* ── 1. HERO WORKSPACE HEADER ── */}
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl dark:bg-emerald-500/15" />
         <div className="pointer-events-none absolute -left-16 -bottom-16 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl dark:bg-blue-500/10" />
 
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative flex flex-col gap-4 sm:gap-6 lg:flex-row lg:items-center lg:justify-between">
           {/* Artisan Identity */}
-          <div className="flex items-start gap-4 sm:items-center sm:gap-5">
+          <div className="flex items-start gap-3.5 sm:gap-5 min-w-0">
             <div className="relative shrink-0">
               {userAvatar ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={userAvatar}
-                  alt={user.name || "Artisan"}
-                  className="h-16 w-16 rounded-2xl border-2 border-emerald-500/40 object-cover shadow-md ring-4 ring-emerald-500/10 sm:h-20 sm:w-20"
-                />
+                <div className="relative h-14 w-14 sm:h-20 sm:w-20 overflow-hidden rounded-2xl border-2 border-emerald-500/40 shadow-md ring-4 ring-emerald-500/10">
+                  <Image
+                    src={userAvatar}
+                    alt={user.name || "Artisan"}
+                    fill
+                    className="object-cover"
+                    sizes="80px"
+                  />
+                </div>
               ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-600 to-teal-800 text-2xl font-black text-white shadow-md ring-4 ring-emerald-500/15 sm:h-20 sm:w-20">
+                <div className="flex h-14 w-14 sm:h-20 sm:w-20 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-600 to-teal-800 text-xl sm:text-2xl font-black text-white shadow-md ring-4 ring-emerald-500/15">
                   {userInitial}
                 </div>
               )}
@@ -312,181 +311,178 @@ async function TaskerDashboardContent() {
               {/* Status Badge Over Avatar */}
               {isTaskerVerified ? (
                 <div
-                  className="absolute -bottom-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md ring-2 ring-white dark:ring-slate-900"
-                  title="NIN & BVN Verified Artisan"
+                  className="absolute -bottom-1 -right-1 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md ring-2 ring-white dark:ring-slate-900"
+                  title="NIN Verified Artisan"
                 >
-                  <CheckCircle2 className="h-4 w-4 fill-white text-emerald-600" />
+                  <CheckCircle2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-white text-emerald-600" />
                 </div>
               ) : (
                 <div
-                  className="absolute -bottom-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-white shadow-md ring-2 ring-white dark:ring-slate-900"
+                  className="absolute -bottom-1 -right-1 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-amber-500 text-white shadow-md ring-2 ring-white dark:ring-slate-900"
                   title={
                     isPendingVerification
                       ? "Verification Pending Admin Review"
                       : "Unverified Artisan"
                   }
                 >
-                  <Clock className="h-4 w-4" />
+                  <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </div>
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl font-black tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+            <div className="space-y-1 min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h1 className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white truncate">
                   {user.name || "Artisan Workspace"}
                 </h1>
 
                 {isTaskerVerified ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 shadow-xs dark:bg-emerald-950/60 dark:text-emerald-300">
-                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-50 px-2.5 py-0.5 text-[10px] sm:text-xs font-bold text-emerald-700 shadow-xs dark:bg-emerald-950/60 dark:text-emerald-300">
+                    <ShieldCheck className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-600 dark:text-emerald-400" />
                     Verified Lagos Pro
                   </span>
                 ) : isPendingVerification ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 shadow-xs dark:bg-amber-950/60 dark:text-amber-300">
-                    <Clock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                    Pending ID Verification
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-50 px-2.5 py-0.5 text-[10px] sm:text-xs font-bold text-amber-700 shadow-xs dark:bg-amber-950/60 dark:text-amber-300">
+                    <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-600 dark:text-amber-400" />
+                    Pending ID Review
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-bold text-slate-600 shadow-xs dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400">
-                    <UserCheck className="h-3.5 w-3.5 text-slate-400" />
-                    Unverified Account
+                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[10px] sm:text-xs font-bold text-slate-600 shadow-xs dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400">
+                    <UserCheck className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-slate-400" />
+                    Unverified
                   </span>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 sm:text-sm">
-                <span className="font-semibold text-slate-700 dark:text-slate-300">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <span className="font-semibold text-slate-700 dark:text-slate-300 truncate max-w-35 sm:max-w-none">
                   {artisanCategory}
                 </span>
                 <span>•</span>
-                <span className="flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-300">
-                  <MapPin className="h-3.5 w-3.5 text-emerald-600" />
+                <span className="flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-300 truncate">
+                  <MapPin className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-600 shrink-0" />
                   {taskerLocationDisplay}
                 </span>
                 <span>•</span>
                 {hasRealReviews ? (
                   <span className="flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
-                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                    {numericRating.toFixed(1)} Rating ({totalReviewsCount}{" "}
-                    {totalReviewsCount === 1 ? "review" : "reviews"})
+                    <Star className="h-3 w-3 sm:h-3.5 sm:w-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                    {numericRating.toFixed(1)} ({totalReviewsCount})
                   </span>
                 ) : (
-                  <span className="text-slate-500 dark:text-slate-400 font-medium">
-                    No reviews yet
-                  </span>
+                  <span className="text-slate-400">New Artisan</span>
                 )}
               </div>
             </div>
           </div>
 
           {/* Action Hub */}
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 shrink-0 w-full lg:w-auto">
             <Link
               href="/tasks"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-xs font-bold text-white shadow-md shadow-emerald-600/20 transition-all hover:bg-emerald-500 hover:scale-[1.02] active:scale-[0.98] sm:text-sm"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-xs shadow-emerald-600/20 transition hover:bg-emerald-500 active:scale-[0.98]"
             >
-              <Search className="h-4 w-4" />
-              <span>Browse Open Tasks</span>
+              <Search className="h-3.5 w-3.5" />
+              <span>Find Tasks</span>
             </Link>
 
             <Link
               href="/dashboard"
-              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:text-sm"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              <span>Customer Mode</span>
-              <ArrowUpRight className="h-4 w-4 text-slate-400" />
+              <span>Customer View</span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-slate-400" />
             </Link>
           </div>
         </div>
       </div>
 
-      {/* 2. METRIC GRID */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 sm:gap-5">
-        {/* Metric 1: Escrow Protection */}
-        <div className="relative overflow-hidden rounded-3xl border border-emerald-500/20 bg-linear-to-br from-white to-emerald-50/40 p-5 shadow-xs transition hover:shadow-md dark:border-emerald-500/20 dark:from-slate-900 dark:to-emerald-950/20">
+      {/* ── 2. METRIC GRID ── */}
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+        {/* Metric 1: Escrow Vault */}
+        <div className="relative overflow-hidden rounded-2xl border border-emerald-500/20 bg-linear-to-br from-white to-emerald-50/40 p-3.5 sm:p-5 shadow-xs dark:border-emerald-500/20 dark:from-slate-900 dark:to-emerald-950/20">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              In Escrow Vault
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              In Escrow
             </span>
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-400">
-              <Lock className="h-5 w-5" />
+            <div className="flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-400">
+              <Lock className="h-4 w-4" />
             </div>
           </div>
-          <div className="mt-3">
-            <div className="text-xl font-black tracking-tight text-emerald-600 dark:text-emerald-400 sm:text-2xl truncate">
+          <div className="mt-2 sm:mt-3">
+            <div className="text-lg sm:text-2xl font-black tracking-tight text-emerald-600 dark:text-emerald-400 truncate tabular-nums">
               {formatNaira(escrowBalance)}
             </div>
-            <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              100% Guaranteed payment
+            <p className="mt-0.5 flex items-center gap-1 text-[10px] sm:text-[11px] font-medium text-emerald-700 dark:text-emerald-400 truncate">
+              <ShieldCheck className="h-3 w-3 shrink-0" />
+              Guaranteed payment
             </p>
           </div>
         </div>
 
         {/* Metric 2: Total Earned */}
-        <div className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+        <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Total Earned
             </span>
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-purple-50 text-purple-600 dark:bg-purple-950/60 dark:text-purple-400">
-              <Wallet className="h-5 w-5" />
+            <div className="flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950/60 dark:text-purple-400">
+              <Wallet className="h-4 w-4" />
             </div>
           </div>
-          <div className="mt-3">
-            <div className="text-xl font-black tracking-tight text-slate-900 dark:text-white sm:text-2xl truncate">
+          <div className="mt-2 sm:mt-3">
+            <div className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white truncate tabular-nums">
               {formatNaira(completedEarnings)}
             </div>
-            <p className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Paid directly to bank account
+            <p className="mt-0.5 text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              Paid to bank
             </p>
           </div>
         </div>
 
         {/* Metric 3: Active Jobs */}
-        <div className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+        <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Active Contracts
             </span>
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
-              <Briefcase className="h-5 w-5" />
+            <div className="flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
+              <Briefcase className="h-4 w-4" />
             </div>
           </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+          <div className="mt-2 sm:mt-3">
+            <div className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums">
               {activeJobsCount}
             </div>
-            <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              <Activity className="h-3.5 w-3.5 text-blue-500" />
-              Assigned Lagos tasks in progress
+            <p className="mt-0.5 flex items-center gap-1 text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              <Activity className="h-3 w-3 text-blue-500 shrink-0" />
+              In progress
             </p>
           </div>
         </div>
 
         {/* Metric 4: Pending Quotes */}
-        <div className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
+        <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Pending Quotes
             </span>
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
-              <Clock className="h-5 w-5" />
+            <div className="flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+              <Clock className="h-4 w-4" />
             </div>
           </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+          <div className="mt-2 sm:mt-3">
+            <div className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums">
               {pendingQuotesCount}
             </div>
-            <p className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Awaiting customer decision
+            <p className="mt-0.5 text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              Under client review
             </p>
           </div>
         </div>
       </div>
 
-      {/* 3. VERIFICATION CARD */}
+      {/* ── 3. VERIFICATION CARD ── */}
       <NinVerificationCard
         user={{
           id: user.id,
@@ -499,65 +495,65 @@ async function TaskerDashboardContent() {
         initialLga={profile?.city || profile?.location || ""}
       />
 
-      {/* 4. ACTIVE JOBS IN PROGRESS */}
-      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-5 dark:border-slate-800">
-          <div className="space-y-1">
-            <h2 className="flex items-center gap-2.5 text-lg font-black tracking-tight text-slate-900 dark:text-white sm:text-xl">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+      {/* ── 4. ACTIVE JOBS IN PROGRESS ── */}
+      <section className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+          <div className="space-y-0.5">
+            <h2 className="flex items-center gap-2 text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white">
+              <div className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
                 <Briefcase className="h-4 w-4" />
               </div>
-              Active Contracts & Work In Progress
+              <span>Active Contracts & In Progress</span>
             </h2>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Jobs awarded to you with customer funds securely locked in Escrow.
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Jobs awarded with funds safely locked in escrow.
             </p>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 sm:self-auto">
+          <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 sm:self-auto">
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
             {activeJobs.length} Ongoing
           </span>
         </div>
 
         {activeJobs.length === 0 ? (
-          <div className="my-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-10 text-center dark:border-slate-800 dark:bg-slate-950/40">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-slate-400 shadow-xs dark:bg-slate-900">
-              <Briefcase className="h-6 w-6" />
+          <div className="my-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-6 sm:p-10 text-center dark:border-slate-800 dark:bg-slate-950/40">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-400 shadow-xs dark:bg-slate-900">
+              <Briefcase className="h-5 w-5" />
             </div>
-            <h3 className="mt-4 text-sm font-bold text-slate-900 dark:text-white sm:text-base">
+            <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-white">
               No active contracts right now
             </h3>
             <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
-              Send competitive quotes on open Lagos customer requests to start working and earning.
+              Submit competitive bids on open Lagos customer requests to start earning.
             </p>
             <Link
               href="/tasks"
-              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500"
+              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500"
             >
               <Search className="h-3.5 w-3.5" />
-              Explore Open Requests
+              <span>Explore Open Requests</span>
             </Link>
           </div>
         ) : (
-          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="mt-4 sm:mt-6 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
             {activeJobs.map((job) => (
               <div
                 key={job.id}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-50/40 p-5 transition-all hover:-translate-y-0.5 hover:border-emerald-500/40 hover:bg-white hover:shadow-md dark:border-slate-800 dark:bg-slate-950/40 dark:hover:bg-slate-900"
+                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-50/40 p-4 sm:p-5 transition-all hover:border-emerald-500/40 hover:bg-white hover:shadow-md dark:border-slate-800 dark:bg-slate-950/40 dark:hover:bg-slate-900"
               >
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="inline-flex items-center rounded-lg bg-emerald-100/70 px-2.5 py-1 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                    <span className="inline-flex items-center rounded-lg bg-emerald-100/70 px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                       {job.categoryName || "Artisan Service"}
                     </span>
-                    <span className="text-base font-black text-emerald-600 dark:text-emerald-400">
+                    <span className="text-sm sm:text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
                       {formatTaskBudget(job.budgetMin, job.budgetMax)}
                     </span>
                   </div>
 
                   <div>
-                    <h3 className="font-bold text-slate-900 line-clamp-1 transition group-hover:text-emerald-600 dark:text-white dark:group-hover:text-emerald-400">
+                    <h3 className="font-bold text-slate-900 line-clamp-1 transition group-hover:text-emerald-600 dark:text-white dark:group-hover:text-emerald-400 text-sm sm:text-base">
                       {job.title}
                     </h3>
                     <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
@@ -566,23 +562,23 @@ async function TaskerDashboardContent() {
                   </div>
                 </div>
 
-                <div className="mt-5 space-y-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+                <div className="mt-4 space-y-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    <span className="flex items-center gap-1.5 truncate">
-                      <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                    <span className="flex items-center gap-1 truncate max-w-35 sm:max-w-none">
+                      <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
                       {formatTaskLocation(job.city, job.state, job.locationType)}
                     </span>
-                    <span className="flex items-center gap-1.5">
-                      <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                    <span className="flex items-center gap-1 shrink-0">
+                      <Calendar className="h-3 w-3 text-slate-400" />
                       Due {formatDate(job.dueDate)}
                     </span>
                   </div>
 
                   <Link
                     href={`/tasks/${job.id}`}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-xs font-bold text-slate-900 shadow-xs border border-slate-200 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
+                    className="flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-white py-2 text-xs font-bold text-slate-900 shadow-xs border border-slate-200 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
                   >
-                    <span>Manage Contract & Open Chat</span>
+                    <span>Manage Contract & Workspace</span>
                     <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
                   </Link>
                 </div>
@@ -592,18 +588,18 @@ async function TaskerDashboardContent() {
         )}
       </section>
 
-      {/* 5. SUBMITTED QUOTES TRACKER */}
-      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-5 dark:border-slate-800">
-          <div className="space-y-1">
-            <h2 className="flex items-center gap-2.5 text-lg font-black tracking-tight text-slate-900 dark:text-white sm:text-xl">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950/60 dark:text-purple-400">
+      {/* ── 5. SUBMITTED QUOTES TRACKER (Mobile Cards + Desktop Table) ── */}
+      <section className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+          <div className="space-y-0.5">
+            <h2 className="flex items-center gap-2 text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white">
+              <div className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-purple-50 text-purple-600 dark:bg-purple-950/60 dark:text-purple-400">
                 <FileCheck className="h-4 w-4" />
               </div>
-              Submitted Quotes & Application Tracker
+              <span>Submitted Quotes & Applications</span>
             </h2>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Monitor customer reviews, price acceptance, and status on your bids.
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Track proposals and customer hiring decisions.
             </p>
           </div>
 
@@ -611,103 +607,157 @@ async function TaskerDashboardContent() {
             href="/my-applications"
             className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 transition hover:text-emerald-500 dark:text-emerald-400 self-start sm:self-auto"
           >
-            <span>View All Applications ({submittedOffers.length})</span>
+            <span>View All ({submittedOffers.length})</span>
             <ChevronRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
         {submittedOffers.length === 0 ? (
-          <div className="my-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-10 text-center dark:border-slate-800 dark:bg-slate-950/40">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-slate-400 shadow-xs dark:bg-slate-900">
-              <Send className="h-6 w-6" />
+          <div className="my-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-6 sm:p-10 text-center dark:border-slate-800 dark:bg-slate-950/40">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-400 shadow-xs dark:bg-slate-900">
+              <Send className="h-5 w-5" />
             </div>
-            <h3 className="mt-4 text-sm font-bold text-slate-900 dark:text-white sm:text-base">
+            <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-white">
               No quotes submitted yet
             </h3>
             <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
-              Select any open task matching your skills below and send your first quotation.
+              Browse matching tasks below and send your first quotation.
             </p>
           </div>
         ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-100 text-slate-400 uppercase tracking-wider font-bold dark:border-slate-800">
-                <tr>
-                  <th className="py-3 px-4">Task</th>
-                  <th className="py-3 px-4">Your Proposal</th>
-                  <th className="py-3 px-4">Customer Budget</th>
-                  <th className="py-3 px-4">Submitted</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 font-medium text-slate-700 dark:divide-slate-800 dark:text-slate-300">
-                {submittedOffers.map((offer) => (
-                  <tr
-                    key={offer.offerId}
-                    className="transition hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
-                  >
-                    <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-white max-w-xs truncate">
+          <>
+            {/* Mobile Stacked Cards Layout (< 768px) */}
+            <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
+              {submittedOffers.map((offer) => (
+                <div key={offer.offerId} className="py-3.5 first:pt-0 last:pb-0 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-bold text-xs text-slate-900 dark:text-white line-clamp-1 flex-1">
                       {offer.taskTitle || "Lagos Task"}
-                    </td>
-                    <td className="py-3.5 px-4 font-black text-emerald-600 dark:text-emerald-400">
+                    </span>
+                    <span className="font-black text-xs text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
                       {formatNaira(offer.proposedPrice)}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-500">
-                      {formatTaskBudget(
-                        offer.taskBudgetMin,
-                        offer.taskBudgetMax,
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-500">
-                      {getTimeAgo(offer.createdAt)}
-                    </td>
-                    <td className="py-3.5 px-4">
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>
+                      Budget: {formatTaskBudget(offer.taskBudgetMin, offer.taskBudgetMax)}
+                    </span>
+                    <span>{getTimeAgo(offer.createdAt)}</span>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-1">
+                    <div>
                       {offer.status === "accepted" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                           <CheckCircle2 className="h-3 w-3" />
                           Hired / Accepted
                         </span>
                       ) : offer.status === "rejected" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
                           Not Selected
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
                           <Clock className="h-3 w-3" />
                           Under Review
                         </span>
                       )}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <Link
-                        href={`/tasks/${offer.taskId}`}
-                        className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 font-bold text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                      >
-                        <Eye className="h-3 w-3 text-slate-400" />
-                        <span>View</span>
-                      </Link>
-                    </td>
+                    </div>
+
+                    <Link
+                      href={`/tasks/${offer.taskId}`}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      <Eye className="h-3 w-3 text-slate-400" />
+                      <span>View Task</span>
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table View (>= 768px) */}
+            <div className="hidden md:block mt-4 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-100 text-slate-400 uppercase tracking-wider font-bold dark:border-slate-800">
+                  <tr>
+                    <th className="py-3 px-4">Task</th>
+                    <th className="py-3 px-4">Your Proposal</th>
+                    <th className="py-3 px-4">Customer Budget</th>
+                    <th className="py-3 px-4">Submitted</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium text-slate-700 dark:divide-slate-800 dark:text-slate-300">
+                  {submittedOffers.map((offer) => (
+                    <tr
+                      key={offer.offerId}
+                      className="transition hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                    >
+                      <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-white max-w-xs truncate">
+                        {offer.taskTitle || "Lagos Task"}
+                      </td>
+                      <td className="py-3.5 px-4 font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                        {formatNaira(offer.proposedPrice)}
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-500 tabular-nums">
+                        {formatTaskBudget(
+                          offer.taskBudgetMin,
+                          offer.taskBudgetMax,
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-500">
+                        {getTimeAgo(offer.createdAt)}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        {offer.status === "accepted" ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Hired / Accepted
+                          </span>
+                        ) : offer.status === "rejected" ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                            Not Selected
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                            <Clock className="h-3 w-3" />
+                            Under Review
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <Link
+                          href={`/tasks/${offer.taskId}`}
+                          className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 font-bold text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                        >
+                          <Eye className="h-3 w-3 text-slate-400" />
+                          <span>View</span>
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
-      {/* 6. RECENT OPEN OPPORTUNITIES */}
-      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-5 dark:border-slate-800">
-          <div className="space-y-1">
-            <h2 className="flex items-center gap-2.5 text-lg font-black tracking-tight text-slate-900 dark:text-white sm:text-xl">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+      {/* ── 6. RECENT OPEN OPPORTUNITIES ── */}
+      <section className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+          <div className="space-y-0.5">
+            <h2 className="flex items-center gap-2 text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white">
+              <div className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
                 <Sparkles className="h-4 w-4" />
               </div>
-              Verified Lagos Requests (Ready for Quotes)
+              <span>Open Customer Requests in Lagos</span>
             </h2>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Direct customer requests searching for verified Nigerian artisans.
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Direct customer requests looking for verified artisans.
             </p>
           </div>
 
@@ -715,23 +765,23 @@ async function TaskerDashboardContent() {
             href="/tasks"
             className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 transition hover:text-emerald-500 dark:text-emerald-400 self-start sm:self-auto"
           >
-            <span>Explore All Marketplace Tasks</span>
+            <span>Explore All Tasks</span>
             <ChevronRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 sm:mt-6 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
           {availableTasks.map((task) => (
             <div
               key={task.id}
-              className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all hover:-translate-y-1 hover:border-emerald-500/40 hover:shadow-md dark:border-slate-800 dark:bg-slate-950/40"
+              className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs transition-all hover:border-emerald-500/40 hover:shadow-md dark:border-slate-800 dark:bg-slate-950/40"
             >
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                     {task.categoryName || "Service"}
                   </span>
-                  <span className="text-[11px] font-medium text-slate-400">
+                  <span className="text-[10px] sm:text-[11px] font-medium text-slate-400">
                     {getTimeAgo(task.createdAt)}
                   </span>
                 </div>
@@ -745,18 +795,18 @@ async function TaskerDashboardContent() {
                 </p>
               </div>
 
-              <div className="mt-4 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+              <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                     Target Budget
                   </span>
-                  <span className="text-base font-black text-emerald-600 dark:text-emerald-400">
+                  <span className="text-sm sm:text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
                     {formatTaskBudget(task.budgetMin, task.budgetMax)}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  <span className="flex items-center gap-1 truncate max-w-32.5">
+                  <span className="flex items-center gap-1 truncate max-w-32.5 sm:max-w-none">
                     <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
                     {formatTaskLocation(task.city, task.state, task.locationType)}
                   </span>
@@ -768,7 +818,7 @@ async function TaskerDashboardContent() {
 
                 <Link
                   href={`/tasks/${task.id}/make-offer`}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500 active:scale-[0.98]"
+                  className="inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500 active:scale-[0.98]"
                 >
                   <Send className="h-3.5 w-3.5" />
                   <span>Send Proposal</span>
@@ -779,36 +829,36 @@ async function TaskerDashboardContent() {
         </div>
       </section>
 
-      {/* 7. FINTECH ESCROW VAULT GUARANTEE BANNER */}
-      <div className="relative overflow-hidden rounded-3xl bg-linear-to-br from-emerald-950 via-slate-900 to-slate-950 p-6 text-white shadow-lg sm:p-8">
+      {/* ── 7. FINTECH ESCROW VAULT GUARANTEE BANNER ── */}
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-linear-to-br from-emerald-950 via-slate-900 to-slate-950 p-4 sm:p-6 lg:p-8 text-white shadow-lg">
         <div className="pointer-events-none absolute right-0 top-0 h-48 w-48 rounded-full bg-emerald-500/10 blur-2xl" />
 
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-400 shadow-inner">
-              <ShieldCheck className="h-6 w-6" />
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3 sm:gap-4">
+            <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-400 shadow-inner">
+              <ShieldCheck className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <div className="space-y-1">
-              <h3 className="text-base font-black sm:text-lg">
+            <div className="space-y-0.5">
+              <h3 className="text-sm sm:text-base font-black">
                 100% Escrow Guarantee for Lagos Artisans
               </h3>
               <p className="max-w-2xl text-xs leading-relaxed text-emerald-200/80">
-                Customer payments are locked in safe escrow before you begin work. Once completed and approved, funds transfer straight to your verified Nigerian bank account with zero payment delays.
+                Customer payments are locked in safe escrow before you begin work. Once approved, funds transfer straight to your verified Nigerian bank account with zero payment delays.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-3 border-t border-white/10 pt-5 sm:grid-cols-3 text-xs font-medium text-emerald-100/90">
-          <div className="flex items-center gap-2 rounded-2xl bg-white/5 p-3 border border-white/10">
+        <div className="mt-4 sm:mt-6 grid grid-cols-1 gap-2 sm:gap-3 border-t border-white/10 pt-4 sm:pt-5 sm:grid-cols-3 text-xs font-medium text-emerald-100/90">
+          <div className="flex items-center gap-2 rounded-xl bg-white/5 p-2.5 sm:p-3 border border-white/10">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-            <span>Always submit complete quotes with material breakdown</span>
+            <span>Submit complete quotes with material breakdown</span>
           </div>
-          <div className="flex items-center gap-2 rounded-2xl bg-white/5 p-3 border border-white/10">
+          <div className="flex items-center gap-2 rounded-xl bg-white/5 p-2.5 sm:p-3 border border-white/10">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
             <span>Chat inside TASK 4 CASH for transparent proof of work</span>
           </div>
-          <div className="flex items-center gap-2 rounded-2xl bg-white/5 p-3 border border-white/10">
+          <div className="flex items-center gap-2 rounded-xl bg-white/5 p-2.5 sm:p-3 border border-white/10">
             <Star className="h-4 w-4 shrink-0 fill-amber-400 text-amber-400" />
             <span>Deliver quality craft to rank higher for Lagos leads</span>
           </div>
