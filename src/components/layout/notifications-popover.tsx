@@ -1,180 +1,195 @@
-// src/components/layout/notifications-popover.tsx
 "use client";
 
 import * as React from "react";
 import Link from "next/link";
 import {
   Bell,
-  CheckCircle2,
-  Clock,
-  Briefcase,
-  ArrowRight,
+  ShoppingBag,
   ExternalLink,
+  CheckCheck,
+  Inbox,
 } from "lucide-react";
+import {
+  markAllNotificationsAsRead,
+  getUserNotifications,
+  type DBNotification,
+} from "@/actions/notifications";
 
-export interface NotificationItem {
-  id: string;
-  title: string;
-  message: string;
-  timestamp: string;
-  link: string;
-  read: boolean;
-  type: "quote_received" | "quote_status" | "task_update";
+export interface NotificationsPopoverProps {
+  role?: "customer" | "tasker" | string;
+  unreadCount?: number;
 }
 
-export function NotificationsPopover({ role = "customer" }: { role?: "customer" | "tasker" }) {
-  const [isOpen, setIsOpen] = React.useState(false);
-  const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
-  const [isLoading, setIsLoading] = React.useState(true);
-  const dropdownRef = React.useRef<HTMLDivElement>(null);
+export function NotificationsPopover({
+  unreadCount: initialCount = 0,
+}: NotificationsPopoverProps): React.JSX.Element {
+  const [open, setOpen] = React.useState(false);
+  const [unreadCount, setUnreadCount] = React.useState(initialCount);
+  const [items, setItems] = React.useState<DBNotification[]>([]);
+  const [loading, setLoading] = React.useState(false);
+  const [isPending, startTransition] = React.useTransition();
+  const popoverRef = React.useRef<HTMLDivElement>(null);
 
-  React.useEffect(() => {
-    async function fetchNotifications() {
-      try {
-        const res = await fetch("/api/notifications");
-        if (res.ok) {
-          const data = await res.json();
-          setNotifications(data.notifications || []);
-        }
-      } catch (err) {
-        console.error("Failed to load notifications:", err);
-      } finally {
-        setIsLoading(false);
-      }
+  // Load real notifications from database when bell is clicked
+  const togglePopover = () => {
+    const nextState = !open;
+    setOpen(nextState);
+
+    if (nextState) {
+      setLoading(true);
+      getUserNotifications()
+        .then((data: DBNotification[]) => {
+          setItems(data.slice(0, 5));
+        })
+        .finally(() => {
+          setLoading(false);
+        });
     }
+  };
 
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 30000); // Poll every 30s
-    return () => clearInterval(interval);
-  }, []);
-
-  // Close dropdown on outside click
   React.useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
+      if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
-
-  function markAllAsRead() {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-  }
+  const handleMarkAllRead = () => {
+    setUnreadCount(0);
+    setItems((prev) => prev.map((item) => ({ ...item, isRead: true })));
+    startTransition(async () => {
+      try {
+        await markAllNotificationsAsRead();
+      } catch (err) {
+        console.error("Failed to mark read:", err);
+      }
+    });
+  };
 
   return (
-    <div className="relative" ref={dropdownRef}>
-      {/* Notification Trigger Button */}
+    <div className="relative" ref={popoverRef}>
+      {/* Bell Trigger */}
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        title="Notifications"
-        className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-xs transition-all hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none"
+        onClick={togglePopover}
+        className="relative p-2 rounded-xl text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors min-h-9 min-w-9 flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+        aria-label="View notifications"
+        aria-expanded={open}
       >
-        <Bell className="h-4 w-4" />
+        <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1 text-[10px] font-bold text-white shadow-sm ring-2 ring-white">
-            {unreadCount}
+          <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-4.5 h-4.5 px-1 bg-emerald-600 text-white text-[10px] font-black rounded-full ring-2 ring-white dark:ring-slate-900 shadow-sm">
+            {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
       </button>
 
-      {/* Popover Dropdown */}
-      {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-slate-200 bg-white shadow-2xl z-50 overflow-hidden animate-in fade-in-50 zoom-in-95">
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+      {/* Backdrop for Mobile */}
+      {open && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/30 dark:bg-black/50 backdrop-blur-xs sm:hidden"
+          onClick={() => setOpen(false)}
+        />
+      )}
+
+      {/* Popover Card */}
+      {open && (
+        <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:absolute sm:right-0 sm:top-full mt-2 sm:w-80 max-w-sm sm:max-w-80 mx-auto sm:mx-0 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-50 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-100">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              <span className="text-xs font-black tracking-wider text-slate-800 dark:text-white uppercase">
                 Notifications
               </span>
               {unreadCount > 0 && (
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                   {unreadCount} new
                 </span>
               )}
             </div>
+
             {unreadCount > 0 && (
               <button
                 type="button"
-                onClick={markAllAsRead}
-                className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+                onClick={handleMarkAllRead}
+                disabled={isPending}
+                className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 transition-colors flex items-center gap-1 cursor-pointer"
               >
-                Mark all read
+                <CheckCheck className="w-3.5 h-3.5" />
+                <span>Mark all read</span>
               </button>
             )}
           </div>
 
-          {/* List */}
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-            {isLoading ? (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
+            {loading ? (
               <div className="p-6 text-center text-xs text-slate-400">
-                Loading notifications...
+                Checking notifications...
               </div>
-            ) : notifications.length === 0 ? (
-              <div className="p-8 text-center">
-                <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-                  <CheckCircle2 className="h-5 w-5" />
-                </div>
-                <p className="text-xs font-bold text-slate-700">All caught up!</p>
-                <p className="mt-0.5 text-[11px] text-slate-400">
-                  {role === "customer"
-                    ? "You will be notified here when an artisan quotes on your task."
-                    : "You will be notified here when customers review or accept your quotes."}
+            ) : items.length === 0 ? (
+              <div className="py-8 px-4 text-center">
+                <Inbox className="w-7 h-7 mx-auto text-slate-300 dark:text-slate-600 mb-1.5" />
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  No notifications yet
                 </p>
               </div>
             ) : (
-              notifications.map((n) => (
-                <Link
-                  key={n.id}
-                  href={n.link}
-                  onClick={() => setIsOpen(false)}
-                  className={`flex items-start gap-3 p-3.5 transition-colors hover:bg-slate-50 ${
-                    !n.read ? "bg-emerald-50/40" : ""
+              items.map((item) => (
+                <div
+                  key={item.id}
+                  className={`p-3.5 transition-colors ${
+                    !item.isRead
+                      ? "bg-emerald-50/40 dark:bg-emerald-950/20"
+                      : "hover:bg-slate-50 dark:hover:bg-slate-800/60"
                   }`}
                 >
-                  <div
-                    className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
-                      n.type === "quote_received"
-                        ? "bg-emerald-100 text-emerald-700"
-                        : "bg-blue-100 text-blue-700"
-                    }`}
-                  >
-                    {n.type === "quote_received" ? (
-                      <Briefcase className="h-4 w-4" />
-                    ) : (
-                      <Clock className="h-4 w-4" />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-slate-900 truncate">
-                      {n.title}
-                    </p>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 line-clamp-2">
-                      {n.message}
-                    </p>
-                    <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-medium text-emerald-700">
-                      <span>View details</span>
-                      <ArrowRight className="h-2.5 w-2.5" />
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
+                      <ShoppingBag className="w-4 h-4" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug truncate">
+                        {item.title}
+                      </p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-2 leading-relaxed">
+                        {item.message}
+                      </p>
+                      {item.link && (
+                        <Link
+                          href={item.link}
+                          onClick={() => setOpen(false)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 mt-1.5 transition-colors"
+                        >
+                          <span>View Details</span>
+                          <span aria-hidden="true">&rarr;</span>
+                        </Link>
+                      )}
                     </div>
                   </div>
-                </Link>
+                </div>
               ))
             )}
           </div>
 
-          {/* Footer Link */}
-          <div className="border-t border-slate-100 bg-slate-50/80 p-2.5 text-center">
+          <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 text-center">
             <Link
-              href={role === "customer" ? "/dashboard" : "/my-applications"}
-              onClick={() => setIsOpen(false)}
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-emerald-700"
+              href="/notifications"
+              onClick={() => setOpen(false)}
+              className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
             >
-              <span>{role === "customer" ? "Go to Customer Workspace" : "View All Quotes"}</span>
-              <ExternalLink className="h-3 w-3" />
+              <span>View All Notifications</span>
+              <ExternalLink className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
@@ -182,3 +197,5 @@ export function NotificationsPopover({ role = "customer" }: { role?: "customer" 
     </div>
   );
 }
+
+export default NotificationsPopover;

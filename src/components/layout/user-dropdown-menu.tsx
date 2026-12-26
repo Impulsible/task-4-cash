@@ -89,6 +89,7 @@ export function UserDropdownMenu({
 
   return (
     <div className="relative" ref={dropdownRef}>
+      {/* Trigger Button */}
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
@@ -120,9 +121,19 @@ export function UserDropdownMenu({
         <ChevronDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 hidden xs:block" />
       </button>
 
+      {/* Mobile Backdrop Overlay */}
       {open && (
-        <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-72 max-w-72 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 py-2 z-50 animate-in fade-in-50 zoom-in-95 duration-100">
-          <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800">
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/30 dark:bg-black/50 backdrop-blur-xs sm:hidden"
+          onClick={() => setOpen(false)}
+        />
+      )}
+
+      {/* Centralized Dropdown Menu */}
+      {open && (
+        <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:absolute sm:right-0 sm:top-full mt-2 sm:w-72 max-w-sm sm:max-w-72 mx-auto sm:mx-0 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 py-2 z-50 animate-in fade-in-50 zoom-in-95 duration-100">
+          {/* User Info Header */}
+          <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
             <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
               {userName}
             </p>
@@ -132,7 +143,7 @@ export function UserDropdownMenu({
               </p>
             )}
 
-            <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+            <div className="mt-2.5 flex items-center gap-1.5 flex-wrap">
               <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                 <UserCheck className="w-3 h-3" />
                 <span>{isArtisan ? "Artisan Mode" : "Customer Mode"}</span>
@@ -147,11 +158,12 @@ export function UserDropdownMenu({
             </div>
           </div>
 
-          <div className="py-1">
+          {/* Navigation Links */}
+          <div className="py-1.5">
             <Link
               href="/profile"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              className="flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
             >
               <User className="w-4 h-4 text-slate-400" />
               <span>View Profile</span>
@@ -160,16 +172,16 @@ export function UserDropdownMenu({
             <Link
               href={isArtisan ? "/dashboard" : "/tasker/dashboard"}
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              className="flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
             >
               <Briefcase className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>{isArtisan ? "Switch to Customer Mode" : "Switch to Artisan Workspace"}</span>
+              <span>{isArtisan ? "Switch to Customer View" : "Switch to Artisan Workspace"}</span>
             </Link>
 
             <Link
               href="/settings"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              className="flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
             >
               <Settings className="w-4 h-4 text-slate-400" />
               <span>Settings & Privacy</span>
@@ -178,19 +190,20 @@ export function UserDropdownMenu({
             <Link
               href="/help"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              className="flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
             >
               <HelpCircle className="w-4 h-4 text-slate-400" />
               <span>Help & Support</span>
             </Link>
           </div>
 
-          <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
+          {/* Logout Action */}
+          <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
               onClick={handleLogout}
               disabled={isPending}
-              className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors text-left cursor-pointer"
+              className="w-full flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors text-left cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               <span>{isPending ? "Logging out..." : "Log out"}</span>
