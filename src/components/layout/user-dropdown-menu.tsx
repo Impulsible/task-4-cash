@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
 import * as React from "react";
@@ -14,11 +13,10 @@ import {
   LogOut,
   ChevronDown,
   CheckCircle2,
-  AlertCircle,
-  Sparkles,
+  Bell,
 } from "lucide-react";
 
-interface UserDropdownMenuProps {
+export interface UserDropdownMenuProps {
   user: {
     id: string;
     name?: string | null;
@@ -27,17 +25,18 @@ interface UserDropdownMenuProps {
   };
   mode?: "customer" | "tasker";
   isVerified?: boolean;
+  unreadNotificationsCount?: number;
 }
 
 export function UserDropdownMenu({
   user,
   mode = "customer",
   isVerified = false,
-}: UserDropdownMenuProps) {
+  unreadNotificationsCount = 0,
+}: UserDropdownMenuProps): React.JSX.Element {
   const [isOpen, setIsOpen] = React.useState(false);
   const dropdownRef = React.useRef<HTMLDivElement>(null);
 
-  // Close dropdown when clicking outside
   React.useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (
@@ -47,8 +46,18 @@ export function UserDropdownMenu({
         setIsOpen(false);
       }
     }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    }
+
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const initials = user.name
@@ -69,11 +78,11 @@ export function UserDropdownMenu({
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="flex items-center gap-2.5 p-1 sm:pl-2 sm:pr-3 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700 cursor-pointer focus:outline-none"
+        className="flex items-center gap-2 p-1 sm:pl-2 sm:pr-3 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500"
         aria-expanded={isOpen}
         aria-haspopup="true"
+        aria-label="User account menu"
       >
-        {/* Avatar with status indicator */}
         <div className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden bg-slate-900 dark:bg-emerald-700 text-white font-black text-xs flex items-center justify-center shrink-0 ring-2 ring-emerald-500/20 shadow-xs">
           {user.image ? (
             <Image
@@ -94,7 +103,6 @@ export function UserDropdownMenu({
           )}
         </div>
 
-        {/* User Info Label */}
         <div className="hidden md:flex flex-col text-left">
           <span className="text-xs font-bold text-slate-900 dark:text-white truncate max-w-28 leading-tight">
             {firstName}
@@ -111,11 +119,18 @@ export function UserDropdownMenu({
         />
       </button>
 
-      {/* DROPDOWN MENU */}
+      {/* MOBILE BACKDROP (< sm screens) */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-72 origin-top-right rounded-2xl bg-white dark:bg-slate-900 shadow-xl border border-slate-200/80 dark:border-slate-800 py-2 z-50 animate-in fade-in zoom-in-95 duration-100">
-          {/* User Info Header Card */}
-          <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/30 dark:bg-black/50 backdrop-blur-xs sm:hidden"
+          onClick={() => setIsOpen(false)}
+        />
+      )}
+
+      {/* DROPDOWN MENU CARD */}
+      {isOpen && (
+        <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:absolute sm:right-0 sm:top-full mt-2 sm:w-72 max-w-sm sm:max-w-72 mx-auto sm:mx-0 rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200/80 dark:border-slate-800 py-2 z-50 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-100">
+          <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
             <div className="flex items-center gap-3">
               <div className="relative w-11 h-11 rounded-full overflow-hidden bg-slate-900 dark:bg-emerald-700 text-white font-black text-sm flex items-center justify-center shrink-0 ring-2 ring-emerald-500/30">
                 {user.image ? (
@@ -157,7 +172,6 @@ export function UserDropdownMenu({
             </div>
           </div>
 
-          {/* Nav Links */}
           <div className="px-2 py-1.5 space-y-0.5">
             <Link
               href="/profile"
@@ -178,6 +192,22 @@ export function UserDropdownMenu({
             </Link>
 
             <Link
+              href="/notifications"
+              onClick={() => setIsOpen(false)}
+              className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <div className="flex items-center gap-2.5">
+                <Bell className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Notifications</span>
+              </div>
+              {unreadNotificationsCount > 0 && (
+                <span className="min-w-4.5 h-4.5 px-1 flex items-center justify-center text-[10px] font-black rounded-full bg-emerald-600 text-white">
+                  {unreadNotificationsCount > 9 ? "9+" : unreadNotificationsCount}
+                </span>
+              )}
+            </Link>
+
+            <Link
               href="/profile#verification"
               onClick={() => setIsOpen(false)}
               className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
@@ -189,7 +219,7 @@ export function UserDropdownMenu({
               {isVerified ? (
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
               ) : (
-                <span className="text-[10px] font-bold text-amber-600 bg-amber-50 dark:bg-amber-950 px-1.5 py-0.5 rounded-md">
+                <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950 px-1.5 py-0.5 rounded-md">
                   Pending
                 </span>
               )}
@@ -205,7 +235,6 @@ export function UserDropdownMenu({
             </Link>
           </div>
 
-          {/* Sign Out Action */}
           <div className="border-t border-slate-100 dark:border-slate-800 pt-1.5 px-2">
             <form action={logoutAction}>
               <button
@@ -222,3 +251,5 @@ export function UserDropdownMenu({
     </div>
   );
 }
+
+export default UserDropdownMenu;

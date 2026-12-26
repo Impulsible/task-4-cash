@@ -6,8 +6,9 @@ import { Task4CashLogo } from "@/components/brand/task-4-cash-logo";
 import { ModeSwitcher } from "@/components/layout/mode-switcher";
 import { NotificationsPopover } from "@/components/layout/notifications-popover";
 import { UserDropdownMenu } from "@/components/layout/user-dropdown-menu";
+import { getUnreadNotificationCount } from "@/actions/notifications";
 import { db } from "@/db";
-import { userVerifications, tasks, notifications } from "@/db/schema";
+import { userVerifications, tasks } from "@/db/schema";
 import { eq, and, ne, count } from "drizzle-orm";
 
 async function CustomerHeaderAsync() {
@@ -39,8 +40,8 @@ async function CustomerHeaderAsync() {
     );
   }
 
-  // Fetch all header metrics in 1 single concurrent batch
-  const [ninRes, notifRes, tasksRes] = await Promise.allSettled([
+  // Parallel database calls
+  const [ninRes, unreadCount, tasksRes] = await Promise.all([
     db
       .select({ id: userVerifications.id })
       .from(userVerifications)
@@ -48,16 +49,12 @@ async function CustomerHeaderAsync() {
         and(
           eq(userVerifications.userId, user.id),
           eq(userVerifications.documentType, "NIN"),
-          eq(userVerifications.status, "approved"),
-        ),
+          eq(userVerifications.status, "approved")
+        )
       )
-      .limit(1),
-    db
-      .select({ total: count() })
-      .from(notifications)
-      .where(
-        and(eq(notifications.userId, user.id), eq(notifications.isRead, false)),
-      ),
+      .limit(1)
+      .catch(() => []),
+    getUnreadNotificationCount(user.id, "customer"),
     db
       .select({ total: count() })
       .from(tasks)
@@ -65,16 +62,14 @@ async function CustomerHeaderAsync() {
         and(
           eq(tasks.customerId, user.id),
           ne(tasks.status, "cancelled"),
-          ne(tasks.status, "completed"),
-        ),
-      ),
+          ne(tasks.status, "completed")
+        )
+      )
+      .catch(() => [{ total: 0 }]),
   ]);
 
-  const isVerified = ninRes.status === "fulfilled" && ninRes.value.length > 0;
-  const unreadCount =
-    notifRes.status === "fulfilled" ? Number(notifRes.value[0]?.total ?? 0) : 0;
-  const activeTasksCount =
-    tasksRes.status === "fulfilled" ? Number(tasksRes.value[0]?.total ?? 0) : 0;
+  const isVerified = Array.isArray(ninRes) && ninRes.length > 0;
+  const activeTasksCount = Number(tasksRes[0]?.total ?? 0);
 
   return (
     <>
@@ -99,23 +94,24 @@ async function CustomerHeaderAsync() {
             user={user}
             mode="customer"
             isVerified={isVerified}
+            unreadNotificationsCount={unreadCount}
           />
         </div>
       </div>
 
-      {/* Mobile Sub-Header */}
-      <div className="sm:hidden flex items-center justify-between border-t border-slate-100 dark:border-slate-800 px-3.5 py-1.5 bg-white dark:bg-slate-900 gap-2 min-w-0">
+      {/* Mobile Sub-Header: Balanced spacing with generous margins */}
+      <div className="sm:hidden flex items-center justify-between border-t border-slate-100 dark:border-slate-800 px-4 py-2 bg-white dark:bg-slate-900 gap-2.5 min-w-0">
         <div className="shrink-0">
           <ModeSwitcher currentMode="customer" />
         </div>
 
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 px-2.5 py-1 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/80 hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0 shadow-2xs"
         >
           <span>My Tasks</span>
           {activeTasksCount > 0 && (
-            <span className="flex items-center justify-center min-w-4.5 h-4.5 px-1 text-[10px] font-black rounded-full bg-emerald-600 text-white shrink-0">
+            <span className="flex items-center justify-center min-w-4.5 h-4.5 px-1 text-[10px] font-black rounded-full bg-emerald-700 text-white shrink-0 shadow-2xs">
               {activeTasksCount}
             </span>
           )}
@@ -128,7 +124,7 @@ async function CustomerHeaderAsync() {
 export function CustomerHeader() {
   return (
     <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 transition-colors">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <Suspense
           fallback={
             <div className="flex items-center justify-between h-14 sm:h-16">
