@@ -81,41 +81,42 @@ export function RegisterForm({
 
   return (
     <div className="space-y-4">
-      {/* Role Pill Switcher */}
-      <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
+      {/* Role Pill Switcher - Responsive labels to prevent uneven line wrapping on mobile */}
+      <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
         <button
           type="button"
           onClick={() => setRole('customer')}
-          className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+          className={`py-2.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
             role === 'customer'
               ? 'bg-white text-slate-900 shadow-sm border border-slate-200'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <UserCheck className={`w-3.5 h-3.5 ${role === 'customer' ? 'text-emerald-600' : 'text-slate-500'}`} />
-          <span>Hire (Customer)</span>
+          <UserCheck className={`w-3.5 h-3.5 shrink-0 ${role === 'customer' ? 'text-emerald-600' : 'text-slate-500'}`} />
+          <span className="truncate">Hire <span className="hidden xs:inline">(Customer)</span></span>
         </button>
+
         <button
           type="button"
           onClick={() => setRole('tasker')}
-          className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+          className={`py-2.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
             role === 'tasker'
               ? 'bg-white text-slate-900 shadow-sm border border-slate-200'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Briefcase className={`w-3.5 h-3.5 ${role === 'tasker' ? 'text-emerald-600' : 'text-slate-500'}`} />
-          <span>Work (Tasker / Artisan)</span>
+          <Briefcase className={`w-3.5 h-3.5 shrink-0 ${role === 'tasker' ? 'text-emerald-600' : 'text-slate-500'}`} />
+          <span className="truncate">Work <span className="hidden xs:inline">(Tasker)</span></span>
         </button>
       </div>
 
       {/* Role Context Hint */}
-      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-xs text-slate-600 flex items-start gap-2">
+      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-xs text-slate-600 flex items-start gap-2.5 leading-relaxed">
         {role === 'customer' ? (
           <>
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <span>
-              Post tasks for free and hire verified Lagos artisans with <strong>100% Escrow Protection</strong>.
+              Post tasks for free and hire verified artisans with <strong>100% Escrow Protection</strong>.
             </span>
           </>
         ) : (
@@ -131,7 +132,7 @@ export function RegisterForm({
       {/* Form Fields */}
       <form onSubmit={handleSubmit} className="space-y-3.5">
         {error && (
-          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold text-center">
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold text-center animate-in fade-in duration-200">
             {error}
           </div>
         )}
@@ -153,7 +154,7 @@ export function RegisterForm({
             required
             autoComplete="name"
             placeholder={role === 'tasker' ? 'e.g. Chukwudi Emmanuel (Electrician)' : 'e.g. Adebayo Ogunlesi'}
-            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50/70 text-slate-900 placeholder:text-slate-400 text-sm focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50/70 text-slate-900 placeholder:text-slate-400 text-base sm:text-sm focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
           />
         </div>
 
@@ -172,7 +173,7 @@ export function RegisterForm({
             required
             autoComplete="email"
             placeholder="yourname@example.com"
-            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50/70 text-slate-900 placeholder:text-slate-400 text-sm focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50/70 text-slate-900 placeholder:text-slate-400 text-base sm:text-sm focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
           />
         </div>
 
@@ -192,10 +193,11 @@ export function RegisterForm({
               id="phone"
               name="phone"
               type="tel"
+              inputMode="tel"
               required
               autoComplete="tel"
               placeholder="801 234 5678"
-              className="w-full px-3 py-2.5 text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none bg-transparent rounded-r-xl"
+              className="w-full px-3 py-2.5 text-slate-900 placeholder:text-slate-400 text-base sm:text-sm focus:outline-none bg-transparent rounded-r-xl"
             />
           </div>
         </div>
@@ -219,12 +221,12 @@ export function RegisterForm({
                 minLength={8}
                 autoComplete="new-password"
                 placeholder="Min. 8 chars"
-                className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 bg-slate-50/70 text-slate-900 placeholder:text-slate-400 text-sm focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+                className="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-300 bg-slate-50/70 text-slate-900 placeholder:text-slate-400 text-base sm:text-sm focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1 cursor-pointer"
+                className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -249,12 +251,12 @@ export function RegisterForm({
                 minLength={8}
                 autoComplete="new-password"
                 placeholder="Repeat password"
-                className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 bg-slate-50/70 text-slate-900 placeholder:text-slate-400 text-sm focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
+                className="w-full pl-3.5 pr-11 py-2.5 rounded-xl border border-slate-300 bg-slate-50/70 text-slate-900 placeholder:text-slate-400 text-base sm:text-sm focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1 cursor-pointer"
+                className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
                 aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
               >
                 {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -268,8 +270,8 @@ export function RegisterForm({
           By continuing, you agree to Task 4 Cash&apos;s{' '}
           <Link href="/terms" className="text-emerald-700 font-bold hover:underline cursor-pointer">
             Terms of Service
-          </Link>
-          {' '}and{' '}
+          </Link>{' '}
+          and{' '}
           <Link href="/privacy" className="text-emerald-700 font-bold hover:underline cursor-pointer">
             Privacy Policy
           </Link>
@@ -297,7 +299,7 @@ export function RegisterForm({
       </form>
 
       {/* Switch Link */}
-      <div className="text-center pt-2">
+      <div className="text-center pt-1">
         <p className="text-xs text-slate-500 font-medium">
           Already have an account?{' '}
           <Link
@@ -311,3 +313,5 @@ export function RegisterForm({
     </div>
   );
 }
+
+export default RegisterForm;

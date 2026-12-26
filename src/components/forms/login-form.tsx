@@ -27,7 +27,7 @@ type LoginValues = z.infer<typeof loginSchema>;
 export function LoginForm() {
   const searchParams = useSearchParams();
   const rawReturnTo = searchParams?.get('returnTo') || searchParams?.get('redirect');
-  
+
   // Guard against redirecting back to login
   const returnTo = rawReturnTo && !rawReturnTo.includes('/login') ? rawReturnTo : null;
 
@@ -67,7 +67,6 @@ export function LoginForm() {
 
       setIsRedirecting(true);
 
-      // Determine proper landing page based on role
       const userRole = data.user?.role || data.role;
       let target = '/dashboard';
 
@@ -79,7 +78,6 @@ export function LoginForm() {
         target = '/tasker/dashboard';
       }
 
-      // Commit navigation
       window.location.assign(target);
     } catch {
       setServerError('An unexpected network error occurred. Please check your connection.');
@@ -89,6 +87,16 @@ export function LoginForm() {
 
   return (
     <div className="w-full">
+      {/* Welcome Back Header */}
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          Welcome back
+        </h1>
+        <p className="mt-1.5 text-sm text-slate-500">
+          Sign in to your account to manage your tasks and payouts.
+        </p>
+      </div>
+
       {serverError && (
         <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800 animate-in fade-in duration-200">
           <p className="font-bold">Login Failed</p>
@@ -215,7 +223,7 @@ export function LoginForm() {
         <span>100% Escrow Protected — Payouts release when work is approved</span>
       </div>
 
-      {/* Single, non-duplicated create account link */}
+      {/* Register Link */}
       <p className="mt-5 text-center text-xs text-slate-500 font-medium">
         Don&apos;t have an account yet?{' '}
         <Link
@@ -228,3 +236,4 @@ export function LoginForm() {
     </div>
   );
 }
+export default LoginForm;

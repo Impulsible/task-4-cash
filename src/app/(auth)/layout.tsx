@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { BrandLogo } from '@/components/brand/brand-logo';
 import { AuthCarousel } from '@/components/auth/auth-carousel';
+import { DynamicYear } from '@/components/ui/dynamic-year';
 
 export default function AuthLayout({
   children,
@@ -32,10 +33,10 @@ export default function AuthLayout({
           {children}
         </div>
 
-        {/* Bottom Clean Legal / Copyright Footer */}
+        {/* Bottom Clean Legal / Copyright Footer (Single Source of Truth) */}
         <footer className="w-full max-w-sm sm:max-w-md mx-auto pt-6 text-center text-xs text-slate-400">
           <p>
-            &copy; 2025 TASK 4 CASH Nigeria. Secure Escrow Marketplace.
+            &copy; <DynamicYear fallback={2025} /> TASK 4 CASH Nigeria. Secure Escrow Marketplace.
           </p>
         </footer>
       </main>
