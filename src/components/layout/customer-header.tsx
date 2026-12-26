@@ -24,7 +24,7 @@ async function HeaderUserAsync() {
     );
   }
 
-  // Run NIN check and unread notification count IN PARALLEL (1 DB roundtrip)
+  // Parallel database query: NIN verification & unread notification count
   const [ninRes, notifRes] = await Promise.allSettled([
     db
       .select({ id: userVerifications.id })
@@ -86,11 +86,11 @@ async function MyTasksBadgeAsync() {
   return (
     <Link
       href="/dashboard"
-      className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 px-3 py-1 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
+      className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 px-2.5 py-1 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors whitespace-nowrap shrink-0"
     >
       <span>My Tasks</span>
       {activeCount > 0 && (
-        <span className="flex items-center justify-center min-w-4.5 h-4.5 px-1 text-[10px] font-black rounded-full bg-emerald-600 text-white">
+        <span className="flex items-center justify-center min-w-4.5 h-4.5 px-1 text-[10px] font-black rounded-full bg-emerald-600 text-white shrink-0">
           {activeCount}
         </span>
       )}
@@ -103,6 +103,7 @@ export function CustomerHeader() {
     <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 transition-colors">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-4">
+          {/* Brand Logo & Desktop Switcher */}
           <div className="flex items-center gap-2 sm:gap-5 min-w-0 shrink-0">
             <Link
               href="/"
@@ -117,6 +118,7 @@ export function CustomerHeader() {
             </div>
           </div>
 
+          {/* Right Action Icons */}
           <Suspense
             fallback={
               <div className="flex items-center gap-2">
@@ -130,8 +132,11 @@ export function CustomerHeader() {
         </div>
       </div>
 
-      <div className="sm:hidden flex items-center justify-between border-t border-slate-100 dark:border-slate-800 px-4 py-1.5 bg-white dark:bg-slate-900">
-        <ModeSwitcher currentMode="customer" />
+      {/* MOBILE SUB-BAR: Spacious, unclustered layout */}
+      <div className="sm:hidden flex items-center justify-between border-t border-slate-100 dark:border-slate-800 px-3.5 py-1.5 bg-white dark:bg-slate-900 gap-2 min-w-0">
+        <div className="shrink-0">
+          <ModeSwitcher currentMode="customer" />
+        </div>
 
         <Suspense
           fallback={

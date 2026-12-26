@@ -8,6 +8,7 @@ import {
   ExternalLink,
   CheckCheck,
   Inbox,
+  ShieldCheck,
 } from "lucide-react";
 import {
   markAllNotificationsAsRead,
@@ -21,16 +22,27 @@ export interface NotificationsPopoverProps {
 }
 
 export function NotificationsPopover({
-  unreadCount: initialCount = 0,
+  role = "customer",
+  unreadCount = 0,
 }: NotificationsPopoverProps): React.JSX.Element {
   const [open, setOpen] = React.useState(false);
-  const [unreadCount, setUnreadCount] = React.useState(initialCount);
+
+  // Adjust state during render when unreadCount prop updates (React recommended pattern)
+  const [prevUnreadCount, setPrevUnreadCount] = React.useState(unreadCount);
+  const [count, setCount] = React.useState(unreadCount);
+
+  if (prevUnreadCount !== unreadCount) {
+    setPrevUnreadCount(unreadCount);
+    setCount(unreadCount);
+  }
+
   const [items, setItems] = React.useState<DBNotification[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [isPending, startTransition] = React.useTransition();
   const popoverRef = React.useRef<HTMLDivElement>(null);
 
-  // Load real notifications from database when bell is clicked
+  const isTasker = role === "tasker";
+
   const togglePopover = () => {
     const nextState = !open;
     setOpen(nextState);
@@ -67,7 +79,7 @@ export function NotificationsPopover({
   }, []);
 
   const handleMarkAllRead = () => {
-    setUnreadCount(0);
+    setCount(0);
     setItems((prev) => prev.map((item) => ({ ...item, isRead: true })));
     startTransition(async () => {
       try {
@@ -80,7 +92,7 @@ export function NotificationsPopover({
 
   return (
     <div className="relative" ref={popoverRef}>
-      {/* Bell Trigger */}
+      {/* Bell Trigger with Live Count Badge */}
       <button
         type="button"
         onClick={togglePopover}
@@ -89,14 +101,15 @@ export function NotificationsPopover({
         aria-expanded={open}
       >
         <Bell className="w-5 h-5" />
-        {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-4.5 h-4.5 px-1 bg-emerald-600 text-white text-[10px] font-black rounded-full ring-2 ring-white dark:ring-slate-900 shadow-sm">
-            {unreadCount > 9 ? "9+" : unreadCount}
+
+        {count > 0 && (
+          <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-4.5 h-4.5 px-1 bg-emerald-600 text-white text-[10px] font-black rounded-full ring-2 ring-white dark:ring-slate-900 shadow-sm z-10 pointer-events-none">
+            {count > 9 ? "9+" : count}
           </span>
         )}
       </button>
 
-      {/* Backdrop for Mobile */}
+      {/* Backdrop for Mobile (<sm) */}
       {open && (
         <div
           className="fixed inset-0 z-40 bg-slate-900/30 dark:bg-black/50 backdrop-blur-xs sm:hidden"
@@ -110,16 +123,16 @@ export function NotificationsPopover({
           <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
             <div className="flex items-center gap-2">
               <span className="text-xs font-black tracking-wider text-slate-800 dark:text-white uppercase">
-                Notifications
+                {isTasker ? "Artisan Alerts" : "Notifications"}
               </span>
-              {unreadCount > 0 && (
+              {count > 0 && (
                 <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                  {unreadCount} new
+                  {count} new
                 </span>
               )}
             </div>
 
-            {unreadCount > 0 && (
+            {count > 0 && (
               <button
                 type="button"
                 onClick={handleMarkAllRead}
@@ -156,7 +169,11 @@ export function NotificationsPopover({
                 >
                   <div className="flex items-start gap-3">
                     <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
-                      <ShoppingBag className="w-4 h-4" />
+                      {isTasker ? (
+                        <ShieldCheck className="w-4 h-4 text-blue-600" />
+                      ) : (
+                        <ShoppingBag className="w-4 h-4" />
+                      )}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug truncate">
