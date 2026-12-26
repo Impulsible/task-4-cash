@@ -23,7 +23,12 @@ export default function TaskerLayout({
     <div className="min-h-screen bg-slate-50 dark:bg-navy-950 flex flex-col antialiased text-navy-900 dark:text-slate-100">
       {/* Top Header Navigation */}
       <Suspense fallback={<NavSkeleton />}>
-        <TaskerNav />
+        <TaskerNav user={{
+          id: "",
+          name: undefined,
+          email: undefined,
+          image: undefined
+        }} />
       </Suspense>
 
       {/* Main Content */}
