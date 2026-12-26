@@ -1,14 +1,18 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
 import * as React from "react";
 import Link from "next/link";
 import {
   Bell,
+  Briefcase,
+  Clock,
+  ShieldCheck,
   ShoppingBag,
   ExternalLink,
   CheckCheck,
-  Inbox,
-  ShieldCheck,
+  CheckCircle2,
+  ArrowRight,
 } from "lucide-react";
 import {
   markAllNotificationsAsRead,
@@ -27,7 +31,7 @@ export function NotificationsPopover({
 }: NotificationsPopoverProps): React.JSX.Element {
   const [open, setOpen] = React.useState(false);
 
-  // Adjust state during render when unreadCount prop updates (React recommended pattern)
+  // Sync count directly during render if server prop updates (React recommended pattern)
   const [prevUnreadCount, setPrevUnreadCount] = React.useState(unreadCount);
   const [count, setCount] = React.useState(unreadCount);
 
@@ -43,22 +47,41 @@ export function NotificationsPopover({
 
   const isTasker = role === "tasker";
 
+  // Function to refresh notifications from database
+  const refreshNotifications = React.useCallback(async () => {
+    try {
+      const data = await getUserNotifications();
+      setItems(data.slice(0, 5));
+      const unreadTotal = data.filter((n) => !n.isRead).length;
+      setCount(unreadTotal);
+    } catch (err) {
+      console.error("Failed to load notifications:", err);
+    }
+  }, []);
+
+  // Background polling every 30 seconds for live notification updates
+  React.useEffect(() => {
+    const interval = setInterval(() => {
+      refreshNotifications();
+    }, 30000);
+
+    return () => clearInterval(interval);
+  }, [refreshNotifications]);
+
+  // Fetch when opening the popover dropdown
   const togglePopover = () => {
     const nextState = !open;
     setOpen(nextState);
 
     if (nextState) {
       setLoading(true);
-      getUserNotifications()
-        .then((data: DBNotification[]) => {
-          setItems(data.slice(0, 5));
-        })
-        .finally(() => {
-          setLoading(false);
-        });
+      refreshNotifications().finally(() => {
+        setLoading(false);
+      });
     }
   };
 
+  // Close when clicking outside or pressing Escape
   React.useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
@@ -70,6 +93,7 @@ export function NotificationsPopover({
         setOpen(false);
       }
     }
+
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
@@ -85,14 +109,14 @@ export function NotificationsPopover({
       try {
         await markAllNotificationsAsRead();
       } catch (err) {
-        console.error("Failed to mark read:", err);
+        console.error("Failed to mark notifications as read:", err);
       }
     });
   };
 
   return (
-    <div className="relative" ref={popoverRef}>
-      {/* Bell Trigger with Live Count Badge */}
+    <div className="relative inline-block" ref={popoverRef}>
+      {/* NOTIFICATION TRIGGER BUTTON WITH LIVE BADGE */}
       <button
         type="button"
         onClick={togglePopover}
@@ -103,13 +127,13 @@ export function NotificationsPopover({
         <Bell className="w-5 h-5" />
 
         {count > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-4.5 h-4.5 px-1 bg-emerald-600 text-white text-[10px] font-black rounded-full ring-2 ring-white dark:ring-slate-900 shadow-sm z-10 pointer-events-none">
+          <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-4.5 h-4.5 px-1 bg-emerald-600 text-white text-[10px] font-black rounded-full ring-2 ring-white dark:ring-slate-900 shadow-sm z-10 pointer-events-none animate-in fade-in zoom-in duration-200">
             {count > 9 ? "9+" : count}
           </span>
         )}
       </button>
 
-      {/* Backdrop for Mobile (<sm) */}
+      {/* MOBILE BACKDROP (< sm screens) */}
       {open && (
         <div
           className="fixed inset-0 z-40 bg-slate-900/30 dark:bg-black/50 backdrop-blur-xs sm:hidden"
@@ -117,10 +141,11 @@ export function NotificationsPopover({
         />
       )}
 
-      {/* Popover Card */}
+      {/* NOTIFICATIONS POPOVER CARD */}
       {open && (
         <div className="fixed inset-x-3 top-16 sm:inset-x-auto sm:absolute sm:right-0 sm:top-full mt-2 sm:w-80 max-w-sm sm:max-w-80 mx-auto sm:mx-0 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-50 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-100">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+          {/* Header */}
+          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60">
             <div className="flex items-center gap-2">
               <span className="text-xs font-black tracking-wider text-slate-800 dark:text-white uppercase">
                 {isTasker ? "Artisan Alerts" : "Notifications"}
@@ -145,6 +170,7 @@ export function NotificationsPopover({
             )}
           </div>
 
+          {/* Notifications List */}
           <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
             {loading ? (
               <div className="p-6 text-center text-xs text-slate-400">
@@ -152,9 +178,16 @@ export function NotificationsPopover({
               </div>
             ) : items.length === 0 ? (
               <div className="py-8 px-4 text-center">
-                <Inbox className="w-7 h-7 mx-auto text-slate-300 dark:text-slate-600 mb-1.5" />
-                <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  No notifications yet
+                <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+                </div>
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  All caught up!
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  {isTasker
+                    ? "You will be alerted here when customers quote or message you."
+                    : "You will be notified here when an artisan quotes on your task."}
                 </p>
               </div>
             ) : (
@@ -168,11 +201,13 @@ export function NotificationsPopover({
                   }`}
                 >
                   <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
                       {isTasker ? (
-                        <ShieldCheck className="w-4 h-4 text-blue-600" />
+                        <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      ) : item.type === "quote" ? (
+                        <Briefcase className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       ) : (
-                        <ShoppingBag className="w-4 h-4" />
+                        <ShoppingBag className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -186,10 +221,10 @@ export function NotificationsPopover({
                         <Link
                           href={item.link}
                           onClick={() => setOpen(false)}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 mt-1.5 transition-colors"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 mt-1.5 transition-colors"
                         >
                           <span>View Details</span>
-                          <span aria-hidden="true">&rarr;</span>
+                          <ArrowRight className="w-3 h-3" />
                         </Link>
                       )}
                     </div>
@@ -199,6 +234,7 @@ export function NotificationsPopover({
             )}
           </div>
 
+          {/* Footer View All Link */}
           <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/80 text-center">
             <Link
               href="/notifications"
