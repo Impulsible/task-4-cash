@@ -302,7 +302,7 @@ async function TaskerDashboardContent() {
                   />
                 </div>
               ) : (
-                <div className="flex h-14 w-14 sm:h-20 sm:w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-800 text-xl sm:text-2xl font-black text-white shadow-md ring-4 ring-emerald-500/15">
+                <div className="flex h-14 w-14 sm:h-20 sm:w-20 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-600 to-teal-800 text-xl sm:text-2xl font-black text-white shadow-md ring-4 ring-emerald-500/15">
                   {userInitial}
                 </div>
               )}
@@ -354,7 +354,7 @@ async function TaskerDashboardContent() {
               </div>
 
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <span className="font-semibold text-slate-700 dark:text-slate-300 truncate max-w-[140px] sm:max-w-none">
+                <span className="font-semibold text-slate-700 dark:text-slate-300 truncate max-w-35 sm:max-w-none">
                   {artisanCategory}
                 </span>
                 <span>•</span>
@@ -399,7 +399,7 @@ async function TaskerDashboardContent() {
       {/* ── 2. METRIC GRID ── */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
         {/* Metric 1: Escrow Vault */}
-        <div className="relative overflow-hidden rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-white to-emerald-50/40 p-3.5 sm:p-5 shadow-xs dark:border-emerald-500/20 dark:from-slate-900 dark:to-emerald-950/20">
+        <div className="relative overflow-hidden rounded-2xl border border-emerald-500/20 bg-linear-to-br from-white to-emerald-50/40 p-3.5 sm:p-5 shadow-xs dark:border-emerald-500/20 dark:from-slate-900 dark:to-emerald-950/20">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               In Escrow
@@ -563,7 +563,7 @@ async function TaskerDashboardContent() {
 
                 <div className="mt-4 space-y-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    <span className="flex items-center gap-1 truncate max-w-[140px] sm:max-w-none">
+                    <span className="flex items-center gap-1 truncate max-w-35 sm:max-w-none">
                       <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
                       {formatTaskLocation(job.city, job.state, job.locationType)}
                     </span>
@@ -805,7 +805,7 @@ async function TaskerDashboardContent() {
                 </div>
 
                 <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  <span className="flex items-center gap-1 truncate max-w-[130px] sm:max-w-none">
+                  <span className="flex items-center gap-1 truncate max-w-32.5 sm:max-w-none">
                     <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
                     {formatTaskLocation(task.city, task.state, task.locationType)}
                   </span>
@@ -829,7 +829,7 @@ async function TaskerDashboardContent() {
       </section>
 
       {/* ── 7. FINTECH ESCROW VAULT GUARANTEE BANNER ── */}
-      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 p-4 sm:p-6 lg:p-8 text-white shadow-lg">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-linear-to-br from-emerald-950 via-slate-900 to-slate-950 p-4 sm:p-6 lg:p-8 text-white shadow-lg">
         <div className="pointer-events-none absolute right-0 top-0 h-48 w-48 rounded-full bg-emerald-500/10 blur-2xl" />
 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

@@ -39,7 +39,7 @@ export default function TaskerLayout({
         {/* 1. Artisan Dashboard */}
         <Link
           href="/tasker/dashboard"
-          className="flex flex-col items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 min-h-[44px] min-w-[60px] justify-center"
+          className="flex flex-col items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 min-h-11 min-w-15 justify-center"
         >
           <LayoutDashboard className="w-5 h-5" />
           <span>Dashboard</span>
@@ -60,7 +60,7 @@ export default function TaskerLayout({
         {/* 3. Homepage */}
         <Link
           href="/"
-          className="flex flex-col items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white min-h-[44px] min-w-[60px] justify-center"
+          className="flex flex-col items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white min-h-11 min-w-15 justify-center"
         >
           <Globe className="w-5 h-5" />
           <span>Home</span>
