@@ -1,10 +1,10 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
+
 "use server";
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/db";
-import { notifications, tasks } from "@/db/schema";
+import { notifications } from "@/db/schema";
 import { eq, and, desc, count, sql } from "drizzle-orm";
 
 export interface DBNotification {
@@ -16,6 +16,25 @@ export interface DBNotification {
   link: string | null;
   createdAt: string;
   roleContext?: "customer" | "tasker" | "all";
+  artisanName?: string | null;
+  artisanImage?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+interface ApplicationRow extends Record<string, unknown> {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  artisanName: string | null;
+  artisanImage: string | null;
+  createdAt: string | Date;
+}
+
+interface AcceptedRow extends Record<string, unknown> {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  createdAt: string | Date;
 }
 
 export async function getUserNotifications(
@@ -75,6 +94,13 @@ export async function getUserNotifications(
           ? r.createdAt
           : new Date().toISOString();
 
+      // Extract artisan details if stored in metadata JSON
+      const metadata = (r.metadata || {}) as Record<string, unknown>;
+      const artisanName =
+        typeof metadata.artisanName === "string" ? metadata.artisanName : null;
+      const artisanImage =
+        typeof metadata.artisanImage === "string" ? metadata.artisanImage : null;
+
       resultList.push({
         id: String(r.id),
         title: String(r.title ?? "Notification"),
@@ -84,77 +110,128 @@ export async function getUserNotifications(
         link,
         createdAt,
         roleContext: "all",
+        artisanName,
+        artisanImage,
+        metadata: Object.keys(metadata).length > 0 ? metadata : null,
       });
     }
   } catch (error) {
     console.error("Failed to query notifications table:", error);
   }
 
-  // 2. CUSTOMER: Fetch pending task applications (offers awaiting review)
+  // 2. CUSTOMER: Fetch pending task applications / bids with Artisan Name and Image
   if (role === "customer" || !role || role === "all") {
+    let customerRows: ApplicationRow[] = [];
+
+    // Attempt A: task_applications table with applicant_id
     try {
-      const offersRes = await db.execute<{
-        id: string;
-        taskId: string;
-        taskTitle: string;
-        createdAt: string | Date;
-      }>(sql`
+      const res = await db.execute<ApplicationRow>(sql`
         SELECT 
           ta.id::text AS "id",
           t.id::text AS "taskId",
           t.title AS "taskTitle",
+          COALESCE(u.name, 'An Artisan') AS "artisanName",
+          u.image AS "artisanImage",
           COALESCE(ta.created_at, t.updated_at, NOW()) AS "createdAt"
         FROM task_applications ta
         JOIN tasks t ON t.id = ta.task_id
-        WHERE t.customer_id = ${userId}
+        LEFT JOIN users u ON u.id = ta.applicant_id
+        WHERE t.customer_id = ${userId}::uuid
           AND ta.status = 'pending'
         ORDER BY "createdAt" DESC
-        LIMIT 5
+        LIMIT 10
       `);
-
-      const rows = Array.isArray(offersRes)
-        ? offersRes
-        : (offersRes as { rows?: Array<{ id: string; taskId: string; taskTitle: string; createdAt: string | Date }> })?.rows || [];
-
-      for (const row of rows) {
-        const alreadyExists = resultList.some(
-          (n) => n.link?.includes(row.taskId) || n.id === `app-${row.id}`
-        );
-
-        if (!alreadyExists) {
-          const createdAt =
-            row.createdAt instanceof Date
-              ? row.createdAt.toISOString()
-              : typeof row.createdAt === "string"
-              ? row.createdAt
-              : new Date().toISOString();
-
-          resultList.unshift({
-            id: `app-${row.id}`,
-            title: "Artisans have submitted quotes!",
-            message: `Quotes ready for: "${row.taskTitle}". Review offers now.`,
-            type: "quote_received",
-            isRead: false,
-            link: `/tasks/${row.taskId}`,
-            createdAt,
-            roleContext: "customer",
-          });
+      customerRows = (Array.isArray(res) ? res : (res as { rows?: ApplicationRow[] })?.rows || []) as ApplicationRow[];
+    } catch {
+      // Attempt B: task_applications with text customer_id
+      try {
+        const res = await db.execute<ApplicationRow>(sql`
+          SELECT 
+            ta.id::text AS "id",
+            t.id::text AS "taskId",
+            t.title AS "taskTitle",
+            COALESCE(u.name, 'An Artisan') AS "artisanName",
+            u.image AS "artisanImage",
+            COALESCE(ta.created_at, t.updated_at, NOW()) AS "createdAt"
+          FROM task_applications ta
+          JOIN tasks t ON t.id = ta.task_id
+          LEFT JOIN users u ON u.id = ta.tasker_id
+          WHERE t.customer_id = ${userId}
+            AND ta.status = 'pending'
+          ORDER BY "createdAt" DESC
+          LIMIT 10
+        `);
+        customerRows = (Array.isArray(res) ? res : (res as { rows?: ApplicationRow[] })?.rows || []) as ApplicationRow[];
+      } catch {
+        // Attempt C: fallback to bids table
+        try {
+          const res = await db.execute<ApplicationRow>(sql`
+            SELECT 
+              b.id::text AS "id",
+              t.id::text AS "taskId",
+              t.title AS "taskTitle",
+              COALESCE(u.name, 'An Artisan') AS "artisanName",
+              u.image AS "artisanImage",
+              COALESCE(b.created_at, t.updated_at, NOW()) AS "createdAt"
+            FROM bids b
+            JOIN tasks t ON t.id = b.task_id
+            LEFT JOIN users u ON u.id = b.tasker_id
+            WHERE t.customer_id = ${userId}::uuid
+              AND b.status = 'pending'
+            ORDER BY "createdAt" DESC
+            LIMIT 10
+          `);
+          customerRows = (Array.isArray(res) ? res : (res as { rows?: ApplicationRow[] })?.rows || []) as ApplicationRow[];
+        } catch {
+          customerRows = [];
         }
       }
-    } catch {
-      // Safe fallback if table structure is still migrating
+    }
+
+    for (const row of customerRows) {
+      const alreadyExists = resultList.some(
+        (n) => n.id === `app-${row.id}` || n.link?.includes(row.taskId)
+      );
+
+      if (!alreadyExists) {
+        const createdAt =
+          row.createdAt instanceof Date
+            ? row.createdAt.toISOString()
+            : typeof row.createdAt === "string"
+            ? row.createdAt
+            : new Date().toISOString();
+
+        const artisanDisplayName = row.artisanName?.trim() || "An artisan";
+
+        resultList.unshift({
+          id: `app-${row.id}`,
+          title: `New Quote from ${artisanDisplayName}`,
+          message: `${artisanDisplayName} submitted an offer for "${row.taskTitle}". Click to review their proposal.`,
+          type: "quote_received",
+          isRead: false,
+          link: `/tasks/${row.taskId}`,
+          createdAt,
+          roleContext: "customer",
+          artisanName: row.artisanName,
+          artisanImage: row.artisanImage,
+          metadata: {
+            taskId: row.taskId,
+            taskTitle: row.taskTitle,
+            artisanName: row.artisanName,
+            artisanImage: row.artisanImage,
+          },
+        });
+      }
     }
   }
 
   // 3. ARTISAN: Fetch accepted jobs
   if (role === "tasker" || role === "all") {
+    let acceptedRows: AcceptedRow[] = [];
+
+    // Attempt A: task_applications table
     try {
-      const acceptedRes = await db.execute<{
-        id: string;
-        taskId: string;
-        taskTitle: string;
-        createdAt: string | Date;
-      }>(sql`
+      const res = await db.execute<AcceptedRow>(sql`
         SELECT 
           ta.id::text AS "id",
           t.id::text AS "taskId",
@@ -162,40 +239,59 @@ export async function getUserNotifications(
           COALESCE(ta.created_at, t.updated_at, NOW()) AS "createdAt"
         FROM task_applications ta
         JOIN tasks t ON t.id = ta.task_id
-        WHERE (ta.applicant_id = ${userId} OR ta.tasker_id = ${userId})
+        WHERE ta.applicant_id = ${userId}::uuid
           AND ta.status = 'accepted'
         ORDER BY "createdAt" DESC
         LIMIT 5
       `);
-
-      const rows = Array.isArray(acceptedRes)
-        ? acceptedRes
-        : (acceptedRes as { rows?: Array<{ id: string; taskId: string; taskTitle: string; createdAt: string | Date }> })?.rows || [];
-
-      for (const row of rows) {
-        const alreadyExists = resultList.some((n) => n.id === `artisan-${row.id}`);
-        if (!alreadyExists) {
-          const createdAt =
-            row.createdAt instanceof Date
-              ? row.createdAt.toISOString()
-              : typeof row.createdAt === "string"
-              ? row.createdAt
-              : new Date().toISOString();
-
-          resultList.unshift({
-            id: `artisan-${row.id}`,
-            title: "Quote Accepted! You're Hired 🎉",
-            message: `Your quote for "${row.taskTitle}" was accepted. Escrow is funded.`,
-            type: "quote_accepted",
-            isRead: false,
-            link: `/tasker/dashboard`,
-            createdAt,
-            roleContext: "tasker",
-          });
-        }
-      }
+      acceptedRows = (Array.isArray(res) ? res : (res as { rows?: AcceptedRow[] })?.rows || []) as AcceptedRow[];
     } catch {
-      // Safe fallback
+      // Attempt B: bids table
+      try {
+        const res = await db.execute<AcceptedRow>(sql`
+          SELECT 
+            b.id::text AS "id",
+            t.id::text AS "taskId",
+            t.title AS "taskTitle",
+            COALESCE(b.created_at, t.updated_at, NOW()) AS "createdAt"
+          FROM bids b
+          JOIN tasks t ON t.id = b.task_id
+          WHERE b.tasker_id = ${userId}::uuid
+            AND b.status = 'accepted'
+          ORDER BY "createdAt" DESC
+          LIMIT 5
+        `);
+        acceptedRows = (Array.isArray(res) ? res : (res as { rows?: AcceptedRow[] })?.rows || []) as AcceptedRow[];
+      } catch {
+        acceptedRows = [];
+      }
+    }
+
+    for (const row of acceptedRows) {
+      const alreadyExists = resultList.some((n) => n.id === `artisan-${row.id}`);
+      if (!alreadyExists) {
+        const createdAt =
+          row.createdAt instanceof Date
+            ? row.createdAt.toISOString()
+            : typeof row.createdAt === "string"
+            ? row.createdAt
+            : new Date().toISOString();
+
+        resultList.unshift({
+          id: `artisan-${row.id}`,
+          title: "Quote Accepted! You're Hired 🎉",
+          message: `Your quote for "${row.taskTitle}" was accepted. Escrow is funded.`,
+          type: "quote_accepted",
+          isRead: false,
+          link: `/tasker/dashboard`,
+          createdAt,
+          roleContext: "tasker",
+          metadata: {
+            taskId: row.taskId,
+            taskTitle: row.taskTitle,
+          },
+        });
+      }
     }
   }
 
@@ -228,14 +324,14 @@ export async function getUnreadNotificationCount(
       );
     let unreadTotal = Number(notifCountRes?.total ?? 0);
 
-    // 2. Customer pending quote offers
+    // 2. Customer pending quote offers count
     if (role === "customer" || !role) {
       try {
         const offerRes = await db.execute<{ total: number }>(sql`
           SELECT COUNT(*)::int AS "total"
           FROM task_applications ta
           JOIN tasks t ON t.id = ta.task_id
-          WHERE t.customer_id = ${userId}
+          WHERE t.customer_id = ${userId}::uuid
             AND ta.status = 'pending'
         `);
         const rows = Array.isArray(offerRes)
@@ -244,14 +340,27 @@ export async function getUnreadNotificationCount(
         const pendingOffers = Number(rows[0]?.total ?? 0);
         unreadTotal = Math.max(unreadTotal, pendingOffers);
       } catch {
-        // Safe fallback
+        try {
+          const offerRes = await db.execute<{ total: number }>(sql`
+            SELECT COUNT(*)::int AS "total"
+            FROM bids b
+            JOIN tasks t ON t.id = b.task_id
+            WHERE t.customer_id = ${userId}::uuid
+              AND b.status = 'pending'
+          `);
+          const rows = Array.isArray(offerRes)
+            ? offerRes
+            : (offerRes as { rows?: Array<{ total: number }> })?.rows || [];
+          const pendingOffers = Number(rows[0]?.total ?? 0);
+          unreadTotal = Math.max(unreadTotal, pendingOffers);
+        } catch {}
       }
     } else if (role === "tasker") {
       try {
         const artisanRes = await db.execute<{ total: number }>(sql`
           SELECT COUNT(*)::int AS "total"
           FROM task_applications ta
-          WHERE (ta.applicant_id = ${userId} OR ta.tasker_id = ${userId})
+          WHERE ta.applicant_id = ${userId}::uuid
             AND ta.status = 'accepted'
         `);
         const rows = Array.isArray(artisanRes)
@@ -259,9 +368,7 @@ export async function getUnreadNotificationCount(
           : (artisanRes as { rows?: Array<{ total: number }> })?.rows || [];
         const acceptedTotal = Number(rows[0]?.total ?? 0);
         unreadTotal = Math.max(unreadTotal, acceptedTotal);
-      } catch {
-        // Safe fallback
-      }
+      } catch {}
     }
 
     return unreadTotal;

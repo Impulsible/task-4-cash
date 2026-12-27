@@ -1,4 +1,3 @@
-
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -27,12 +26,16 @@ function extractRows(result: unknown): Record<string, unknown>[] {
 
 function SettingsSkeleton() {
   return (
-    <div className="min-h-screen bg-slate-50/70 p-6 animate-pulse dark:bg-navy-950">
-      <div className="mx-auto max-w-6xl space-y-4">
-        <div className="h-8 w-48 rounded bg-slate-200 dark:bg-navy-800" />
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="h-64 rounded-xl bg-white p-6 shadow-xs lg:col-span-4 dark:bg-navy-900" />
-          <div className="h-96 rounded-xl bg-white p-6 shadow-xs lg:col-span-8 dark:bg-navy-900" />
+    <div className="min-h-screen bg-slate-50/70 p-3.5 sm:p-6 lg:p-8 animate-pulse dark:bg-slate-950">
+      <div className="mx-auto max-w-6xl space-y-4 sm:space-y-6">
+        <div className="space-y-2">
+          <div className="h-4 w-32 rounded-full bg-slate-200 dark:bg-slate-800" />
+          <div className="h-8 w-64 rounded-lg bg-slate-200 dark:bg-slate-800" />
+          <div className="h-4 w-96 max-w-full rounded bg-slate-100 dark:bg-slate-800/60" />
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12">
+          <div className="h-20 sm:h-64 rounded-2xl bg-white p-4 shadow-xs lg:col-span-4 dark:bg-slate-900" />
+          <div className="h-96 rounded-2xl bg-white p-4 shadow-xs lg:col-span-8 dark:bg-slate-900" />
         </div>
       </div>
     </div>

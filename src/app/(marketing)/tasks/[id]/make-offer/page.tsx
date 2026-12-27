@@ -1,454 +1,628 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-import { Suspense } from "react";
-import { notFound, redirect } from "next/navigation";
+import React, { Suspense } from "react";
 import Link from "next/link";
-import type { Metadata } from "next";
-import { connection } from "next/server";
+import { notFound, redirect } from "next/navigation";
+import { Metadata } from "next";
 import { db } from "@/db";
-import { users } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
-import { format } from "date-fns";
+import { getCurrentUser } from "@/lib/auth/session";
+import { sql } from "drizzle-orm";
 import {
   ArrowLeft,
+  AlertTriangle,
   ShieldCheck,
-  AlertCircle,
-  CheckCircle2,
+  Lock,
+  MessageSquare,
   Sparkles,
+  Pencil,
   FileText,
+  Clock,
   MapPin,
   Calendar,
 } from "lucide-react";
-import { getCurrentUser } from "@/lib/auth/session";
-import { formatTaskLocation } from "@/lib/formatters/location";
-import { MakeOfferForm } from "./make-offer-form";
+import { MakeOfferForm } from "@/components/tasks/make-offer-form";
 import { TaskMediaGallery } from "@/components/tasks/task-media-gallery";
+
+export interface TaskForOffer {
+  id: string;
+  customerId: string;
+  title: string;
+  description: string;
+  budgetMin?: number;
+  budgetMax?: number;
+  budget?: number;
+  budgetType?: string;
+  locationType?: string;
+  state?: string;
+  city?: string;
+  lga?: string;
+  status: string;
+  dueDate?: string | null;
+  urgency?: string;
+  mediaUrls?: string[];
+  createdAt: string;
+}
+
+export interface ExistingOffer {
+  id: string;
+  taskId: string;
+  taskerId: string;
+  proposedPrice: number;
+  currency: string;
+  proposal: string;
+  estimatedDuration: string;
+  status: string;
+  createdAt: string;
+}
+
+interface PageProps {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/**
- * Universal dynamic amount parser.
- * Preserves exact 1:1 Naira input without dividing or multiplying.
- */
-function toNaira(amount: number | string | null | undefined): number {
-  if (amount == null) return 0;
-  if (typeof amount === "number") {
-    return isNaN(amount) || amount <= 0 ? 0 : Math.round(amount);
+function extractRows<T = Record<string, unknown>>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  if (
+    result &&
+    typeof result === "object" &&
+    "rows" in result &&
+    Array.isArray((result as { rows: unknown }).rows)
+  ) {
+    return (result as { rows: T[] }).rows;
   }
-  const str = String(amount).trim().toLowerCase().replace(/[₦$£€,\s]/g, "");
-  if (!str) return 0;
-  if (str.endsWith("k")) {
-    const base = parseFloat(str.replace(/k/g, ""));
-    return isNaN(base) ? 0 : Math.round(base * 1000);
-  }
-  if (str.endsWith("m")) {
-    const base = parseFloat(str.replace(/m/g, ""));
-    return isNaN(base) ? 0 : Math.round(base * 1000000);
-  }
-  const num = parseFloat(str);
-  return isNaN(num) || num <= 0 ? 0 : Math.round(num);
+  return [];
 }
 
-function formatNaira(amount: number | string | null | undefined): string {
-  if (amount == null) return "₦0";
-  const num = toNaira(amount);
-  if (num <= 0) return "₦0";
+function formatCurrency(amount?: number | null): string {
+  if (amount === undefined || amount === null || isNaN(amount)) return "₦0";
   return new Intl.NumberFormat("en-NG", {
     style: "currency",
     currency: "NGN",
     maximumFractionDigits: 0,
-  }).format(num);
+  }).format(amount);
 }
 
-function formatBudgetRange(
-  min: number | string | null | undefined,
-  max: number | string | null | undefined,
+function formatLocationDisplay(
+  locationType?: string,
+  city?: string,
+  lga?: string,
+  state?: string,
 ): string {
-  const minNum = min != null ? toNaira(min) : 0;
-  const maxNum = max != null ? toNaira(max) : 0;
-
-  if (minNum <= 0 && maxNum <= 0) return "Open to Offers";
-  if (minNum > 0 && maxNum > 0) {
-    if (minNum === maxNum || maxNum <= minNum) return formatNaira(minNum);
-    return `${formatNaira(minNum)} – ${formatNaira(maxNum)}`;
+  if (locationType === "remote" || locationType === "online") {
+    return "Remote / Online";
   }
-  if (minNum > 0) return `From ${formatNaira(minNum)}`;
-  return `Up to ${formatNaira(maxNum)}`;
-}
 
-function extractRows(result: unknown): Record<string, unknown>[] {
-  if (Array.isArray(result)) return result as Record<string, unknown>[];
-  if (result && typeof result === "object" && "rows" in result) {
-    const rows = (result as { rows?: unknown[] }).rows;
-    if (Array.isArray(rows)) return rows as Record<string, unknown>[];
-  }
-  return [];
-}
+  const rawParts = [city, lga, state]
+    .filter(Boolean)
+    .map((s) => String(s).trim());
 
-function parseMediaUrls(rawMedia: unknown): string[] {
-  if (!rawMedia) return [];
-  if (Array.isArray(rawMedia)) {
-    return rawMedia.filter(
-      (m): m is string => typeof m === "string" && m.trim().length > 0
+  if (rawParts.length === 0) return "In Person (Nigeria)";
+
+  const uniqueParts: string[] = [];
+  for (const part of rawParts) {
+    const isDuplicate = uniqueParts.some(
+      (existing) =>
+        existing.toLowerCase() === part.toLowerCase() ||
+        (part.toLowerCase().includes(existing.toLowerCase()) &&
+          part.toLowerCase().replace("state", "").trim() ===
+            existing.toLowerCase()),
     );
+    if (!isDuplicate) {
+      uniqueParts.push(part);
+    }
   }
-  if (typeof rawMedia === "string") {
-    const trimmed = rawMedia.trim();
-    if (!trimmed || trimmed === "{}" || trimmed === "[]") return [];
 
-    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-      return trimmed
-        .slice(1, -1)
-        .split(",")
-        .map((s) => s.replace(/^"|"$/g, "").trim())
-        .filter(Boolean);
-    }
-
-    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed)) {
-          return parsed.filter(
-            (m): m is string => typeof m === "string" && m.trim().length > 0
-          );
-        }
-      } catch {}
-    }
-
-    if (trimmed.includes(",")) {
-      return trimmed.split(",").map((s) => s.trim()).filter(Boolean);
-    }
-    return [trimmed];
-  }
-  return [];
+  return uniqueParts.join(", ") || "In Person (Nigeria)";
 }
 
-async function getTaskForOffer(id: string) {
-  if (!id || !UUID_REGEX.test(id)) return null;
+export async function getTaskForOffer(
+  taskId: string,
+): Promise<TaskForOffer | null> {
+  if (!taskId || !UUID_REGEX.test(taskId)) return null;
 
   try {
-    const res = await db.execute(
-      sql`SELECT id, customer_id, title, description, budget_min, budget_max, budget_type, location_type, state, city, lga, status, due_date, urgency, media_urls, created_at FROM tasks WHERE id = ${id} LIMIT 1`
+    const taskResult = await db.execute(
+      sql`SELECT * FROM tasks WHERE id = ${taskId} LIMIT 1`,
     );
-    const rows = extractRows(res);
-    if (rows.length === 0) return null;
-    const raw = rows[0];
 
-    let customerName = "Verified Customer";
-    let customerAvatar: string | null = null;
-    const customerId = (raw.customer_id ?? null) as string | null;
+    const rows = extractRows<Record<string, unknown>>(taskResult);
+    if (!rows || rows.length === 0) return null;
 
-    if (customerId && UUID_REGEX.test(customerId)) {
+    const row = rows[0];
+    const customerId = String(
+      row.customer_id || row.creator_id || row.user_id || row.poster_id || "",
+    );
+    const title = String(row.title || "Untitled Task");
+    const description = String(row.description || "");
+    const status = String(row.status || "open");
+
+    const budgetMin =
+      row.budget_min !== undefined && row.budget_min !== null
+        ? Number(row.budget_min)
+        : row.budget !== undefined && row.budget !== null
+          ? Number(row.budget)
+          : undefined;
+
+    const budgetMax =
+      row.budget_max !== undefined && row.budget_max !== null
+        ? Number(row.budget_max)
+        : budgetMin;
+
+    const budget =
+      row.budget !== undefined && row.budget !== null
+        ? Number(row.budget)
+        : budgetMin || budgetMax || 0;
+
+    let mediaUrls: string[] = [];
+    if (Array.isArray(row.media_urls)) {
+      mediaUrls = row.media_urls as string[];
+    } else if (typeof row.media_urls === "string") {
       try {
-        const [u] = await db
-          .select({
-            name: users.name,
-            email: users.email,
-            image: users.image,
-          })
-          .from(users)
-          .where(eq(users.id, customerId))
-          .limit(1);
-
-        if (u) {
-          if (u.name?.trim()) {
-            customerName = u.name.trim();
-          } else if (u.email) {
-            customerName = u.email
-              .split("@")[0]
-              .replace(/[._-]/g, " ")
-              .replace(/\b\w/g, (c) => c.toUpperCase());
-          }
-          if (u.image && typeof u.image === "string" && u.image.trim().length > 0) {
-            customerAvatar = u.image.trim();
-          }
-        }
-      } catch (err) {
-        console.error("Error loading task customer avatar:", err);
+        const parsed = JSON.parse(row.media_urls);
+        if (Array.isArray(parsed)) mediaUrls = parsed;
+      } catch {
+        mediaUrls = [];
       }
     }
 
-    const mediaUrls = parseMediaUrls(raw.media_urls);
-
     return {
-      id: String(raw.id),
+      id: String(row.id),
       customerId,
-      title: String(raw.title || ""),
-      description: String(raw.description || ""),
-      budgetMin: raw.budget_min != null ? String(raw.budget_min) : null,
-      budgetMax: raw.budget_max != null ? String(raw.budget_max) : null,
-      budgetType: (raw.budget_type ?? null) as string | null,
-      locationType: (raw.location_type ?? null) as string | null,
-      lga: (raw.lga ?? null) as string | null,
-      city: (raw.city ?? null) as string | null,
-      state: (raw.state ?? null) as string | null,
-      status: String(raw.status || "open"),
-      dueDate: raw.due_date
-        ? new Date(raw.due_date as string | number | Date)
-        : null,
-      urgency: String(raw.urgency || "normal"),
+      title,
+      description,
+      budgetMin,
+      budgetMax,
+      budget,
+      budgetType: row.budget_type ? String(row.budget_type) : "fixed",
+      locationType: row.location_type ? String(row.location_type) : "in_person",
+      state: row.state ? String(row.state) : undefined,
+      city: row.city ? String(row.city) : undefined,
+      lga: row.lga ? String(row.lga) : undefined,
+      status,
+      dueDate: row.due_date ? String(row.due_date) : null,
+      urgency: row.urgency ? String(row.urgency) : undefined,
       mediaUrls,
-      createdAt: raw.created_at
-        ? new Date(raw.created_at as string | number | Date)
-        : new Date(),
-      customer: {
-        id: customerId,
-        fullName: customerName,
-        avatarUrl: customerAvatar,
-      },
+      createdAt: row.created_at
+        ? String(row.created_at)
+        : new Date().toISOString(),
     };
-  } catch (err) {
-    console.error("Error loading task for offer:", err);
+  } catch (error) {
+    console.error(`Error fetching task ${taskId} for offer:`, error);
+    return null;
+  }
+}
+
+export async function getExistingOffer(
+  taskId: string,
+  userId: string,
+): Promise<ExistingOffer | null> {
+  if (!taskId || !userId) return null;
+
+  try {
+    const res = await db.execute(
+      sql`SELECT * FROM applications WHERE task_id = ${taskId} AND tasker_id = ${userId} LIMIT 1`,
+    );
+
+    const rows = extractRows<Record<string, unknown>>(res);
+    if (!rows || rows.length === 0) return null;
+
+    const r = rows[0];
+    return {
+      id: String(r.id),
+      taskId: String(r.task_id),
+      taskerId: String(r.tasker_id),
+      proposedPrice: Number(
+        r.proposed_price || r.amount || r.quote_amount || 0,
+      ),
+      currency: String(r.currency || "NGN"),
+      proposal: String(r.proposal || r.pitch || r.cover_letter || ""),
+      estimatedDuration: String(
+        r.estimated_duration || r.estimated_days || "1 day",
+      ),
+      status: String(r.status || "pending"),
+      createdAt: String(r.created_at || new Date().toISOString()),
+    };
+  } catch (error) {
+    console.error("Error fetching existing offer:", error);
     return null;
   }
 }
 
 export async function generateMetadata({
   params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
+}: PageProps): Promise<Metadata> {
   const { id } = await params;
   const task = await getTaskForOffer(id);
-  if (!task) {
-    return { title: "Submit Offer — Task 4 Cash" };
-  }
+
+  if (!task) return { title: "Task Not Found | Errands.ng" };
+
   return {
-    title: `Make an Offer on: ${task.title} — Task 4 Cash`,
-    description: `Send your bid, quote, and delivery timeline for ${task.title}.`,
+    title: `Proposal: ${task.title} | Errands.ng`,
+    description: `Review or manage your proposal for "${task.title}".`,
   };
 }
 
-function MakeOfferSkeleton() {
-  return (
-    <div className="min-h-screen bg-slate-50/70 p-6 animate-pulse dark:bg-navy-950">
-      <div className="mx-auto max-w-4xl space-y-4">
-        <div className="h-6 w-32 rounded bg-slate-200 dark:bg-navy-800" />
-        <div className="h-28 rounded-xl bg-white p-6 shadow-xs dark:bg-navy-900" />
-        <div className="h-80 rounded-xl bg-white p-6 shadow-xs dark:bg-navy-900" />
-      </div>
-    </div>
-  );
-}
-
 async function MakeOfferContent({
-  params,
+  paramsPromise,
+  searchParamsPromise,
 }: {
-  params: Promise<{ id: string }>;
+  paramsPromise: Promise<{ id: string }>;
+  searchParamsPromise: Promise<{
+    [key: string]: string | string[] | undefined;
+  }>;
 }) {
-  await connection();
-  const { id } = await params;
-  const task = await getTaskForOffer(id);
+  const { id: taskId } = await paramsPromise;
+  const searchParams = await searchParamsPromise;
+  const isEditing = searchParams?.edit === "true" || searchParams?.edit === "1";
 
-  if (!task) {
-    notFound();
+  const user = await getCurrentUser();
+  if (!user || !user.id) {
+    redirect(`/login?callbackUrl=/tasks/${taskId}/make-offer`);
   }
 
-  const currentUser = await getCurrentUser();
+  const task = await getTaskForOffer(taskId);
+  if (!task) notFound();
 
-  if (!currentUser) {
-    redirect(`/login?callbackUrl=/tasks/${task.id}/make-offer`);
-  }
+  const isOwner = task.customerId === user.id;
+  const isTaskOpen =
+    task.status.toLowerCase() === "open" ||
+    task.status.toLowerCase() === "published" ||
+    task.status.toLowerCase() === "active";
 
-  const isOwner = Boolean(currentUser.id && currentUser.id === task.customerId);
-  const budgetLabel = formatBudgetRange(task.budgetMin, task.budgetMax);
+  const existingOffer = await getExistingOffer(taskId, user.id);
 
-  // Address privacy: renders only safe LGA / State or Remote
-  const locationLabel = formatTaskLocation({
-    lga: task.lga,
-    city: task.city,
-    state: task.state,
-    locationType: task.locationType,
-  });
+  const locationDisplay = formatLocationDisplay(
+    task.locationType,
+    task.city,
+    task.lga,
+    task.state,
+  );
+
+  const quoteAmount = existingOffer?.proposedPrice || 0;
+  const platformFee = Math.round(quoteAmount * 0.1);
+  const netPayout = Math.max(0, quoteAmount - platformFee);
 
   return (
-    <div className="min-h-screen bg-slate-50/70 text-slate-900 antialiased pb-16 dark:bg-navy-950 dark:text-slate-100">
-      {/* Navigation Breadcrumb Bar */}
-      <nav className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-navy-800 dark:bg-navy-900/90">
-        <div className="mx-auto flex h-12 max-w-4xl items-center justify-between px-4 sm:px-6">
+    <div className="min-h-screen bg-slate-50/80 dark:bg-slate-950 py-8 px-4 sm:px-6 lg:px-8 text-slate-900 dark:text-slate-100">
+      <div className="max-w-6xl mx-auto space-y-6">
+        {/* TOP BAR NAVIGATION */}
+        <div className="flex items-center justify-between">
           <Link
             href={`/tasks/${task.id}`}
-            className="group inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-emerald-600 dark:text-slate-300 dark:hover:text-emerald-400 cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors group"
           >
-            <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" />
-            <span>Back to Task Details</span>
+            <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
+            Back to task overview
           </Link>
 
-          <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-            Task Ref:{" "}
-            <code className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-200">
-              #{task.id.slice(0, 8).toUpperCase()}
-            </code>
-          </span>
-        </div>
-      </nav>
-
-      {/* Main Content Area */}
-      <main className="mx-auto max-w-4xl px-4 pt-6 sm:px-6">
-        {/* Header Title */}
-        <div className="mb-5">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300">
-            <Sparkles className="h-3 w-3" />
-            <span>Verified Tasker Proposal</span>
-          </div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
-            Make an Offer on this Task
-          </h1>
-          <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-            Submit your direct quote, delivery timeline, and pitch to the customer.
-          </p>
+          <Link
+            href="/my-applications"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shadow-2xs transition-all"
+          >
+            <FileText className="w-3.5 h-3.5 text-slate-400" />
+            View All My Bids
+          </Link>
         </div>
 
-        {/* Owner Warning if creator attempts to bid */}
-        {isOwner && (
-          <div className="mb-5 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs font-medium text-amber-900 dark:border-amber-800/40 dark:bg-amber-950/40 dark:text-amber-200">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-            <div>
-              <span className="font-bold">You are the author of this task.</span>{" "}
-              You cannot submit an offer on your own posted task. You can edit this task or review incoming applications in your dashboard.
-              <div className="mt-2.5 flex items-center gap-2">
-                <Link
-                  href={`/tasks/${task.id}/edit`}
-                  className="inline-flex items-center gap-1 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700 cursor-pointer"
-                >
-                  Edit Task
-                </Link>
-                <Link
-                  href="/dashboard"
-                  className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-50 dark:border-amber-700 dark:bg-navy-900 dark:text-amber-200 cursor-pointer"
-                >
-                  View My Dashboard
-                </Link>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* MAIN 2-COLUMN GRID */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* ================= LEFT COLUMN: TASK SUMMARY ================= */}
+          <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-8">
+            <div className="rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 shadow-xs space-y-6">
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/40 uppercase tracking-wide">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    {task.status}
+                  </span>
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 capitalize">
+                    {task.budgetType || "Fixed Price"}
+                  </span>
+                </div>
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-          {/* Offer Form Component (7 Cols) */}
-          <div className="lg:col-span-7">
-            <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-navy-800 dark:bg-navy-900">
-              <MakeOfferForm
-                taskId={task.id}
-                taskTitle={task.title}
-                budgetMin={task.budgetMin}
-                budgetMax={task.budgetMax}
-                budgetType={task.budgetType}
-                isOwner={isOwner}
-              />
-            </div>
-          </div>
-
-          {/* Task Benchmark Sidebar (5 Cols) */}
-          <div className="space-y-4 lg:col-span-5 lg:sticky lg:top-16">
-            {/* Task Summary Card */}
-            <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900 space-y-4">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Target Task
-                </span>
-                <h3 className="mt-1 text-sm sm:text-base font-bold text-slate-900 line-clamp-2 dark:text-white">
+                <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-snug">
                   {task.title}
-                </h3>
+                </h1>
+
+                <p className="text-slate-600 dark:text-slate-400 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap">
+                  {task.description}
+                </p>
               </div>
 
-              {/* Task Description Preview */}
-              {task.description && (
-                <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700 dark:bg-navy-950/60 dark:text-slate-300">
-                  <div className="mb-1 flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200">
-                    <FileText className="h-3.5 w-3.5 text-slate-500" />
-                    <span>Task Brief</span>
+              {/* Customer Budget Highlight Card */}
+              <div className="rounded-2xl border border-emerald-100 dark:border-emerald-900/40 bg-emerald-50/50 dark:bg-emerald-950/20 p-5">
+                <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider block">
+                  Customer Budget
+                </span>
+                <span className="text-2xl sm:text-3xl font-black text-[#087F5B] dark:text-emerald-400 block mt-0.5 tracking-tight">
+                  {task.budgetMin &&
+                  task.budgetMax &&
+                  task.budgetMin !== task.budgetMax
+                    ? `${formatCurrency(task.budgetMin)} - ${formatCurrency(task.budgetMax)}`
+                    : formatCurrency(
+                        task.budget || task.budgetMax || task.budgetMin,
+                      )}
+                </span>
+              </div>
+
+              {/* Metadata Key-Value Table */}
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                <div className="py-2.5 flex justify-between items-center">
+                  <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                    Location
+                  </span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {locationDisplay}
+                  </span>
+                </div>
+                {task.dueDate && (
+                  <div className="py-2.5 flex justify-between items-center">
+                    <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                      <Clock className="w-3.5 h-3.5 text-slate-400" />
+                      Due Date
+                    </span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {new Date(task.dueDate).toLocaleDateString("en-GB")}
+                    </span>
                   </div>
-                  <p className="line-clamp-4 leading-relaxed whitespace-pre-line text-[11px]">
-                    {task.description}
-                  </p>
-                </div>
-              )}
-
-              {/* Key Metrics */}
-              <div className="space-y-2 border-t border-slate-100 pt-3 text-xs dark:border-navy-800">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-slate-500">Customer Budget</span>
-                  <span className="font-mono font-extrabold text-slate-900 dark:text-white">
-                    {budgetLabel}
+                )}
+                <div className="py-2.5 flex justify-between items-center">
+                  <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                    Posted
+                  </span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {new Date(task.createdAt).toLocaleDateString("en-GB")}
                   </span>
                 </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-slate-500">Location</span>
-                  <span className="font-bold text-slate-800 capitalize dark:text-slate-200">
-                    {locationLabel}
+                <div className="py-2.5 flex justify-between items-center">
+                  <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#087F5B] dark:text-emerald-400" />
+                    Escrow Shield
                   </span>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-slate-500">Target Date</span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200">
-                    {task.dueDate ? format(new Date(task.dueDate), "MMM d, yyyy") : "Flexible"}
+                  <span className="font-bold text-[#087F5B] dark:text-emerald-400">
+                    Pre-funded & Protected
                   </span>
                 </div>
               </div>
 
               {/* Media Gallery */}
-              {task.mediaUrls.length > 0 && (
-                <div className="border-t border-slate-100 pt-3 dark:border-navy-800">
+              {task.mediaUrls && task.mediaUrls.length > 0 && (
+                <div className="border-t border-slate-100 dark:border-slate-800 pt-5">
                   <TaskMediaGallery mediaUrls={task.mediaUrls} />
                 </div>
               )}
+            </div>
+          </div>
 
-              {/* Poster Summary */}
-              <div className="border-t border-slate-100 pt-3 dark:border-navy-800">
-                <div className="flex items-center gap-3 rounded-lg border border-slate-200/80 bg-slate-50/80 p-2.5 dark:border-navy-700/80 dark:bg-navy-950/60">
-                  <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-emerald-100 font-bold text-xs text-emerald-800 shadow-2xs dark:border-navy-700 dark:bg-emerald-950 dark:text-emerald-200">
-                    {task.customer.avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={task.customer.avatarUrl}
-                        alt={task.customer.fullName}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <span>{task.customer.fullName.charAt(0).toUpperCase()}</span>
-                    )}
+          {/* ================= RIGHT COLUMN: VIEW VS EDIT MODE ================= */}
+          <div className="lg:col-span-7 space-y-5">
+            {/* 1. Self Bidding Warning */}
+            {isOwner && (
+              <div className="rounded-3xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 p-7 text-amber-950 dark:text-amber-200 shadow-xs">
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5 text-amber-700 dark:text-amber-400" />
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                      {task.customer.fullName}
+                  <div className="space-y-3">
+                    <h3 className="text-base font-bold text-amber-900 dark:text-amber-100">
+                      You are the creator of this task
+                    </h3>
+                    <p className="text-xs sm:text-sm text-amber-800 dark:text-amber-300/90 leading-relaxed">
+                      You cannot submit an offer on an errand you posted. You
+                      can review incoming bids from taskers on your customer
+                      dashboard.
                     </p>
-                    <div className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                      <CheckCircle2 className="h-3 w-3" />
-                      <span>Verified Customer</span>
+                    <div className="pt-1 flex flex-wrap gap-3">
+                      <Link
+                        href={`/tasks/${task.id}`}
+                        className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs"
+                      >
+                        View Public Task
+                      </Link>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
+            )}
 
-            {/* Escrow Guarantee Callout */}
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-xs space-y-1.5 text-xs text-emerald-950 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-200">
-              <div className="flex items-center gap-1.5 font-bold text-emerald-900 dark:text-emerald-100">
-                <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                <span>Escrow Safe-Pay System</span>
+            {/* 2. Closed Task Notice */}
+            {!isOwner && !isTaskOpen && (
+              <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-7 shadow-xs">
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                    <Lock className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+                  </div>
+                  <div className="space-y-3">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                      This task is no longer accepting offers
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                      The status is currently{" "}
+                      <span className="font-bold uppercase text-slate-900 dark:text-white">
+                        {task.status}
+                      </span>
+                      . It has already been assigned or closed by the client.
+                    </p>
+                  </div>
+                </div>
               </div>
-              <p className="leading-relaxed text-[11px] text-emerald-800/90 dark:text-emerald-300">
-                When the customer accepts your quote, 100% of the funds are locked in Task 4 Cash Escrow. You are guaranteed payout upon job sign-off.
-              </p>
-            </div>
+            )}
+
+            {/* 3. VIEW MODE: Professional 10/10 Proposal Certificate */}
+            {!isOwner && existingOffer && !isEditing && (
+              <div className="rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 shadow-sm space-y-6">
+                {/* Header */}
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-100 dark:border-emerald-800/40 flex items-center justify-center text-[#087F5B] dark:text-emerald-400">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+                        Your Submitted Proposal
+                      </h2>
+                      <p className="text-xs text-slate-400">
+                        Submitted on{" "}
+                        {new Date(existingOffer.createdAt).toLocaleDateString(
+                          "en-GB",
+                          {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          },
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/40">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                    {existingOffer.status}
+                  </span>
+                </div>
+
+                {/* Financial Breakdown Table */}
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 overflow-hidden">
+                  <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200/80 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-800/60">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      Financial Terms & Payout
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 px-2.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-600 shadow-2xs">
+                      <Clock className="w-3 h-3 text-[#087F5B] dark:text-emerald-400" />
+                      Timeline:{" "}
+                      <strong>{existingOffer.estimatedDuration}</strong>
+                    </span>
+                  </div>
+
+                  <table className="w-full text-xs text-left">
+                    <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800">
+                      <tr>
+                        <td className="px-5 py-3 text-slate-600 dark:text-slate-400">
+                          Client Total Escrow Deposit
+                        </td>
+                        <td className="px-5 py-3 text-right font-mono font-bold text-slate-900 dark:text-white">
+                          {formatCurrency(quoteAmount)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-5 py-2.5 text-slate-500 dark:text-slate-400">
+                          Platform Escrow & Protection Fee (10%)
+                        </td>
+                        <td className="px-5 py-2.5 text-right font-mono text-slate-500 dark:text-slate-400">
+                          - {formatCurrency(platformFee)}
+                        </td>
+                      </tr>
+                      <tr className="bg-emerald-50/90 dark:bg-emerald-950/40 border-t border-emerald-100 dark:border-emerald-900/50">
+                        <td className="px-5 py-3.5 font-bold text-emerald-900 dark:text-emerald-300">
+                          Your Net Take-Home Bank Payout
+                        </td>
+                        <td className="px-5 py-3.5 text-right font-mono text-base font-black text-[#087F5B] dark:text-emerald-400">
+                          {formatCurrency(netPayout)}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Pitch / Cover Note Box */}
+                <div className="space-y-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5 text-[#087F5B] dark:text-emerald-400" />
+                    Your Cover Note & Approach
+                  </span>
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/40 p-5 border border-slate-200/80 dark:border-slate-800 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed italic">
+                    &ldquo;{existingOffer.proposal}&rdquo;
+                  </div>
+                </div>
+
+                {/* Action CTA */}
+                <div className="pt-2">
+                  <Link
+                    href={`/tasks/${task.id}/make-offer?edit=true`}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#087F5B] hover:bg-[#066347] active:scale-[0.99] py-3.5 px-5 text-sm font-bold text-white shadow-md shadow-emerald-950/10 transition-all"
+                  >
+                    <Pencil className="w-4 h-4" />
+                    <span>Modify / Edit Proposal</span>
+                  </Link>
+                </div>
+              </div>
+            )}
+
+            {/* 4. FORM MODE: Proposal Builder or Edit View */}
+            {!isOwner && isTaskOpen && (!existingOffer || isEditing) && (
+              <div className="space-y-4">
+                {isEditing && (
+                  <div className="flex items-center justify-between bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-2xl p-4 text-xs">
+                    <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-semibold">
+                      <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>
+                        Editing your active offer. Changes will update your
+                        quote in-place.
+                      </span>
+                    </div>
+                    <Link
+                      href={`/tasks/${task.id}/make-offer`}
+                      className="text-xs font-bold text-amber-900 dark:text-amber-300 hover:underline shrink-0 ml-2"
+                    >
+                      Cancel Edit
+                    </Link>
+                  </div>
+                )}
+
+                <div className="rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 shadow-xs space-y-6">
+                  <div>
+                    <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
+                      {isEditing
+                        ? "Update Your Quote & Pitch"
+                        : "Submit Your Proposal"}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                      Set your price, select your timeline, and explain why you
+                      are the right artisan for this task.
+                    </p>
+                  </div>
+
+                  {/* CORRECT PROP WIRING */}
+                  <MakeOfferForm
+                    taskId={task.id}
+                    defaultPrice={
+                      existingOffer?.proposedPrice ||
+                      task.budget ||
+                      task.budgetMin ||
+                      undefined
+                    }
+                    initialDuration={
+                      existingOffer?.estimatedDuration || "1 Day"
+                    }
+                    initialMessage={existingOffer?.proposal || ""}
+                    isExistingOffer={!!existingOffer}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
 
-export default function MakeOfferPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default function MakeOfferPage({ params, searchParams }: PageProps) {
   return (
-    <Suspense fallback={<MakeOfferSkeleton />}>
-      <MakeOfferContent params={params} />
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50/80 py-12 px-4 animate-pulse">
+          <div className="max-w-6xl mx-auto h-96 bg-white rounded-3xl border border-slate-200/80" />
+        </div>
+      }
+    >
+      <MakeOfferContent
+        paramsPromise={params}
+        searchParamsPromise={searchParams}
+      />
     </Suspense>
   );
 }

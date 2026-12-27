@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useState, useTransition, useId } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
 import {
   updateTaskAction,
   cancelTaskAction,
@@ -20,6 +21,13 @@ import {
   MapPin,
   Briefcase,
   ShieldCheck,
+  ChevronRight,
+  ArrowLeft,
+  Home,
+  Calendar as CalendarIcon,
+  Zap,
+  Clock,
+  Sparkles,
 } from "lucide-react";
 
 interface Category {
@@ -28,21 +36,35 @@ interface Category {
   slug?: string;
 }
 
-interface Task {
+export interface Task {
   id: string;
   title: string;
   description: string;
-  category_id: string;
+  category_id?: string;
+  categoryId?: string;
   budget?: number | string | null;
   budget_min?: number | string | null;
+  budgetMin?: number | string | null;
   budget_max?: number | string | null;
+  budgetMax?: number | string | null;
   budget_type?: string;
+  budgetType?: string;
   pricing_type?: string;
-  location_type: string;
+  pricingType?: string;
+  location_type?: string;
+  locationType?: string;
+  task_type?: string;
+  taskType?: string;
   state?: string | null;
   lga?: string | null;
-  due_date?: string | null;
+  city?: string | null;
+  address?: string | null;
+  due_date?: string | Date | null;
+  dueDate?: string | Date | null;
+  is_urgent?: boolean | null;
+  isUrgent?: boolean | null;
   media_urls?: string[] | null;
+  mediaUrls?: string[] | null;
   status: string;
 }
 
@@ -136,40 +158,99 @@ function cleanBudgetNumber(val: unknown): string {
   return String(val).replace(/[^0-9]/g, "");
 }
 
+function normalizeStateName(rawState?: string | null): string {
+  if (!rawState || rawState.toLowerCase() === "remote") return "Lagos";
+  const cleaned = rawState.replace(/\bstate\b/gi, "").trim();
+  const found = NIGERIA_STATES.find(
+    (s) => s.toLowerCase() === cleaned.toLowerCase() || s.toLowerCase() === rawState.toLowerCase()
+  );
+  return found || cleaned || "Lagos";
+}
+
 export function EditTaskForm({ task, categories }: EditTaskFormProps) {
   const router = useRouter();
+  const fileInputId = useId();
   const [isPending, startTransition] = useTransition();
   const [isDeleting, startDeleteTransition] = useTransition();
   const [isCancelling, startCancelTransition] = useTransition();
 
-  const initialPricingType =
-    task.pricing_type === "range" || task.budget_type === "range" ? "range" : "fixed";
+  // 1. Dual-Compatibility Field Extraction
+  const resolvedCategoryId = task.categoryId || task.category_id || "";
+  const resolvedPricingType =
+    task.pricingType === "range" ||
+    task.pricing_type === "range" ||
+    task.budgetType === "range" ||
+    task.budget_type === "range"
+      ? "range"
+      : "fixed";
 
-  // Form State
+  const rawBudget = task.budget ?? "";
+  const rawBudgetMin = task.budgetMin ?? task.budget_min ?? "";
+  const rawBudgetMax = task.budgetMax ?? task.budget_max ?? "";
+
+  const resolvedLocType =
+    (task.locationType || task.location_type || "").toLowerCase().includes("remote")
+      ? "remote"
+      : "on_site";
+
+  const rawState = normalizeStateName(task.state);
+  const rawLgaOrCity = (task.lga || task.city || "Ikeja").trim();
+
+  // Detect whether LGA exists in preset list or is custom
+  const stateAreas = POPULAR_AREAS_BY_STATE[rawState] || [];
+  const isPresetArea = stateAreas.includes(rawLgaOrCity);
+
+  // 2. Form States
   const [title, setTitle] = useState(task.title || "");
-  const [categoryId, setCategoryId] = useState(task.category_id || "");
+  const [categoryId, setCategoryId] = useState(resolvedCategoryId);
   const [description, setDescription] = useState(task.description || "");
-  const [pricingType, setPricingType] = useState<"fixed" | "range">(initialPricingType);
+  const [pricingType, setPricingType] = useState<"fixed" | "range">(resolvedPricingType);
 
-  // Exact 1:1 whole Naira amounts
-  const [budget, setBudget] = useState(cleanBudgetNumber(task.budget));
-  const [budgetMin, setBudgetMin] = useState(cleanBudgetNumber(task.budget_min));
-  const [budgetMax, setBudgetMax] = useState(cleanBudgetNumber(task.budget_max));
+  const [budget, setBudget] = useState(cleanBudgetNumber(rawBudget));
+  const [budgetMin, setBudgetMin] = useState(cleanBudgetNumber(rawBudgetMin));
+  const [budgetMax, setBudgetMax] = useState(cleanBudgetNumber(rawBudgetMax));
 
-  // Safe Location: Strictly LGA and State (No Street Address)
-  const [locationType, setLocationType] = useState<"on_site" | "remote">(
-    task.location_type === "remote" ? "remote" : "on_site"
+  const [locationType, setLocationType] = useState<"on_site" | "remote">(resolvedLocType);
+  const [state, setState] = useState(rawState);
+  const [lga, setLga] = useState(
+    isPresetArea
+      ? rawLgaOrCity
+      : rawState === "Lagos"
+      ? "Other Lagos Area"
+      : "Other Area"
   );
-  const [state, setState] = useState(task.state || "Lagos");
-  const [lga, setLga] = useState(task.lga || "Ikeja");
-  const [customLga, setCustomLga] = useState("");
+  const [customLga, setCustomLga] = useState(isPresetArea ? "" : rawLgaOrCity);
 
-  const [dueDate, setDueDate] = useState(
-    task.due_date ? new Date(task.due_date).toISOString().split("T")[0] : ""
+  // 3. Date & Urgency Setup
+  const initialIsUrgent = Boolean(task.isUrgent ?? task.is_urgent);
+  const rawInitialDate = task.dueDate || task.due_date;
+  const initialDateStr = rawInitialDate
+    ? new Date(rawInitialDate).toISOString().split("T")[0]
+    : "";
+
+  const computeInitialPreset = (): "today" | "tomorrow" | "within_week" | "specific" | "flexible" => {
+    if (initialIsUrgent) return "today";
+    if (!initialDateStr) return "flexible";
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    const tmrw = new Date();
+    tmrw.setDate(tmrw.getDate() + 1);
+    const tmrwStr = tmrw.toISOString().split("T")[0];
+
+    if (initialDateStr === todayStr) return "today";
+    if (initialDateStr === tmrwStr) return "tomorrow";
+
+    return "specific";
+  };
+
+  const [datePreset, setDatePreset] = useState<"today" | "tomorrow" | "within_week" | "specific" | "flexible">(
+    computeInitialPreset()
   );
+  const [customDate, setCustomDate] = useState<string>(initialDateStr);
 
-  // Media
-  const [existingMedia, setExistingMedia] = useState<string[]>(task.media_urls || []);
+  // 4. Media
+  const initialMedia = (task.mediaUrls || task.media_urls || []).filter(Boolean);
+  const [existingMedia, setExistingMedia] = useState<string[]>(initialMedia);
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [filePreviews, setFilePreviews] = useState<string[]>([]);
 
@@ -184,6 +265,16 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
   const [showCancelModal, setShowCancelModal] = useState(false);
 
   const availableAreas = POPULAR_AREAS_BY_STATE[state] || [];
+  const isOtherAreaSelected =
+    availableAreas.length === 0 ||
+    lga === "Other Lagos Area" ||
+    lga === "Other Abuja Area" ||
+    lga === "Other Rivers Area" ||
+    lga === "Other Oyo Area" ||
+    lga === "Other Ogun Area" ||
+    lga === "Other Area";
+
+  const todayDateString = new Date().toISOString().split("T")[0];
 
   const clearError = (field: string) => {
     if (errors[field]) {
@@ -198,11 +289,14 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
   const handleStateChange = (newState: string) => {
     setState(newState);
     clearError("state");
+    clearError("lga");
     const newAreas = POPULAR_AREAS_BY_STATE[newState];
     if (newAreas && newAreas.length > 0) {
       setLga(newAreas[0]);
+      setCustomLga("");
     } else {
       setLga("Other Area");
+      setCustomLga("");
     }
   };
 
@@ -260,8 +354,8 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
 
     if (!title.trim()) {
       errs.title = "Task title is required.";
-    } else if (title.trim().length < 10) {
-      errs.title = "Task title must be at least 10 characters.";
+    } else if (title.trim().length < 5) {
+      errs.title = "Task title must be at least 5 characters.";
     }
 
     if (!categoryId) {
@@ -270,8 +364,8 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
 
     if (!description.trim()) {
       errs.description = "Task description is required.";
-    } else if (description.trim().length < 25) {
-      errs.description = "Description must be at least 25 characters.";
+    } else if (description.trim().length < 10) {
+      errs.description = "Description must be at least 10 characters.";
     }
 
     const cleanB = Number(budget.replace(/[^0-9]/g, ""));
@@ -297,10 +391,14 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
       if (!state.trim()) {
         errs.state = "State is required for on-site tasks.";
       }
-      const activeLga = lga === "Other Area" || lga === "Other Lagos Area" ? customLga.trim() : lga.trim();
+      const activeLga = isOtherAreaSelected ? customLga.trim() : lga.trim();
       if (!activeLga) {
-        errs.lga = "Please select or enter an LGA/Area.";
+        errs.lga = "Please select or enter an LGA / Area.";
       }
+    }
+
+    if (datePreset === "specific" && !customDate) {
+      errs.dueDate = "Please select a specific date or choose a preset timeline.";
     }
 
     setErrors(errs);
@@ -319,15 +417,33 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
       return;
     }
 
-    const resolvedLga =
-      lga === "Other Lagos Area" || lga === "Other Area"
-        ? customLga.trim() || lga
-        : lga;
+    const resolvedLga = isOtherAreaSelected ? customLga.trim() || "City Center" : lga.trim();
+
+    // Calculate Due Date and Urgency
+    let calculatedDueDate: string | null = null;
+    let isUrgent = false;
+
+    const now = new Date();
+    if (datePreset === "today") {
+      calculatedDueDate = now.toISOString().split("T")[0];
+      isUrgent = true;
+    } else if (datePreset === "tomorrow") {
+      const tmrw = new Date(now);
+      tmrw.setDate(tmrw.getDate() + 1);
+      calculatedDueDate = tmrw.toISOString().split("T")[0];
+    } else if (datePreset === "within_week") {
+      const week = new Date(now);
+      week.setDate(week.getDate() + 7);
+      calculatedDueDate = week.toISOString().split("T")[0];
+    } else if (datePreset === "specific") {
+      calculatedDueDate = customDate;
+    }
 
     startTransition(async () => {
       try {
         const formData = new FormData();
         formData.append("taskId", task.id);
+        formData.append("id", task.id);
         formData.append("title", title.trim());
         formData.append("categoryId", categoryId);
         formData.append("description", description.trim());
@@ -347,26 +463,36 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
           formData.append("budget", cleanMin);
         }
 
-        formData.append("locationType", locationType);
+        // Standardized Postgres Enum Alignment
+        formData.append("locationType", locationType === "on_site" ? "physical" : "remote");
+        formData.append("taskType", locationType === "on_site" ? "physical" : "remote");
+
+        // Prevent Duplicate Location Names (e.g. "Lagos, Lagos State")
         if (locationType === "on_site") {
-          formData.append("state", state.trim());
-          formData.append("city", state.trim());
-          formData.append("lga", resolvedLga.trim());
+          const cleanState = state.replace(/\bstate\b/gi, "").trim();
+          let cleanLga = resolvedLga.trim();
+          if (cleanLga.toLowerCase() === cleanState.toLowerCase()) {
+            cleanLga = "City Center";
+          }
+          formData.append("state", cleanState);
+          formData.append("city", cleanLga);
+          formData.append("lga", cleanLga);
         } else {
           formData.append("state", "Remote");
           formData.append("city", "Remote");
           formData.append("lga", "Remote");
         }
 
-        if (dueDate) {
-          formData.append("dueDate", dueDate);
+        if (calculatedDueDate) {
+          formData.append("dueDate", calculatedDueDate);
         }
+        formData.append("isUrgent", isUrgent ? "true" : "false");
 
         formData.append("existingMedia", JSON.stringify(existingMedia));
 
+        // Media Deduplication: Append to 'media' ONLY
         newFiles.forEach((file) => {
           formData.append("media", file);
-          formData.append("files", file);
         });
 
         const res = await updateTaskAction(task.id, formData);
@@ -429,7 +555,37 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
   const canManageStatus = task.status === "open" || task.status === "draft";
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8 max-w-4xl mx-auto">
+      {/* Breadcrumb Navigation Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-1.5 hover:text-emerald-600 dark:hover:text-emerald-400 font-medium transition-colors"
+          >
+            <Home className="w-3.5 h-3.5" />
+            <span>Dashboard</span>
+          </Link>
+          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+          <Link
+            href={`/tasks/${task.id}`}
+            className="hover:text-emerald-600 dark:hover:text-emerald-400 font-medium max-w-37.5 sm:max-w-55 truncate transition-colors"
+          >
+            {task.title || "Task"}
+          </Link>
+          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+          <span className="font-semibold text-slate-900 dark:text-white">Edit Task</span>
+        </nav>
+
+        <Link
+          href={`/tasks/${task.id}`}
+          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors w-fit"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to Task</span>
+        </Link>
+      </div>
+
       {/* Top Banner Error Notification */}
       {serverError && (
         <div className="flex items-start gap-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 p-4 text-xs sm:text-sm text-rose-800 dark:text-rose-200 shadow-sm animate-in fade-in">
@@ -556,7 +712,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
               }}
               className={`flex-1 py-2 px-4 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
                 pricingType === "fixed"
-                  ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400"
+                  ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-semibold"
                   : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
               }`}
             >
@@ -572,7 +728,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
               }}
               className={`flex-1 py-2 px-4 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
                 pricingType === "range"
-                  ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400"
+                  ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-semibold"
                   : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
               }`}
             >
@@ -582,11 +738,11 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
 
           {pricingType === "fixed" ? (
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-slate-500">
+              <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
                 Amount (₦) <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₦</span>
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₦</span>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -597,7 +753,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                     clearError("budget");
                   }}
                   placeholder="50000"
-                  className={`w-full pl-8 pr-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
+                  className={`w-full pl-9 pr-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
                     errors.budget
                       ? "border-rose-500 focus:ring-rose-500/20 bg-rose-50/10"
                       : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
@@ -614,11 +770,11 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <label className="block text-xs font-medium text-slate-500">
+                <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
                   Minimum (₦) <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₦</span>
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₦</span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -629,7 +785,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                       clearError("budgetMin");
                     }}
                     placeholder="20000"
-                    className={`w-full pl-8 pr-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
+                    className={`w-full pl-9 pr-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
                       errors.budgetMin
                         ? "border-rose-500 focus:ring-rose-500/20 bg-rose-50/10"
                         : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
@@ -645,11 +801,11 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
               </div>
 
               <div className="space-y-2">
-                <label className="block text-xs font-medium text-slate-500">
+                <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
                   Maximum (₦) <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₦</span>
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₦</span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -660,7 +816,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                       clearError("budgetMax");
                     }}
                     placeholder="50000"
-                    className={`w-full pl-8 pr-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
+                    className={`w-full pl-9 pr-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 transition-all ${
                       errors.budgetMax
                         ? "border-rose-500 focus:ring-rose-500/20 bg-rose-50/10"
                         : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
@@ -678,7 +834,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
           )}
         </div>
 
-        {/* Location Section (Safe: LGA + State Only) */}
+        {/* Location Section */}
         <div className="space-y-4 pt-2">
           <label className="block text-sm font-semibold text-slate-900 dark:text-white">
             Task Location
@@ -686,7 +842,10 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
           <div className="flex items-center gap-4">
             <button
               type="button"
-              onClick={() => setLocationType("on_site")}
+              onClick={() => {
+                setLocationType("on_site");
+                if (state === "Remote") setState("Lagos");
+              }}
               className={`flex-1 py-2.5 px-4 rounded-xl border text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 locationType === "on_site"
                   ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300"
@@ -745,20 +904,35 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                     City / LGA / Area <span className="text-rose-500">*</span>
                   </label>
                   {availableAreas.length > 0 ? (
-                    <select
-                      value={lga}
-                      onChange={(e) => {
-                        setLga(e.target.value);
-                        clearError("lga");
-                      }}
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    >
-                      {availableAreas.map((area) => (
-                        <option key={area} value={area}>
-                          {area}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="space-y-2">
+                      <select
+                        value={lga}
+                        onChange={(e) => {
+                          setLga(e.target.value);
+                          clearError("lga");
+                        }}
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      >
+                        {availableAreas.map((area) => (
+                          <option key={area} value={area}>
+                            {area}
+                          </option>
+                        ))}
+                      </select>
+
+                      {isOtherAreaSelected && (
+                        <input
+                          type="text"
+                          value={customLga}
+                          onChange={(e) => {
+                            setCustomLga(e.target.value);
+                            clearError("lga");
+                          }}
+                          placeholder="Specify Area / Town / Neighborhood"
+                          className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      )}
+                    </div>
                   ) : (
                     <input
                       type="text"
@@ -771,6 +945,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   )}
+
                   {errors.lga && (
                     <p className="flex items-center gap-1.5 text-xs font-medium text-rose-500 mt-1">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -784,24 +959,137 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
               <div className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs">
                 <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-600" />
                 <span>
-                  <strong>Privacy Protected:</strong> Taskers only see your general LGA & State (<strong>{lga}, {state}</strong>). Physical street addresses are completely disabled.
+                  <strong>Privacy Protected:</strong> Artisans only see your general area (
+                  <strong>
+                    {isOtherAreaSelected ? customLga || lga : lga}, {state}
+                  </strong>
+                  ).
                 </span>
               </div>
             </div>
           )}
         </div>
 
-        {/* Due Date */}
-        <div className="space-y-2">
-          <label className="block text-sm font-semibold text-slate-900 dark:text-white">
-            Due Date (Optional)
-          </label>
-          <input
-            type="date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:border-emerald-500 focus:ring-emerald-500/20 transition-all"
-          />
+        {/* Date & Urgency Workflow */}
+        <div className="space-y-4 pt-2">
+          <div className="flex items-center justify-between">
+            <label className="block text-sm font-semibold text-slate-900 dark:text-white">
+              When do you need this done? <span className="text-rose-500">*</span>
+            </label>
+            <span className="text-xs text-slate-400 font-medium">Select urgency or calendar date</span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setDatePreset("today");
+                clearError("dueDate");
+              }}
+              className={`p-3 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                datePreset === "today"
+                  ? "border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 ring-2 ring-rose-500/20"
+                  : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300"
+              }`}
+            >
+              <Zap className={`w-4 h-4 ${datePreset === "today" ? "text-rose-600" : "text-amber-500"}`} />
+              <span>⚡ Today (Urgent)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDatePreset("tomorrow");
+                clearError("dueDate");
+              }}
+              className={`p-3 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                datePreset === "tomorrow"
+                  ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 ring-2 ring-emerald-500/20"
+                  : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300"
+              }`}
+            >
+              <Clock className="w-4 h-4 text-emerald-600" />
+              <span>Tomorrow</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDatePreset("within_week");
+                clearError("dueDate");
+              }}
+              className={`p-3 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                datePreset === "within_week"
+                  ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 ring-2 ring-emerald-500/20"
+                  : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300"
+              }`}
+            >
+              <Sparkles className="w-4 h-4 text-blue-500" />
+              <span>Within a Week</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDatePreset("specific");
+                clearError("dueDate");
+              }}
+              className={`p-3 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                datePreset === "specific"
+                  ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 ring-2 ring-emerald-500/20"
+                  : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300"
+              }`}
+            >
+              <CalendarIcon className="w-4 h-4 text-purple-500" />
+              <span>Specific Date</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDatePreset("flexible");
+                clearError("dueDate");
+              }}
+              className={`p-3 rounded-xl border text-xs font-semibold flex flex-col items-center justify-center gap-1.5 transition-all col-span-2 sm:col-span-1 cursor-pointer ${
+                datePreset === "flexible"
+                  ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 ring-2 ring-emerald-500/20"
+                  : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300"
+              }`}
+            >
+              <Clock className="w-4 h-4 text-slate-400" />
+              <span>Flexible</span>
+            </button>
+          </div>
+
+          {/* Conditional Date Picker for Specific Date */}
+          {datePreset === "specific" && (
+            <div className="pt-2">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Select Calendar Date <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="date"
+                value={customDate}
+                min={todayDateString}
+                onChange={(e) => {
+                  setCustomDate(e.target.value);
+                  clearError("dueDate");
+                }}
+                className={`w-full px-4 py-2.5 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 transition-all ${
+                  errors.dueDate
+                    ? "border-rose-500 focus:ring-rose-500/20 bg-rose-50/10"
+                    : "border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-emerald-500/20"
+                }`}
+              />
+            </div>
+          )}
+
+          {errors.dueDate && (
+            <p className="flex items-center gap-1.5 text-xs font-medium text-rose-500 mt-1">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{errors.dueDate}</span>
+            </p>
+          )}
         </div>
 
         {/* Media Uploads */}
@@ -869,10 +1157,14 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
             ))}
 
             {existingMedia.length + newFiles.length < 5 && (
-              <label className="aspect-square border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-emerald-500 rounded-xl flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors text-slate-400 hover:text-emerald-500">
+              <label
+                htmlFor={fileInputId}
+                className="aspect-square border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-emerald-500 rounded-xl flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors text-slate-400 hover:text-emerald-500"
+              >
                 <Upload className="w-5 h-5" />
                 <span className="text-xs font-medium">Add media</span>
                 <input
+                  id={fileInputId}
                   type="file"
                   multiple
                   accept="image/*,video/*"

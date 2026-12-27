@@ -2,16 +2,18 @@
 
 import * as React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Bell,
   CheckCheck,
   Trash2,
-  ShoppingBag,
   ShieldCheck,
   CheckCircle2,
   ExternalLink,
   Inbox,
   Wallet,
+  Briefcase,
+  User,
 } from "lucide-react";
 import {
   markNotificationAsRead,
@@ -71,7 +73,7 @@ export function NotificationsClientView({
     switch (type.toLowerCase()) {
       case "quote":
       case "offer":
-        return <ShoppingBag className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />;
+        return <Briefcase className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />;
       case "escrow":
         return <ShieldCheck className="w-5 h-5 text-blue-600 dark:text-blue-400" />;
       case "payout":
@@ -115,7 +117,7 @@ export function NotificationsClientView({
             )}
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Real-time updates for quotes, task assignments, and escrow milestones.
+            Real-time updates for artisan quotes, task proposals, and escrow payouts.
           </p>
         </div>
 
@@ -188,82 +190,124 @@ export function NotificationsClientView({
             </p>
           </div>
         ) : (
-          filteredItems.map((item) => (
-            <div
-              key={item.id}
-              className={`p-4 sm:p-5 flex items-start justify-between gap-3 transition-colors ${
-                !item.isRead
-                  ? "bg-emerald-50/40 dark:bg-emerald-950/20"
-                  : "hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
-              }`}
-            >
-              <div className="flex items-start gap-3.5 min-w-0">
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-                    !item.isRead
-                      ? "bg-emerald-100/90 dark:bg-emerald-900/50 ring-2 ring-emerald-500/20"
-                      : "bg-slate-100 dark:bg-slate-800"
-                  }`}
-                >
-                  {getNotificationIcon(item.type)}
-                </div>
+          filteredItems.map((item) => {
+            const isQuote = item.type === "quote" || item.type === "offer";
+            
+            // Safe string extraction with fallback checks
+            const artisanName: string | null =
+              typeof item.artisanName === "string" && item.artisanName.trim().length > 0
+                ? item.artisanName
+                : typeof item.metadata?.artisanName === "string" && item.metadata.artisanName.trim().length > 0
+                ? item.metadata.artisanName
+                : null;
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
-                      {item.title}
-                    </p>
-                    {!item.isRead && (
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                    )}
-                  </div>
+            const artisanImage: string | null =
+              typeof item.artisanImage === "string" && item.artisanImage.trim().length > 0
+                ? item.artisanImage
+                : typeof item.metadata?.artisanImage === "string" && item.metadata.artisanImage.trim().length > 0
+                ? item.metadata.artisanImage
+                : null;
 
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-                    {item.message}
-                  </p>
-
-                  <div className="flex items-center gap-3 mt-2.5">
-                    <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                      {formatTime(item.createdAt)}
-                    </span>
-
-                    {item.link && (
-                      <Link
-                        href={item.link}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 transition-colors"
+            return (
+              <div
+                key={item.id}
+                className={`p-4 sm:p-5 flex items-start justify-between gap-3 transition-colors ${
+                  !item.isRead
+                    ? "bg-emerald-50/50 dark:bg-emerald-950/20"
+                    : "hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                }`}
+              >
+                <div className="flex items-start gap-3.5 min-w-0">
+                  {/* Icon or Artisan Image */}
+                  <div className="relative shrink-0 mt-0.5">
+                    {isQuote && artisanImage ? (
+                      <div className="w-10 h-10 rounded-xl overflow-hidden ring-2 ring-emerald-500/20">
+                        <Image
+                          src={artisanImage}
+                          alt={artisanName || "Artisan"}
+                          width={40}
+                          height={40}
+                          className="object-cover w-full h-full"
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                          !item.isRead
+                            ? "bg-emerald-100/90 dark:bg-emerald-900/50 ring-2 ring-emerald-500/20"
+                            : "bg-slate-100 dark:bg-slate-800"
+                        }`}
                       >
-                        <span>View Details</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </Link>
+                        {getNotificationIcon(item.type)}
+                      </div>
                     )}
                   </div>
-                </div>
-              </div>
 
-              {/* Action Buttons */}
-              <div className="flex items-center gap-1 shrink-0">
-                {!item.isRead && (
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {artisanName && isQuote && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
+                          <User className="w-3 h-3" />
+                          <span>Artisan: {artisanName}</span>
+                        </span>
+                      )}
+
+                      <p className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                        {item.title}
+                      </p>
+
+                      {!item.isRead && (
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                      )}
+                    </div>
+
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
+                      {item.message}
+                    </p>
+
+                    <div className="flex items-center gap-3 mt-2.5">
+                      <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                        {formatTime(item.createdAt)}
+                      </span>
+
+                      {item.link && (
+                        <Link
+                          href={item.link}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 transition-colors"
+                        >
+                          <span>{isQuote ? "Review Proposal" : "View Details"}</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex items-center gap-1 shrink-0">
+                  {!item.isRead && (
+                    <button
+                      type="button"
+                      onClick={() => handleMarkAsRead(item.id)}
+                      className="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      title="Mark as read"
+                    >
+                      <CheckCheck className="w-4 h-4" />
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() => handleMarkAsRead(item.id)}
-                    className="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                    title="Mark as read"
+                    onClick={() => handleDelete(item.id)}
+                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    title="Delete notification"
                   >
-                    <CheckCheck className="w-4 h-4" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => handleDelete(item.id)}
-                  className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                  title="Delete notification"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>

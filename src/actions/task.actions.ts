@@ -455,14 +455,16 @@ async function resolveCategoryId(
 }
 
 /**
- * Extracts and uploads media files and string URLs to storage.
+ * Extracts and uploads media files with strict deduplication by fingerprint.
  */
 async function extractAndUploadMedia(
   source: FormData | Record<string, unknown>,
   taskId?: string,
   userId?: string,
 ): Promise<string[]> {
-  const rawItems: (File | string)[] = [];
+  const rawFiles: File[] = [];
+  const rawUrlStrings: string[] = [];
+  const seenFileFingerprints = new Set<string>();
 
   if (source instanceof FormData) {
     for (const [key, val] of source.entries()) {
@@ -479,7 +481,11 @@ async function extractAndUploadMedia(
 
       if (isMediaKey) {
         if (val instanceof File && val.size > 0) {
-          rawItems.push(val);
+          const fingerprint = `${val.name}_${val.size}_${val.lastModified}`;
+          if (!seenFileFingerprints.has(fingerprint)) {
+            seenFileFingerprints.add(fingerprint);
+            rawFiles.push(val);
+          }
         } else if (typeof val === "string" && val.trim()) {
           const trimmed = val.trim();
           if (
@@ -496,14 +502,14 @@ async function extractAndUploadMedia(
               const parsed = JSON.parse(trimmed);
               if (Array.isArray(parsed)) {
                 for (const p of parsed) {
-                  if (typeof p === "string" && p.trim()) rawItems.push(p.trim());
+                  if (typeof p === "string" && p.trim()) rawUrlStrings.push(p.trim());
                   else if (p && typeof p === "object") {
                     const u =
                       (p as any).url ||
                       (p as any).secure_url ||
                       (p as any).src ||
                       (p as any).fileUrl;
-                    if (u) rawItems.push(String(u));
+                    if (u) rawUrlStrings.push(String(u));
                   }
                 }
                 continue;
@@ -511,7 +517,7 @@ async function extractAndUploadMedia(
             } catch {}
           }
           if (trimmed.includes(",") && !trimmed.startsWith("data:")) {
-            rawItems.push(
+            rawUrlStrings.push(
               ...trimmed
                 .split(",")
                 .map((s) => s.trim())
@@ -519,7 +525,7 @@ async function extractAndUploadMedia(
             );
             continue;
           }
-          rawItems.push(trimmed);
+          rawUrlStrings.push(trimmed);
         }
       }
     }
@@ -539,51 +545,64 @@ async function extractAndUploadMedia(
       if (isMediaKey && val != null) {
         if (Array.isArray(val)) {
           for (const item of val) {
-            if (item instanceof File || typeof item === "string") {
-              rawItems.push(item);
+            if (item instanceof File && item.size > 0) {
+              const fingerprint = `${item.name}_${item.size}_${item.lastModified}`;
+              if (!seenFileFingerprints.has(fingerprint)) {
+                seenFileFingerprints.add(fingerprint);
+                rawFiles.push(item);
+              }
+            } else if (typeof item === "string" && item.trim()) {
+              rawUrlStrings.push(item.trim());
             } else if (item && typeof item === "object") {
               const u =
                 (item as any).url ||
                 (item as any).secure_url ||
                 (item as any).src ||
                 (item as any).fileUrl;
-              if (u) rawItems.push(String(u));
+              if (u) rawUrlStrings.push(String(u));
             }
           }
-        } else if (val instanceof File || typeof val === "string") {
-          rawItems.push(val);
+        } else if (val instanceof File && val.size > 0) {
+          const fingerprint = `${val.name}_${val.size}_${val.lastModified}`;
+          if (!seenFileFingerprints.has(fingerprint)) {
+            seenFileFingerprints.add(fingerprint);
+            rawFiles.push(val);
+          }
+        } else if (typeof val === "string" && val.trim()) {
+          rawUrlStrings.push(val.trim());
         }
       }
     }
   }
 
   const cleanUrls: string[] = [];
-  for (const item of rawItems) {
+
+  for (const item of rawUrlStrings) {
     if (!item) continue;
-    if (typeof item === "string") {
-      let trimmed = item.trim();
-      trimmed = trimmed.replace(/^["'](.*)["']$/, "$1").trim();
-      if (
-        !trimmed ||
-        trimmed === "null" ||
-        trimmed === "undefined" ||
-        trimmed === "{}" ||
-        trimmed === "[]"
-      ) {
-        continue;
-      }
-      if (
-        trimmed.startsWith("http://") ||
-        trimmed.startsWith("https://") ||
-        trimmed.startsWith("/api/media/") ||
-        trimmed.startsWith("/uploads/")
-      ) {
-        cleanUrls.push(trimmed);
-        continue;
-      }
+    const trimmed = item.replace(/^["'](.*)["']$/, "$1").trim();
+    if (
+      !trimmed ||
+      trimmed === "null" ||
+      trimmed === "undefined" ||
+      trimmed === "{}" ||
+      trimmed === "[]"
+    ) {
+      continue;
     }
+    if (
+      trimmed.startsWith("http://") ||
+      trimmed.startsWith("https://") ||
+      trimmed.startsWith("/api/media/") ||
+      trimmed.startsWith("/uploads/") ||
+      trimmed.startsWith("data:")
+    ) {
+      cleanUrls.push(trimmed);
+    }
+  }
+
+  for (const file of rawFiles) {
     try {
-      const uploadedUrl = await uploadMediaToBucket(item, taskId, userId);
+      const uploadedUrl = await uploadMediaToBucket(file, taskId, userId);
       if (uploadedUrl && typeof uploadedUrl === "string") {
         cleanUrls.push(uploadedUrl);
       }
@@ -597,7 +616,6 @@ async function extractAndUploadMedia(
 
 /**
  * Universal safe media persistence.
- * Saves to both tasks.media_urls (JSONB) and the task_images table (uuid, sort_order, url).
  */
 async function saveTaskMediaUrls(
   taskId: string,
@@ -608,7 +626,6 @@ async function saveTaskMediaUrls(
   const safeArray = Array.isArray(mediaUrls) ? mediaUrls.filter(Boolean) : [];
   const jsonArrayStr = JSON.stringify(safeArray);
 
-  // 1. PostgreSQL jsonb update on tasks table
   try {
     await db.execute(sql`
       UPDATE tasks 
@@ -634,7 +651,6 @@ async function saveTaskMediaUrls(
     }
   }
 
-  // 2. Sync images with the task_images table (Schema: id uuid, task_id uuid, url text, sort_order int, created_at timestamptz)
   if (safeArray.length > 0) {
     try {
       await db.execute(sql`DELETE FROM task_images WHERE task_id = ${taskId}::uuid;`);
@@ -677,7 +693,6 @@ async function saveTaskMediaUrls(
     }
   }
 
-  // 3. Link media_bucket items to taskId
   try {
     for (const url of safeArray) {
       if (url.includes("/api/media/")) {
@@ -696,8 +711,7 @@ async function saveTaskMediaUrls(
 }
 
 /**
- * Helper to resolve dynamic Nigerian Location.
- * SAFETY RULE: Physical street addresses are strictly sanitized and never stored publicly.
+ * Helper to resolve dynamic Nigerian Location and eliminate duplicate location strings.
  */
 function resolveTaskLocation(payload: FormData | Record<string, unknown>) {
   const rawLocType =
@@ -710,7 +724,7 @@ function resolveTaskLocation(payload: FormData | Record<string, unknown>) {
   if (isRemote) {
     return {
       locationType: "remote",
-      taskType: "remote",
+      taskType: "remote" as const,
       state: "Remote",
       lga: "Remote",
       city: "Remote",
@@ -719,30 +733,41 @@ function resolveTaskLocation(payload: FormData | Record<string, unknown>) {
     };
   }
 
-  const rawState = getField(payload, "state", "stateName") || "Lagos";
-  const rawLga = getField(payload, "lga", "area", "city") || "Ikeja";
-  const rawCity = rawLga;
+  const rawStateInput = getField(payload, "state", "stateName") || "Lagos";
+  const rawLgaInput = getField(payload, "lga", "area", "city") || "Ikeja";
 
-  const stateFormatted =
-    rawState.toLowerCase().includes("state") ||
-    rawState.toLowerCase().includes("fct") ||
-    rawState.toLowerCase().includes("abuja")
-      ? rawState
-      : `${rawState} State`;
+  const stripStateWord = (val: string) =>
+    val.replace(/\bstate\b/gi, "").trim();
 
-  const location =
-    rawLga && rawState
-      ? `${rawLga}, ${stateFormatted}`
-      : rawState
-      ? `${stateFormatted}, Nigeria`
-      : "Nigeria";
+  const cleanState = rawStateInput.trim().replace(/\s+/g, " ") || "Lagos";
+  const cleanLga = rawLgaInput.trim().replace(/\s+/g, " ") || "Ikeja";
+
+  const normState = stripStateWord(cleanState) || cleanState;
+  const normLga = stripStateWord(cleanLga) || cleanLga;
+
+  let location = "Lagos, Nigeria";
+
+  if (
+    (!normLga || normLga.toLowerCase() === "lagos") &&
+    (!normState || normState.toLowerCase() === "lagos")
+  ) {
+    location = "Lagos, Nigeria";
+  } else if (normLga.toLowerCase() === normState.toLowerCase()) {
+    location = `${normLga}, Nigeria`;
+  } else if (normLga && normState) {
+    location = `${normLga}, ${normState}`;
+  } else if (normLga) {
+    location = `${normLga}, Nigeria`;
+  } else if (normState) {
+    location = `${normState}, Nigeria`;
+  }
 
   return {
     locationType: "physical",
-    taskType: "in_person",
-    state: rawState,
-    lga: rawLga,
-    city: rawCity,
+    taskType: "physical" as const,
+    state: normState || cleanState,
+    lga: normLga || cleanLga,
+    city: normLga || cleanLga,
     address: null,
     location,
   };
@@ -852,10 +877,7 @@ export async function createTaskAction(
       "categoryName",
     );
 
-    // 1. Location Resolution
     const loc = resolveTaskLocation(payload);
-
-    // 2. Budget Resolution
     const bgt = resolveTaskBudget(payload);
 
     const isUrgent =
@@ -886,13 +908,11 @@ export async function createTaskAction(
     const resolvedCategoryId = await resolveCategoryId(rawCategory);
     const newId = crypto.randomUUID();
 
-    // 3. Extract and upload media
     const mediaUrls = await extractAndUploadMedia(payload, newId, customerId);
     const mediaUrlsJsonStr = JSON.stringify(mediaUrls);
 
     let insertSucceeded = false;
 
-    // 4. Standard Drizzle Insert with mediaUrls
     try {
       const insertData: any = {
         id: newId,
@@ -928,7 +948,6 @@ export async function createTaskAction(
       console.warn("Standard insert fallback:", insertError?.message);
     }
 
-    // 5. Direct SQL Insert fallback with media_urls JSONB
     if (!insertSucceeded) {
       try {
         await db.execute(sql`
@@ -1025,16 +1044,16 @@ export async function createTaskAction(
       }
     }
 
-    // 6. Ensure media is synchronized across tasks.media_urls and task_images
     await saveTaskMediaUrls(newId, mediaUrls);
 
-    // Revalidate paths and cache tags
     revalidatePath("/tasks");
+    revalidatePath("/tasker/dashboard");
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
     revalidatePath(`/tasks/${newId}`);
     safeRevalidateTag("tasks");
     safeRevalidateTag("my-tasks");
+    safeRevalidateTag("tasker-dashboard");
 
     return {
       success: true,
@@ -1129,6 +1148,12 @@ export async function updateTaskAction(
     const bgt = resolveTaskBudget(payload);
     const resolvedCategoryId = await resolveCategoryId(rawCategory);
 
+    const isUrgentRaw = getField(payload, "isUrgent", "is_urgent", "urgent");
+    const isUrgent =
+      isUrgentRaw === "true" || isUrgentRaw === "on" || isUrgentRaw === "1";
+    const dueDateRaw = getField(payload, "dueDate", "due_date", "deadline");
+    const dueDate = dueDateRaw ? new Date(dueDateRaw) : null;
+
     const mediaUrls = await extractAndUploadMedia(
       payload,
       targetTaskId,
@@ -1154,6 +1179,8 @@ export async function updateTaskAction(
           budgetMin: bgt.budgetMin,
           budgetMax: bgt.budgetMax,
           budgetType: bgt.budgetType,
+          dueDate,
+          isUrgent,
           mediaUrls: mediaUrls as any,
           updatedAt: new Date(),
         } as any)
@@ -1176,6 +1203,8 @@ export async function updateTaskAction(
             budget_min = ${bgt.budgetMin},
             budget_max = ${bgt.budgetMax},
             budget_type = ${bgt.budgetType},
+            due_date = ${dueDate ? dueDate.toISOString() : null},
+            is_urgent = ${isUrgent},
             media_urls = ${mediaUrlsJsonStr}::jsonb,
             updated_at = NOW()
           WHERE id = ${targetTaskId}::uuid;
@@ -1189,6 +1218,8 @@ export async function updateTaskAction(
             budget = ${bgt.budget},
             budget_min = ${bgt.budgetMin},
             budget_max = ${bgt.budgetMax},
+            due_date = ${dueDate ? dueDate.toISOString() : null},
+            is_urgent = ${isUrgent},
             media_urls = ${mediaUrlsJsonStr}::jsonb,
             updated_at = NOW()
           WHERE id = ${targetTaskId};
@@ -1199,11 +1230,13 @@ export async function updateTaskAction(
     await saveTaskMediaUrls(targetTaskId, mediaUrls);
 
     revalidatePath("/tasks");
+    revalidatePath("/tasker/dashboard");
     revalidatePath(`/tasks/${targetTaskId}`);
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
     safeRevalidateTag("tasks");
     safeRevalidateTag("my-tasks");
+    safeRevalidateTag("tasker-dashboard");
 
     return {
       success: true,
@@ -1217,6 +1250,97 @@ export async function updateTaskAction(
       success: false,
       error: error?.message || "Failed to update task.",
     };
+  }
+}
+
+export async function publishTaskAction(
+  taskId: string,
+): Promise<ActionResponse<{ published: boolean }>> {
+  try {
+    const customerId = await getAuthenticatedUserId();
+    if (!customerId) {
+      return { success: false, error: "You must be signed in to publish this task." };
+    }
+
+    const [task] = await db
+      .select({
+        id: tasksTable.id,
+        customerId: tasksTable.customerId,
+        status: tasksTable.status,
+      })
+      .from(tasksTable)
+      .where(eq(tasksTable.id, taskId))
+      .limit(1);
+
+    if (!task) {
+      return { success: false, error: "Task not found." };
+    }
+
+    if (task.customerId !== customerId) {
+      return { success: false, error: "Unauthorized: You do not own this task." };
+    }
+
+    await db
+      .update(tasksTable)
+      .set({ status: "open", updatedAt: new Date() } as any)
+      .where(eq(tasksTable.id, taskId));
+
+    revalidatePath("/tasks");
+    revalidatePath(`/tasks/${taskId}`);
+    revalidatePath("/dashboard");
+    revalidatePath("/my-tasks");
+    safeRevalidateTag("tasks");
+    safeRevalidateTag("my-tasks");
+
+    return { success: true, data: { published: true } };
+  } catch (error: any) {
+    console.error("publishTaskAction Error:", error);
+    return { success: false, error: error?.message || "Failed to publish task." };
+  }
+}
+
+export async function deleteDraftAction(
+  taskId: string,
+): Promise<ActionResponse<{ deleted: boolean }>> {
+  try {
+    const customerId = await getAuthenticatedUserId();
+    if (!customerId) {
+      return { success: false, error: "You must be signed in to delete this draft." };
+    }
+
+    const [task] = await db
+      .select({
+        id: tasksTable.id,
+        customerId: tasksTable.customerId,
+        status: tasksTable.status,
+      })
+      .from(tasksTable)
+      .where(eq(tasksTable.id, taskId))
+      .limit(1);
+
+    if (!task) {
+      return { success: false, error: "Task not found." };
+    }
+
+    if (task.customerId !== customerId) {
+      return { success: false, error: "Unauthorized: You do not own this task." };
+    }
+
+    await db.delete(tasksTable).where(eq(tasksTable.id, taskId));
+
+    try {
+      await db.execute(sql`DELETE FROM media_bucket WHERE task_id = ${taskId}::uuid;`);
+    } catch {}
+
+    revalidatePath("/tasks");
+    revalidatePath("/dashboard");
+    revalidatePath("/my-tasks");
+    safeRevalidateTag("tasks");
+
+    return { success: true, data: { deleted: true } };
+  } catch (error: any) {
+    console.error("deleteDraftAction Error:", error);
+    return { success: false, error: error?.message || "Failed to delete draft." };
   }
 }
 
@@ -1279,10 +1403,12 @@ export async function cancelTaskAction(
       .where(eq(tasksTable.id, taskId));
 
     revalidatePath("/tasks");
+    revalidatePath("/tasker/dashboard");
     revalidatePath(`/tasks/${taskId}`);
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
     safeRevalidateTag("tasks");
+    safeRevalidateTag("tasker-dashboard");
 
     return { success: true, data: { cancelled: true } };
   } catch (error: any) {
@@ -1365,9 +1491,11 @@ export async function deleteTaskAction(
     }
 
     revalidatePath("/tasks");
+    revalidatePath("/tasker/dashboard");
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
     safeRevalidateTag("tasks");
+    safeRevalidateTag("tasker-dashboard");
 
     return { success: true, data: { deleted: true } };
   } catch (error: any) {
@@ -1404,8 +1532,8 @@ export async function createBidAction(
       return { success: false, error: "You must be signed in to place a bid." };
     }
 
-    const amountRaw = getField(formData, "amount", "price", "bidAmount");
-    const message = getField(formData, "message", "coverLetter", "details");
+    const amountRaw = getField(formData, "amount", "price", "bidAmount", "proposedPrice");
+    const message = getField(formData, "message", "coverLetter", "details", "proposal");
     const estimatedDuration = getField(
       formData,
       "estimatedDuration",
@@ -1455,6 +1583,31 @@ export async function createBidAction(
       };
     }
 
+    // Fetch Artisan's Name and Image for Personalized Notifications
+    let artisanName = "An Artisan";
+    let artisanImage: string | null = null;
+    try {
+      const userRows = (await db.execute(sql`
+        SELECT name, image FROM users WHERE id = ${taskerId}::uuid OR id = ${taskerId} LIMIT 1;
+      `)) as any;
+      const u = userRows.rows ? userRows.rows[0] : userRows[0];
+      if (u?.name && String(u.name).trim()) artisanName = String(u.name).trim();
+      if (u?.image && String(u.image).trim()) artisanImage = String(u.image).trim();
+    } catch {
+      try {
+        const usersTable = (schema as any).users;
+        if (usersTable) {
+          const [u] = await db
+            .select({ name: usersTable.name, image: usersTable.image })
+            .from(usersTable)
+            .where(eq(usersTable.id, taskerId))
+            .limit(1);
+          if (u?.name && String(u.name).trim()) artisanName = String(u.name).trim();
+          if (u?.image && String(u.image).trim()) artisanImage = String(u.image).trim();
+        }
+      } catch {}
+    }
+
     // Duplicate Bid Protection
     if (bidsTable) {
       try {
@@ -1478,7 +1631,7 @@ export async function createBidAction(
       } catch {}
     }
 
-    // Automatic Dual-Role Enrollment: Ensure bidder has a registered tasker profile
+    // Automatic Dual-Role Enrollment
     try {
       const profilesTable = (schema as any).profiles;
       const taskerProfilesTable =
@@ -1513,13 +1666,15 @@ export async function createBidAction(
       console.warn("Auto-enroll tasker profile fallback:", enrollErr);
     }
 
-    let createdBidId = `bid_${Date.now()}`;
+    let createdBidId = crypto.randomUUID();
 
+    // 1. Insert into bids table
     if (bidsTable) {
       try {
         const [newBid] = await db
           .insert(bidsTable)
           .values({
+            id: createdBidId,
             taskId,
             taskerId,
             workerId: taskerId,
@@ -1534,6 +1689,7 @@ export async function createBidAction(
       } catch (insertBidErr: any) {
         await db.execute(sql`
           INSERT INTO bids (
+            id,
             task_id,
             tasker_id,
             amount,
@@ -1543,6 +1699,7 @@ export async function createBidAction(
             created_at,
             updated_at
           ) VALUES (
+            ${createdBidId}::uuid,
             ${taskId}::uuid,
             ${taskerId}::uuid,
             ${amount},
@@ -1556,22 +1713,120 @@ export async function createBidAction(
       }
     }
 
-    if (notifications) {
+    // 2. Sync into task_applications table if present
+    try {
+      await db.execute(sql`
+        INSERT INTO task_applications (
+          id,
+          task_id,
+          applicant_id,
+          tasker_id,
+          proposed_price,
+          proposal,
+          estimated_duration,
+          status,
+          created_at,
+          updated_at
+        ) VALUES (
+          ${createdBidId}::uuid,
+          ${taskId}::uuid,
+          ${taskerId}::uuid,
+          ${taskerId}::uuid,
+          ${amount},
+          ${message},
+          ${estimatedDuration || null},
+          'pending',
+          NOW(),
+          NOW()
+        );
+      `);
+    } catch {
       try {
-        await db.insert(notifications).values({
-          userId: task.customerId,
-          type: "bid_received",
-          title: "New Offer Received",
-          body: `A tasker submitted an offer of ${formatNGN(amount)} on "${task.title}".`,
-          isRead: false,
-        } as any);
+        await db.execute(sql`
+          INSERT INTO task_applications (
+            task_id,
+            applicant_id,
+            status,
+            created_at
+          ) VALUES (
+            ${taskId},
+            ${taskerId},
+            'pending',
+            NOW()
+          );
+        `);
       } catch {}
     }
 
+    // 3. Dispatch Notification with Artisan's Name & Details to Task Creator
+    if (notifications) {
+      const notifTitle = `New Quote from ${artisanName}`;
+      const notifMessage = `${artisanName} submitted an offer of ${formatNGN(amount)} on "${task.title}". Click to review their proposal.`;
+      const notifLink = `/tasks/${taskId}`;
+
+      try {
+        await db.insert(notifications).values({
+          userId: task.customerId,
+          type: "quote",
+          title: notifTitle,
+          message: notifMessage,
+          content: notifMessage,
+          body: notifMessage,
+          link: notifLink,
+          actionUrl: notifLink,
+          isRead: false,
+          metadata: {
+            artisanId: taskerId,
+            artisanName,
+            artisanImage,
+            taskId,
+            taskTitle: task.title,
+            proposedPrice: amount,
+          },
+        } as any);
+      } catch {
+        try {
+          await db.execute(sql`
+            INSERT INTO notifications (
+              user_id,
+              type,
+              title,
+              message,
+              link,
+              is_read,
+              metadata,
+              created_at
+            ) VALUES (
+              ${task.customerId}::uuid,
+              'quote',
+              ${notifTitle},
+              ${notifMessage},
+              ${notifLink},
+              false,
+              ${JSON.stringify({
+                artisanId: taskerId,
+                artisanName,
+                artisanImage,
+                taskId,
+                taskTitle: task.title,
+                proposedPrice: amount,
+              })}::jsonb,
+              NOW()
+            );
+          `);
+        } catch {}
+      }
+    }
+
     revalidatePath(`/tasks/${taskId}`);
+    revalidatePath("/tasker/dashboard");
+    revalidatePath("/tasks");
+    revalidatePath("/notifications");
+    revalidatePath("/dashboard");
     safeRevalidateTag("tasks");
     safeRevalidateTag("bids");
     safeRevalidateTag("taskers");
+    safeRevalidateTag("tasker-dashboard");
 
     return { success: true, data: { bidId: createdBidId } };
   } catch (error: any) {
@@ -1582,6 +1837,8 @@ export async function createBidAction(
     };
   }
 }
+
+export const makeOfferAction = createBidAction;
 
 export async function acceptBidAction(
   bidId: string,
@@ -1659,6 +1916,21 @@ export async function acceptBidAction(
         );
     }
 
+    // Sync task_applications status
+    try {
+      await db.execute(sql`
+        UPDATE task_applications 
+        SET status = 'accepted', updated_at = NOW() 
+        WHERE (id = ${bidId}::uuid OR task_id = ${task.id}::uuid)
+          AND (applicant_id = ${bidWorkerId}::uuid OR tasker_id = ${bidWorkerId}::uuid);
+      `);
+      await db.execute(sql`
+        UPDATE task_applications 
+        SET status = 'rejected', updated_at = NOW() 
+        WHERE task_id = ${task.id}::uuid AND id != ${bidId}::uuid;
+      `);
+    } catch {}
+
     await db
       .update(tasksTable)
       .set({
@@ -1672,18 +1944,23 @@ export async function acceptBidAction(
         await db.insert(notifications).values({
           userId: bidWorkerId,
           type: "bid_accepted",
-          title: "Offer Accepted!",
-          body: `Your offer of ${formatNGN(parseFloat(bidAmount))} on "${task.title}" was accepted.`,
+          title: "Quote Accepted! You're Hired 🎉",
+          message: `Your quote for "${task.title}" was accepted. Escrow is funded.`,
+          body: `Your quote for "${task.title}" was accepted. Escrow is funded.`,
+          link: "/tasker/dashboard",
           isRead: false,
         } as any);
       } catch {}
     }
 
     revalidatePath(`/tasks/${task.id}`);
+    revalidatePath("/tasker/dashboard");
     revalidatePath("/dashboard");
+    revalidatePath("/notifications");
     revalidatePath("/my-tasks");
     safeRevalidateTag("tasks");
     safeRevalidateTag("bids");
+    safeRevalidateTag("tasker-dashboard");
 
     return { success: true, data: { success: true } };
   } catch (error: any) {
@@ -1753,9 +2030,11 @@ export async function updateTaskStatusAction(
       .where(eq(tasksTable.id, taskId));
 
     revalidatePath(`/tasks/${taskId}`);
+    revalidatePath("/tasker/dashboard");
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
     safeRevalidateTag("tasks");
+    safeRevalidateTag("tasker-dashboard");
 
     return { success: true, data: { status: newStatus } };
   } catch (error: any) {

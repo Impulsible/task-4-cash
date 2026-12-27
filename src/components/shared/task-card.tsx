@@ -5,7 +5,15 @@
 import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { MapPin, ShieldCheck, ChevronRight, ImageIcon } from "lucide-react";
+import {
+  MapPin,
+  ShieldCheck,
+  ChevronRight,
+  ImageIcon,
+  Zap,
+  Clock,
+  Calendar,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatTaskLocation } from "@/lib/formatters/location";
@@ -25,6 +33,10 @@ export interface TaskCardData {
   state?: string | null;
   locationType?: string | null;
   urgency?: "LOW" | "MEDIUM" | "HIGH" | "URGENT" | string | null;
+  isUrgent?: boolean | null;
+  is_urgent?: boolean | null;
+  dueDate?: string | Date | null;
+  due_date?: string | Date | null;
   status?: string | null;
   createdAt?: string | Date | null;
   publishedAt?: string | Date | null;
@@ -68,6 +80,10 @@ export interface TaskCardProps {
   state?: string | null;
   locationType?: string | null;
   urgency?: "LOW" | "MEDIUM" | "HIGH" | "URGENT" | string | null;
+  isUrgent?: boolean | null;
+  is_urgent?: boolean | null;
+  dueDate?: string | Date | null;
+  due_date?: string | Date | null;
   status?: string | null;
   createdAt?: string | Date | null;
   publishedAt?: string | Date | null;
@@ -309,9 +325,97 @@ export function resolveCardBudget(
   return minClean !== "Negotiable" ? minClean : maxClean;
 }
 
-/**
- * Universal media cleaner that sanitizes quotes, escapes, and auto-fixes protocols
- */
+export function formatTaskDueDate(
+  dueDate?: string | Date | null,
+  isUrgent?: boolean | null,
+  urgency?: string | null,
+) {
+  if (isUrgent || urgency?.toUpperCase() === "URGENT") {
+    return {
+      label: "⚡ Urgent (Today)",
+      className:
+        "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800",
+      icon: Zap,
+    };
+  }
+
+  if (!dueDate) {
+    if (urgency?.toUpperCase() === "HIGH") {
+      return {
+        label: "High Priority",
+        className:
+          "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
+        icon: Clock,
+      };
+    }
+    return {
+      label: "Flexible Timing",
+      className:
+        "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
+      icon: Clock,
+    };
+  }
+
+  const dateObj = new Date(dueDate);
+  if (isNaN(dateObj.getTime())) {
+    return {
+      label: "Flexible Timing",
+      className:
+        "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
+      icon: Clock,
+    };
+  }
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfDue = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+  const diffDays = Math.round((startOfDue.getTime() - startOfToday.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays < 0) {
+    return {
+      label: "Past Due",
+      className:
+        "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800",
+      icon: Clock,
+    };
+  }
+  if (diffDays === 0) {
+    return {
+      label: "Due Today",
+      className:
+        "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800",
+      icon: Clock,
+    };
+  }
+  if (diffDays === 1) {
+    return {
+      label: "Due Tomorrow",
+      className:
+        "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800",
+      icon: Clock,
+    };
+  }
+  if (diffDays <= 7) {
+    const dayName = dateObj.toLocaleDateString("en-NG", { weekday: "short" });
+    const dayNum = dateObj.getDate();
+    const monthName = dateObj.toLocaleDateString("en-NG", { month: "short" });
+    return {
+      label: `Due ${dayName}, ${monthName} ${dayNum}`,
+      className:
+        "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800",
+      icon: Calendar,
+    };
+  }
+
+  const formatted = dateObj.toLocaleDateString("en-NG", { month: "short", day: "numeric" });
+  return {
+    label: `By ${formatted}`,
+    className:
+      "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800",
+    icon: Calendar,
+  };
+}
+
 function cleanSingleUrl(str: string): string {
   if (!str || typeof str !== "string") return "";
   let s = str.trim();
@@ -371,14 +475,6 @@ function isInvalidUrl(str: string): boolean {
   );
 }
 
-/**
- * Universal media parser that recursively unpacks:
- * - PostgreSQL array strings: '{"url1","url2"}' or '{url1,url2}'
- * - Stringified JSON arrays & objects: '["url1"]' or '{"url":"https://..."}'
- * - JS Arrays of strings or objects: [{ url: "..." }, { fileUrl: "..." }]
- * - Base64 data URLs: 'data:image/jpeg;base64,...'
- * - Comma-separated strings
- */
 export function parseMediaUrls(media: unknown): string[] {
   if (media === null || media === undefined) return [];
 
@@ -572,31 +668,25 @@ export function TaskCard(props: TaskCardProps) {
 
   const taskProp = props.task;
 
-  // Aggregate all possible media sources across both props and taskProp
+  // Aggregate media sources without duplicates
   const rawMediaSources = React.useMemo(() => {
     return [
       taskProp?.images,
       taskProp?.mediaUrls,
       taskProp?.media_urls,
       taskProp?.imageUrls,
-      taskProp?.imageUrls,
       taskProp?.attachments,
       taskProp?.photos,
       (taskProp as any)?.media,
       (taskProp as any)?.photoUrls,
-      (taskProp as any)?.photo_urls,
       (taskProp as any)?.files,
       (taskProp as any)?.fileUrls,
-      (taskProp as any)?.file_urls,
       (taskProp as any)?.taskMedia,
-      (taskProp as any)?.task_media,
       (taskProp as any)?.task?.images,
       (taskProp as any)?.task?.mediaUrls,
-      (taskProp as any)?.task?.media_urls,
       props.images,
       props.mediaUrls,
       props.media_urls,
-      props.imageUrls,
       props.imageUrls,
       props.attachments,
       props.photos,
@@ -632,6 +722,8 @@ export function TaskCard(props: TaskCardProps) {
     state: taskProp?.state || props.state,
     locationType: taskProp?.locationType || props.locationType,
     urgency: taskProp?.urgency || props.urgency,
+    isUrgent: taskProp?.isUrgent ?? taskProp?.is_urgent ?? props.isUrgent ?? props.is_urgent,
+    dueDate: taskProp?.dueDate || taskProp?.due_date || props.dueDate || props.due_date,
     status: taskProp?.status || props.status,
     createdAt:
       taskProp?.createdAt || props.createdAt || taskProp?.publishedAt || props.publishedAt,
@@ -665,7 +757,7 @@ export function TaskCard(props: TaskCardProps) {
     data.creatorName ||
     (taskProp as any)?.creator?.name ||
     (taskProp as any)?.user?.name ||
-    "Henry Osuagwu";
+    "Customer";
 
   const customerImage =
     data.customer?.avatarUrl ||
@@ -687,45 +779,27 @@ export function TaskCard(props: TaskCardProps) {
       (taskProp as any)?.creator?.isVerified,
   );
 
-  const urgencyConfig = {
-    URGENT: {
-      label: "Urgent",
-      className:
-        "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800",
-    },
-    HIGH: {
-      label: "High Priority",
-      className:
-        "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
-    },
-    MEDIUM: {
-      label: "Standard",
-      className:
-        "bg-blue-50/70 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/50",
-    },
-    LOW: {
-      label: "Flexible",
-      className:
-        "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800",
-    },
-  };
+  // Dynamic Due Date & Urgency Calculation
+  const dueDateInfo = formatTaskDueDate(data.dueDate, data.isUrgent, data.urgency);
+  const DueDateIcon = dueDateInfo.icon;
 
-  const badgeText = data.customerTier || urgencyConfig[data.urgency as keyof typeof urgencyConfig]?.label || "Standard";
-  const badgeClass =
-    urgencyConfig[data.urgency as keyof typeof urgencyConfig]?.className ||
-    "bg-blue-50/70 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/50";
+  // Clean location representation to prevent "Lagos, Lagos State" or "Lagos, Lagos"
+  const locationDisplay = React.useMemo(() => {
+    const cleanState = (data.state || "").replace(/\bstate\b/gi, "").trim();
+    let cleanCity = (data.city || data.lga || "").trim();
 
-  const locationDisplay = formatTaskLocation({
-    lga: data.lga,
-    city: data.city,
-    state:
-      data.state ||
-      (data.location && data.location.toLowerCase() !== data.city?.toLowerCase()
-        ? data.location
-        : undefined),
-    locationType: data.locationType,
-    location: data.location || data.city || "Nigeria",
-  });
+    if (cleanCity.toLowerCase() === cleanState.toLowerCase()) {
+      cleanCity = "";
+    }
+
+    return formatTaskLocation({
+      lga: cleanCity || undefined,
+      city: cleanCity || undefined,
+      state: cleanState || undefined,
+      locationType: data.locationType,
+      location: data.location || cleanState || "Nigeria",
+    });
+  }, [data.state, data.city, data.lga, data.location, data.locationType]);
 
   const timeAgo = React.useCallback(
     (date: string | Date | null | undefined): string => {
@@ -754,7 +828,7 @@ export function TaskCard(props: TaskCardProps) {
       }`}
     >
       <div>
-        {/* Top Header: Client Info & Tier Badge */}
+        {/* Top Header: Client Info & Urgency / Due Date Badge */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             {customerImage ? (
@@ -793,11 +867,13 @@ export function TaskCard(props: TaskCardProps) {
             </div>
           </div>
 
+          {/* Urgency / Due Date Timeline Badge */}
           <Badge
             variant="outline"
-            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${badgeClass}`}
+            className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold border transition-colors ${dueDateInfo.className}`}
           >
-            {badgeText}
+            <DueDateIcon className="w-3 h-3 shrink-0" />
+            <span>{dueDateInfo.label}</span>
           </Badge>
         </div>
 

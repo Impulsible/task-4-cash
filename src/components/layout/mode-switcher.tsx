@@ -96,7 +96,7 @@ function ModeSwitcherInner({
         }`}
       >
         <HardHat className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
-        <span>Artisan Pro</span>
+        <span>Start Earning</span>
         {activeMode !== "tasker" && (
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse ml-0.5" />
         )}

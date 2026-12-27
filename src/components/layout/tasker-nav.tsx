@@ -44,8 +44,8 @@ async function TaskerHeaderUserAsync() {
         and(
           eq(userVerifications.userId, user.id),
           eq(userVerifications.documentType, "NIN"),
-          eq(userVerifications.status, "approved")
-        )
+          eq(userVerifications.status, "approved"),
+        ),
       )
       .limit(1)
       .catch(() => []),
@@ -54,12 +54,12 @@ async function TaskerHeaderUserAsync() {
 
   const tasker = taskerProfileRes[0];
   const isVerified = Boolean(
-    tasker?.isVerified || (Array.isArray(verifsRes) && verifsRes.length > 0)
+    tasker?.isVerified || (Array.isArray(verifsRes) && verifsRes.length > 0),
   );
 
   return (
     <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-      <NotificationsPopover role="tasker" unreadCount={unreadCount} />
+      <NotificationsPopover />
       <UserDropdownMenu
         user={user}
         mode="tasker"

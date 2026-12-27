@@ -1,99 +1,274 @@
-// src/actions/applications.actions.ts
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use server";
 
-import { db } from "@/db";
-import { applications, tasks } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth/session";
-import { eq, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { db } from "@/db";
+import { getCurrentUser } from "@/lib/auth/session";
+import { sql } from "drizzle-orm";
 
-export async function submitApplicationAction(formData: FormData) {
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const MIN_PRICE = 500;
+const MAX_PRICE = 100_000_000;
+
+export interface ApplicationActionResult {
+  success?: boolean;
+  error?: string;
+  message?: string;
+  applicationId?: string;
+  isUpdate?: boolean;
+}
+
+function extractRows<T = Record<string, unknown>>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  if (
+    result &&
+    typeof result === "object" &&
+    "rows" in result &&
+    Array.isArray((result as { rows: unknown }).rows)
+  ) {
+    return (result as { rows: T[] }).rows;
+  }
+  return [];
+}
+
+/**
+ * Core handler for submitting or updating an offer/application.
+ */
+async function handleApplicationSubmission(
+  formData: FormData
+): Promise<ApplicationActionResult> {
+  const user = await getCurrentUser();
+
+  if (!user || !user.id) {
+    return {
+      success: false,
+      error: "You must be signed in to submit an offer.",
+    };
+  }
+
+  const taskId = String(
+    formData.get("taskId") || formData.get("task_id") || ""
+  ).trim();
+
+  const rawPrice = String(
+    formData.get("amount") ||
+      formData.get("proposedPrice") ||
+      formData.get("price") ||
+      ""
+  ).replace(/[^0-9.]/g, "");
+
+  const proposal = String(
+    formData.get("coverLetter") ||
+      formData.get("proposal") ||
+      formData.get("pitch") ||
+      ""
+  ).trim();
+
+  const rawDuration =
+    formData.get("estimatedDays") ||
+    formData.get("estimatedDuration") ||
+    "1";
+
+  const estimatedDuration =
+    typeof rawDuration === "number" || /^\d+$/.test(String(rawDuration))
+      ? `${rawDuration} day${Number(rawDuration) > 1 ? "s" : ""}`
+      : String(rawDuration).trim();
+
+  // 1. Basic validation
+  if (!taskId || !UUID_REGEX.test(taskId)) {
+    return { success: false, error: "Invalid task reference ID." };
+  }
+
+  const numericPrice = parseFloat(rawPrice);
+  if (isNaN(numericPrice) || numericPrice < MIN_PRICE) {
+    return {
+      success: false,
+      error: `Minimum offer amount is ₦${MIN_PRICE.toLocaleString()}.`,
+    };
+  }
+
+  if (numericPrice > MAX_PRICE) {
+    return {
+      success: false,
+      error: `Offer amount exceeds maximum allowed limit.`,
+    };
+  }
+
+  const intPrice = Math.round(numericPrice);
+
+  if (proposal.length < 10) {
+    return {
+      success: false,
+      error: "Please write at least 10 characters explaining your offer.",
+    };
+  }
+
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return { success: false, error: "Please sign in to submit a quote." };
-    }
-
-    const taskId = String(formData.get("taskId") || "").trim();
-    const rawPrice = String(formData.get("price") || "").replace(
-      /[^0-9.]/g,
-      "",
+    // 2. Fetch Task using SELECT * to safely inspect status and ownership
+    const taskResult = await db.execute(
+      sql`SELECT * FROM tasks WHERE id = ${taskId} LIMIT 1`
     );
-    const proposal = String(
-      formData.get("proposal") || formData.get("coverLetter") || "",
-    ).trim();
 
-    if (!taskId) {
-      return { success: false, error: "Invalid task identifier." };
+    const taskRows = extractRows<Record<string, unknown>>(taskResult);
+    if (taskRows.length === 0) {
+      return { success: false, error: "Task not found or has been removed." };
     }
 
-    const numericPrice = parseFloat(rawPrice);
-    if (isNaN(numericPrice) || numericPrice <= 0) {
+    const taskRow = taskRows[0];
+    const taskOwnerId = String(
+      taskRow.customer_id || taskRow.creator_id || taskRow.user_id || ""
+    );
+
+    // RULE 1: Customer cannot bid on their own task
+    if (taskOwnerId === user.id) {
       return {
         success: false,
-        error: "Please enter a valid price for your quote.",
+        error: "You cannot submit an offer on a task you created.",
       };
     }
 
-    // Verify task exists
-    const [task] = await db
-      .select({ id: tasks.id })
-      .from(tasks)
-      .where(eq(tasks.id, taskId))
-      .limit(1);
-
-    if (!task) {
-      return { success: false, error: "Task not found." };
+    const taskStatus = String(taskRow.status || "open").toLowerCase();
+    if (
+      taskStatus !== "open" &&
+      taskStatus !== "published" &&
+      taskStatus !== "active"
+    ) {
+      return {
+        success: false,
+        error: "This task is no longer accepting new or updated offers.",
+      };
     }
 
-    // Check for existing application
-    const [existing] = await db
-      .select({ id: applications.id })
-      .from(applications)
-      .where(
-        and(
-          eq(applications.taskId, taskId),
-          eq(applications.taskerId, user.id),
-        ),
-      )
-      .limit(1);
+    // 3. Status Lock Check: Check if an existing offer is already accepted or rejected
+    const existingOfferResult = await db.execute(
+      sql`SELECT id, status FROM applications 
+          WHERE task_id = ${taskId} AND tasker_id = ${user.id} 
+          LIMIT 1`
+    );
+    const existingOfferRows = extractRows<{ id: string; status: string }>(
+      existingOfferResult
+    );
 
-    if (existing) {
-      // Update existing application with whole Naira price
-      await db
-        .update(applications)
-        .set({
-          price: numericPrice.toString(),
-          proposal: proposal,
-          status: "pending",
-          updatedAt: new Date(),
-        } as any)
-        .where(eq(applications.id, existing.id));
-    } else {
-      // Insert new quote using whole Naira amount (never divided by 100)
-      await db.insert(applications).values({
-        taskId: taskId,
-        taskerId: user.id,
-        price: numericPrice.toString(),
-        proposal: proposal,
-        status: "pending",
-      } as any);
+    const isUpdate = existingOfferRows.length > 0;
+
+    if (isUpdate) {
+      const currentStatus = String(existingOfferRows[0].status || "").toLowerCase();
+      
+      if (
+        currentStatus === "accepted" ||
+        currentStatus === "assigned" ||
+        currentStatus === "hired" ||
+        currentStatus === "completed"
+      ) {
+        return {
+          success: false,
+          error: "Your offer has already been accepted and cannot be modified.",
+        };
+      }
+
+      if (currentStatus === "rejected" || currentStatus === "declined") {
+        return {
+          success: false,
+          error: "This offer was declined and cannot be updated.",
+        };
+      }
     }
 
-    revalidatePath("/my-applications");
+    // 4. Atomic Upsert (Prevents duplicate rows while allowing pending updates)
+    const result = await db.execute(
+      sql`INSERT INTO applications (
+            task_id,
+            tasker_id,
+            proposed_price,
+            currency,
+            proposal,
+            estimated_duration,
+            status,
+            created_at,
+            updated_at
+          )
+          VALUES (
+            ${taskId},
+            ${user.id},
+            ${intPrice},
+            'NGN',
+            ${proposal},
+            ${estimatedDuration},
+            'pending',
+            NOW(),
+            NOW()
+          )
+          ON CONFLICT (task_id, tasker_id)
+          DO UPDATE SET
+            proposed_price = EXCLUDED.proposed_price,
+            proposal = EXCLUDED.proposal,
+            estimated_duration = EXCLUDED.estimated_duration,
+            status = 'pending',
+            updated_at = NOW()
+          RETURNING id`
+    );
+
+    const insRows = extractRows<{ id: string }>(result);
+    const applicationId = insRows[0]?.id ? String(insRows[0].id) : undefined;
+
+    // 5. Cache Revalidation
     revalidatePath(`/tasks/${taskId}`);
+    revalidatePath(`/tasks/${taskId}/make-offer`);
+    revalidatePath(`/my-tasks/${taskId}`);
+    revalidatePath(`/my-tasks/${taskId}/applicants`);
+    revalidatePath("/my-applications");
     revalidatePath("/dashboard");
+    revalidatePath("/tasker/dashboard");
 
     return {
       success: true,
-      message: "Your quote has been submitted to the customer successfully.",
+      applicationId,
+      isUpdate,
+      message: isUpdate
+        ? "Your offer has been updated successfully."
+        : "Your offer has been submitted successfully.",
     };
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("[SUBMIT_APPLICATION_ERROR]:", error);
+    const errMessage =
+      error instanceof Error
+        ? error.message
+        : "Failed to submit offer. Please try again.";
     return {
       success: false,
-      error: "An error occurred while submitting your quote. Please try again.",
+      error: errMessage,
     };
   }
+}
+
+/**
+ * Signature 1: Direct FormData handler (e.g. submitApplicationAction(formData))
+ */
+export async function submitApplicationAction(
+  formDataOrPrevState: unknown,
+  maybeFormData?: FormData
+): Promise<ApplicationActionResult> {
+  const formData =
+    maybeFormData instanceof FormData
+      ? maybeFormData
+      : formDataOrPrevState instanceof FormData
+      ? formDataOrPrevState
+      : null;
+
+  if (!formData) {
+    return { success: false, error: "Invalid form data submission." };
+  }
+
+  return handleApplicationSubmission(formData);
+}
+
+/**
+ * Signature 2: useActionState / Quote Action alias (e.g. submitQuoteAction(prevState, formData))
+ */
+export async function submitQuoteAction(
+  prevState: unknown,
+  formData: FormData
+): Promise<ApplicationActionResult> {
+  return handleApplicationSubmission(formData);
 }

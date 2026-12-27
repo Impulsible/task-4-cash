@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { createTaskAction } from "@/actions/task.actions";
 import {
   MapPin,
@@ -11,11 +11,20 @@ import {
   CheckCircle2,
   Loader2,
   ArrowRight,
+  ArrowLeft,
   ShieldCheck,
   Camera,
   Video,
   X,
   Play,
+  ChevronRight,
+  LayoutDashboard,
+  Calendar,
+  Zap,
+  Clock,
+  Sun,
+  Sunset,
+  Moon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +56,7 @@ interface FormFieldErrors {
   budget?: string;
   budgetMin?: string;
   budgetMax?: string;
+  dueDate?: string;
   media?: string;
 }
 
@@ -240,6 +250,16 @@ export function CreateTaskForm({
   const [lga, setLga] = React.useState("Ikeja");
   const [customLga, setCustomLga] = React.useState("");
 
+  // Timeline / Date States
+  const todayStr = React.useMemo(() => new Date().toISOString().split("T")[0], []);
+  const [dateType, setDateType] = React.useState<
+    "today" | "tomorrow" | "within_week" | "specific" | "flexible"
+  >("today");
+  const [specificDate, setSpecificDate] = React.useState<string>(todayStr);
+  const [timeOfDay, setTimeOfDay] = React.useState<
+    "anytime" | "morning" | "afternoon" | "evening"
+  >("anytime");
+
   // Budget States (1:1 Whole Naira)
   const [budgetType, setBudgetType] = React.useState<"fixed" | "range">(
     "fixed",
@@ -266,12 +286,15 @@ export function CreateTaskForm({
 
   const handleStateChange = (newState: string) => {
     setStateName(newState);
+    clearFieldError("state");
     const newAreas = POPULAR_AREAS_BY_STATE[newState];
     if (newAreas && newAreas.length > 0) {
       setLga(newAreas[0]);
     } else {
       setLga("Other Area");
     }
+    setCustomLga("");
+    clearFieldError("lga");
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -324,6 +347,27 @@ export function CreateTaskForm({
     clearFieldError("media");
   };
 
+  // Computes the actual ISO date string depending on user selection
+  const resolveComputedDueDate = (): { date: string | null; isUrgent: boolean } => {
+    const now = new Date();
+    if (dateType === "today") {
+      return { date: now.toISOString().split("T")[0], isUrgent: true };
+    }
+    if (dateType === "tomorrow") {
+      const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      return { date: tomorrow.toISOString().split("T")[0], isUrgent: false };
+    }
+    if (dateType === "within_week") {
+      const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+      return { date: nextWeek.toISOString().split("T")[0], isUrgent: false };
+    }
+    if (dateType === "specific") {
+      return { date: specificDate || null, isUrgent: specificDate === todayStr };
+    }
+    return { date: null, isUrgent: false };
+  };
+
+  // Compulsory Form Validation
   const validateForm = (): boolean => {
     const errors: FormFieldErrors = {};
 
@@ -338,6 +382,25 @@ export function CreateTaskForm({
     if (!description || description.trim().length < 25) {
       errors.description =
         "Please provide more details (at least 25 characters) to help artisans quote accurately.";
+    }
+
+    if (locationType === "on_site") {
+      if (!stateName || stateName.trim() === "") {
+        errors.state = "Please select the state where this task will take place.";
+      }
+
+      const isCustomRequired =
+        lga.startsWith("Other") || availableAreas.length === 0;
+
+      if (isCustomRequired && !customLga.trim()) {
+        errors.lga = "Please type your specific town, neighborhood, or LGA.";
+      } else if (!lga || lga.trim() === "") {
+        errors.lga = "Please select or enter the City / LGA / Area.";
+      }
+    }
+
+    if (dateType === "specific" && !specificDate) {
+      errors.dueDate = "Please select a valid date for this task.";
     }
 
     const numBudget = Number(budget.replace(/[^0-9]/g, ""));
@@ -369,17 +432,14 @@ export function CreateTaskForm({
 
     const isValid = validateForm();
     if (!isValid) {
-      setError(
-        "Please fix the highlighted errors before submitting your task.",
-      );
+      setError("Please complete all compulsory fields highlighted in red.");
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
 
-    const resolvedLga =
-      lga === "Other Lagos Area" || lga === "Other Area"
-        ? customLga.trim() || lga
-        : lga;
+    const isCustomLga =
+      lga.startsWith("Other") || availableAreas.length === 0;
+    const resolvedLga = isCustomLga ? customLga.trim() : lga.trim();
 
     const formData = new FormData();
     formData.append("title", title.trim());
@@ -388,14 +448,22 @@ export function CreateTaskForm({
     formData.append("locationType", locationType);
 
     if (locationType === "on_site") {
-      formData.append("city", stateName);
-      formData.append("state", stateName);
+      formData.append("city", resolvedLga);
       formData.append("lga", resolvedLga);
+      formData.append("state", stateName.trim());
     } else {
       formData.append("city", "Remote");
       formData.append("state", "Remote");
       formData.append("lga", "Remote");
     }
+
+    // ── DATE & URGENCY RESOLUTION ──
+    const { date, isUrgent } = resolveComputedDueDate();
+    if (date) {
+      formData.append("dueDate", date);
+    }
+    formData.append("isUrgent", isUrgent ? "true" : "false");
+    formData.append("timeOfDay", timeOfDay);
 
     formData.append("budgetType", budgetType);
 
@@ -412,12 +480,11 @@ export function CreateTaskForm({
       formData.append("budget", cleanMin);
     }
 
-    const mediaUrls = mediaItems.map((m) => m.url);
-    formData.append("mediaUrls", JSON.stringify(mediaUrls));
-
     mediaItems.forEach((m) => {
       if (m.file) {
-        formData.append("files", m.file);
+        formData.append("media", m.file);
+      } else if (m.url && !m.url.startsWith("data:")) {
+        formData.append("media", m.url);
       }
     });
 
@@ -455,6 +522,53 @@ export function CreateTaskForm({
       noValidate
       className="w-full max-w-full min-w-0 rounded-3xl border border-slate-200/90 dark:border-navy-800 bg-white dark:bg-navy-900 p-4 sm:p-8 shadow-xs space-y-7"
     >
+      {/* ── BREADCRUMB NAVIGATION & BACK LINK ── */}
+      <nav
+        aria-label="Breadcrumb"
+        className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-navy-800"
+      >
+        <ol className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <li>
+            <Link
+              href="/dashboard"
+              className="flex items-center gap-1 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+            >
+              <LayoutDashboard className="w-3.5 h-3.5" />
+              <span>Dashboard</span>
+            </Link>
+          </li>
+          <li>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+          </li>
+          <li>
+            <Link
+              href="/tasks"
+              className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+            >
+              Tasks
+            </Link>
+          </li>
+          <li>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+          </li>
+          <li
+            className="text-emerald-600 dark:text-emerald-400 font-bold"
+            aria-current="page"
+          >
+            Create Task
+          </li>
+        </ol>
+
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white px-3 py-1.5 rounded-xl border border-slate-200 dark:border-navy-700 hover:bg-slate-50 dark:hover:bg-navy-800 transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Back to Dashboard</span>
+          <span className="sm:hidden">Back</span>
+        </Link>
+      </nav>
+
       {error && (
         <div className="flex items-start gap-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 p-4 text-xs sm:text-sm text-rose-800 dark:text-rose-200 animate-in fade-in">
           <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" />
@@ -491,7 +605,7 @@ export function CreateTaskForm({
               setTitle(e.target.value);
               clearFieldError("title");
             }}
-            placeholder="e.g. Paint 3-bedroom apartment or Build a custom website"
+            placeholder="e.g. Repair split AC blowing warm air or Fix leaking kitchen pipe"
             className={cn(
               "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-4 text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden focus:ring-2",
               fieldErrors.title
@@ -615,7 +729,7 @@ export function CreateTaskForm({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={mediaItems.length >= 5 || isProcessingMedia}
-            className="min-h-11 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-emerald-500/60 bg-emerald-50/50 dark:bg-emerald-950/20 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/60 transition-colors active:scale-95 disabled:opacity-50"
+            className="min-h-11 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-emerald-500/60 bg-emerald-50/50 dark:bg-emerald-950/20 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/60 transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
           >
             {isProcessingMedia ? (
               <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
@@ -631,7 +745,7 @@ export function CreateTaskForm({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={mediaItems.length >= 5 || isProcessingMedia}
-            className="min-h-11 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-navy-700 bg-slate-50 dark:bg-navy-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 transition-colors active:scale-95 disabled:opacity-50"
+            className="min-h-11 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-navy-700 bg-slate-50 dark:bg-navy-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
           >
             <Video className="w-4 h-4 text-slate-500" />
             <span>Record Video Clip (max 15MB)</span>
@@ -673,7 +787,7 @@ export function CreateTaskForm({
                 <button
                   type="button"
                   onClick={() => handleRemoveMedia(idx)}
-                  className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-navy-950/80 hover:bg-rose-600 text-white flex items-center justify-center transition-colors shadow-sm"
+                  className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-navy-950/80 hover:bg-rose-600 text-white flex items-center justify-center transition-colors shadow-sm cursor-pointer"
                   aria-label="Remove item"
                 >
                   <X className="w-4 h-4" />
@@ -684,17 +798,21 @@ export function CreateTaskForm({
         )}
       </div>
 
-      {/* 4. Safe Location (LGA + State Only - Physical Address Removed) */}
+      {/* 4. Compulsory Safe Location (LGA + State Only) */}
       <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-navy-800 min-w-0">
         <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white">
-          Where will this task take place?
+          Where will this task take place? <span className="text-rose-500">*</span>
         </label>
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
-            onClick={() => setLocationType("on_site")}
+            onClick={() => {
+              setLocationType("on_site");
+              clearFieldError("state");
+              clearFieldError("lga");
+            }}
             className={cn(
-              "min-h-11 flex items-center justify-center gap-2 rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-bold transition-all",
+              "min-h-11 flex items-center justify-center gap-2 rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-bold transition-all cursor-pointer",
               locationType === "on_site"
                 ? "border-emerald-600 bg-emerald-50/80 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
                 : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
@@ -705,9 +823,13 @@ export function CreateTaskForm({
           </button>
           <button
             type="button"
-            onClick={() => setLocationType("remote")}
+            onClick={() => {
+              setLocationType("remote");
+              clearFieldError("state");
+              clearFieldError("lga");
+            }}
             className={cn(
-              "min-h-11 flex items-center justify-center gap-2 rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-bold transition-all",
+              "min-h-11 flex items-center justify-center gap-2 rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-bold transition-all cursor-pointer",
               locationType === "remote"
                 ? "border-emerald-600 bg-emerald-50/80 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
                 : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
@@ -722,71 +844,288 @@ export function CreateTaskForm({
           <div className="space-y-4 pt-1">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                  State
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                  State <span className="text-rose-500">*</span>
                 </label>
                 <select
                   value={stateName}
                   onChange={(e) => handleStateChange(e.target.value)}
-                  className="w-full h-11 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
+                  className={cn(
+                    "w-full h-11 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                    fieldErrors.state
+                      ? "border-rose-500 bg-rose-50/20"
+                      : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+                  )}
                 >
+                  <option value="">-- Select State --</option>
                   {NIGERIA_STATES.map((st) => (
                     <option key={st} value={st}>
                       {st}
                     </option>
                   ))}
                 </select>
+                {fieldErrors.state && (
+                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-rose-600">
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    <span>{fieldErrors.state}</span>
+                  </p>
+                )}
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                  City / LGA / Area
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                  City / LGA / Area <span className="text-rose-500">*</span>
                 </label>
                 {availableAreas.length > 0 ? (
-                  <select
-                    value={lga}
-                    onChange={(e) => setLga(e.target.value)}
-                    className="w-full h-11 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
-                  >
-                    {availableAreas.map((area) => (
-                      <option key={area} value={area}>
-                        {area}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="space-y-2">
+                    <select
+                      value={lga}
+                      onChange={(e) => {
+                        setLga(e.target.value);
+                        clearFieldError("lga");
+                      }}
+                      className={cn(
+                        "w-full h-11 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                        fieldErrors.lga
+                          ? "border-rose-500 bg-rose-50/20"
+                          : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+                      )}
+                    >
+                      {availableAreas.map((area) => (
+                        <option key={area} value={area}>
+                          {area}
+                        </option>
+                      ))}
+                    </select>
+
+                    {lga.startsWith("Other") && (
+                      <input
+                        type="text"
+                        value={customLga}
+                        onChange={(e) => {
+                          setCustomLga(e.target.value);
+                          clearFieldError("lga");
+                        }}
+                        placeholder="Type your specific town, neighborhood or LGA"
+                        className={cn(
+                          "w-full h-11 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                          fieldErrors.lga
+                            ? "border-rose-500 bg-rose-50/20"
+                            : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+                        )}
+                      />
+                    )}
+                  </div>
                 ) : (
                   <input
                     type="text"
                     value={customLga}
-                    onChange={(e) => setCustomLga(e.target.value)}
-                    placeholder="e.g. Area, Town or LGA"
-                    className="w-full h-11 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
+                    onChange={(e) => {
+                      setCustomLga(e.target.value);
+                      clearFieldError("lga");
+                    }}
+                    placeholder="e.g. Area, Town, or LGA"
+                    className={cn(
+                      "w-full h-11 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                      fieldErrors.lga
+                        ? "border-rose-500 bg-rose-50/20"
+                        : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+                    )}
                   />
+                )}
+                {fieldErrors.lga && (
+                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-rose-600">
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    <span>{fieldErrors.lga}</span>
+                  </p>
                 )}
               </div>
             </div>
 
-            {/* Privacy Protection Notice */}
             <div className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs">
               <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-600" />
               <span>
-                <strong>Privacy Guaranteed:</strong> For user safety, only your
-                general area (
+                <strong>Privacy Guaranteed:</strong> For user safety, only your general area (
                 <strong>
-                  {lga}, {stateName}
+                  {lga.startsWith("Other") && customLga ? customLga : lga}, {stateName}
                 </strong>
-                ) is shown to taskers. Street addresses are disabled.
+                ) is displayed to taskers. Street addresses are never made public.
               </span>
             </div>
           </div>
         )}
       </div>
 
-      {/* 5. Budget */}
+      {/* 5. ── TIMELINE & WHEN DO YOU NEED THIS DONE? ── */}
+      <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-navy-800 min-w-0">
+        <div>
+          <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white mb-1">
+            When do you need this done? <span className="text-rose-500">*</span>
+          </label>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Helps taskers know if this is an urgent emergency or routine work.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {/* Today (Urgent) */}
+          <button
+            type="button"
+            onClick={() => {
+              setDateType("today");
+              clearFieldError("dueDate");
+            }}
+            className={cn(
+              "flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer gap-1",
+              dateType === "today"
+                ? "border-rose-500 bg-rose-50/90 text-rose-950 dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-500 shadow-xs"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
+            )}
+          >
+            <div className="flex items-center gap-1 text-rose-600 dark:text-rose-400">
+              <Zap className="w-4 h-4 fill-rose-500 text-rose-500" />
+              <span>Today (Urgent)</span>
+            </div>
+            <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+              ASAP / Emergency
+            </span>
+          </button>
+
+          {/* Tomorrow */}
+          <button
+            type="button"
+            onClick={() => {
+              setDateType("tomorrow");
+              clearFieldError("dueDate");
+            }}
+            className={cn(
+              "flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer gap-1",
+              dateType === "tomorrow"
+                ? "border-emerald-600 bg-emerald-50/90 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
+            )}
+          >
+            <div className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+              <Clock className="w-4 h-4" />
+              <span>Tomorrow</span>
+            </div>
+            <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+              Next 24-48 hrs
+            </span>
+          </button>
+
+          {/* Within a Week */}
+          <button
+            type="button"
+            onClick={() => {
+              setDateType("within_week");
+              clearFieldError("dueDate");
+            }}
+            className={cn(
+              "flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer gap-1",
+              dateType === "within_week"
+                ? "border-emerald-600 bg-emerald-50/90 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
+            )}
+          >
+            <div className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+              <Calendar className="w-4 h-4" />
+              <span>In Next 7 Days</span>
+            </div>
+            <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+              Within a week
+            </span>
+          </button>
+
+          {/* Specific Date */}
+          <button
+            type="button"
+            onClick={() => {
+              setDateType("specific");
+              clearFieldError("dueDate");
+            }}
+            className={cn(
+              "flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer gap-1",
+              dateType === "specific"
+                ? "border-emerald-600 bg-emerald-50/90 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
+            )}
+          >
+            <div className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+              <Calendar className="w-4 h-4" />
+              <span>Choose Date</span>
+            </div>
+            <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+              Pick calendar date
+            </span>
+          </button>
+        </div>
+
+        {/* Specific Date Picker View */}
+        {dateType === "specific" && (
+          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-navy-800/80 border border-slate-200 dark:border-navy-700 animate-in fade-in space-y-2">
+            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+              Select Deadline Date <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="date"
+              min={todayStr}
+              value={specificDate}
+              onChange={(e) => {
+                setSpecificDate(e.target.value);
+                clearFieldError("dueDate");
+              }}
+              className="w-full h-11 rounded-xl border border-slate-200 dark:border-navy-700 bg-white dark:bg-navy-900 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
+            />
+            {fieldErrors.dueDate && (
+              <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-rose-600">
+                <AlertCircle className="w-3 h-3 shrink-0" />
+                <span>{fieldErrors.dueDate}</span>
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Optional Time-of-Day Preference */}
+        <div className="space-y-1.5 pt-1">
+          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
+            Preferred Time of Arrival
+          </label>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              { id: "anytime", label: "Anytime", icon: Clock },
+              { id: "morning", label: "Morning (8am - 12pm)", icon: Sun },
+              { id: "afternoon", label: "Afternoon (12pm - 5pm)", icon: Sunset },
+              { id: "evening", label: "Evening (5pm - 8pm)", icon: Moon },
+            ].map((t) => {
+              const Icon = t.icon;
+              const isSelected = timeOfDay === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTimeOfDay(t.id as any)}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer",
+                    isSelected
+                      ? "border-emerald-600 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-500 shadow-2xs"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-400",
+                  )}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* 6. Budget */}
       <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-navy-800 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white truncate">
-            Estimated Budget (₦ Naira)
+            Estimated Budget (₦ Naira) <span className="text-rose-500">*</span>
           </label>
           <div className="inline-flex rounded-lg bg-slate-100 dark:bg-navy-800 p-0.5 text-[11px] font-bold shrink-0">
             <button

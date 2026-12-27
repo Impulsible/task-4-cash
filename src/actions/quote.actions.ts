@@ -14,6 +14,14 @@ interface QuoteActionResult {
   applicationId?: string;
 }
 
+function extractRows<T = Record<string, unknown>>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  if (result && typeof result === "object" && "rows" in result && Array.isArray((result as { rows: unknown }).rows)) {
+    return (result as { rows: T[] }).rows;
+  }
+  return [];
+}
+
 export async function submitQuoteAction(
   prevState: unknown,
   formData: FormData,
@@ -29,7 +37,9 @@ export async function submitQuoteAction(
   const taskId = String(formData.get("taskId") || "").trim();
   const amountRaw = String(formData.get("amount") || "").trim();
   const estimatedDaysRaw = String(formData.get("estimatedDays") || "1").trim();
-  const coverLetter = String(formData.get("coverLetter") || "").trim();
+  const coverLetter = String(
+    formData.get("coverLetter") || formData.get("pitch") || formData.get("proposal") || ""
+  ).trim();
 
   if (!taskId || !UUID_REGEX.test(taskId)) {
     return { error: "Invalid task reference ID." };
@@ -41,6 +51,7 @@ export async function submitQuoteAction(
   }
 
   const estimatedDays = parseInt(estimatedDaysRaw, 10) || 1;
+  const estimatedDurationText = `${estimatedDays} day${estimatedDays > 1 ? "s" : ""}`;
 
   if (coverLetter.length < 10) {
     return { error: "Please write at least 10 characters for your pitch." };
@@ -52,22 +63,17 @@ export async function submitQuoteAction(
       sql`SELECT id, customer_id, status FROM tasks WHERE id = ${taskId} LIMIT 1`,
     );
 
-    const rows = Array.isArray(taskCheck)
-      ? taskCheck
-      : (taskCheck as { rows?: Record<string, unknown>[] }).rows || [];
+    const taskRows = extractRows<{ id: string; customer_id?: string; status?: string }>(taskCheck);
 
-    if (rows.length === 0) {
+    if (taskRows.length === 0) {
       return { error: "Task not found or has been removed." };
     }
 
-    const taskRow = rows[0] as {
-      id: string;
-      customer_id?: string;
-      status?: string;
-    };
+    const taskRow = taskRows[0];
 
+    // Creator cannot bid on their own task
     if (taskRow.customer_id === user.id) {
-      return { error: "You cannot submit an offer on your own task." };
+      return { error: "You cannot submit an offer on a task you created." };
     }
 
     if (
@@ -78,79 +84,41 @@ export async function submitQuoteAction(
       return { error: "This task is no longer open for new offers." };
     }
 
-    // 2. Insert or update into task applications / quotes
-    let insertedId: string | null = null;
+    // 2. Insert or update into applications (prevents duplicate offers from same tasker)
+    const result = await db.execute(
+      sql`INSERT INTO applications (
+            task_id,
+            tasker_id,
+            proposed_price,
+            currency,
+            proposal,
+            estimated_duration,
+            status,
+            created_at,
+            updated_at
+          )
+          VALUES (
+            ${taskId},
+            ${user.id},
+            ${quoteAmount},
+            'NGN',
+            ${coverLetter},
+            ${estimatedDurationText},
+            'pending',
+            NOW(),
+            NOW()
+          )
+          ON CONFLICT (task_id, tasker_id)
+          DO UPDATE SET
+            proposed_price = EXCLUDED.proposed_price,
+            proposal = EXCLUDED.proposal,
+            estimated_duration = EXCLUDED.estimated_duration,
+            updated_at = NOW()
+          RETURNING id`,
+    );
 
-    try {
-      const result = await db.execute(
-        sql`INSERT INTO applications (
-              task_id,
-              artisan_id,
-              quote_amount,
-              estimated_days,
-              cover_letter,
-              status,
-              created_at,
-              updated_at
-            )
-            VALUES (
-              ${taskId},
-              ${user.id},
-              ${quoteAmount},
-              ${estimatedDays},
-              ${coverLetter},
-              'pending',
-              NOW(),
-              NOW()
-            )
-            ON CONFLICT (task_id, artisan_id)
-            DO UPDATE SET
-              quote_amount = EXCLUDED.quote_amount,
-              estimated_days = EXCLUDED.estimated_days,
-              cover_letter = EXCLUDED.cover_letter,
-              updated_at = NOW()
-            RETURNING id`,
-      );
-
-      const insRows = Array.isArray(result)
-        ? result
-        : (result as { rows?: Record<string, unknown>[] }).rows || [];
-
-      if (insRows.length > 0 && insRows[0]?.id) {
-        insertedId = String(insRows[0].id);
-      }
-    } catch {
-      // Fallback for alternative task_applications schema table
-      const fallbackResult = await db.execute(
-        sql`INSERT INTO task_applications (
-              task_id,
-              user_id,
-              amount,
-              pitch,
-              estimated_days,
-              status,
-              created_at
-            )
-            VALUES (
-              ${taskId},
-              ${user.id},
-              ${quoteAmount},
-              ${coverLetter},
-              ${estimatedDays},
-              'pending',
-              NOW()
-            )
-            RETURNING id`,
-      );
-
-      const fbRows = Array.isArray(fallbackResult)
-        ? fallbackResult
-        : (fallbackResult as { rows?: Record<string, unknown>[] }).rows || [];
-
-      if (fbRows.length > 0 && fbRows[0]?.id) {
-        insertedId = String(fbRows[0].id);
-      }
-    }
+    const insRows = extractRows<{ id: string }>(result);
+    const insertedId = insRows[0]?.id ? String(insRows[0].id) : undefined;
 
     // 3. Revalidate paths
     revalidatePath(`/tasks/${taskId}`);
@@ -160,11 +128,12 @@ export async function submitQuoteAction(
 
     return {
       success: true,
-      applicationId: insertedId || undefined,
+      applicationId: insertedId,
     };
   } catch (error: unknown) {
     console.error("Quote submission action error:", error);
-    const message = error instanceof Error ? error.message : "Failed to submit quote. Please try again.";
+    const message =
+      error instanceof Error ? error.message : "Failed to submit quote. Please try again.";
     return {
       error: message,
     };

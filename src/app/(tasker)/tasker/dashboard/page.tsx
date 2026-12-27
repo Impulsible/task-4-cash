@@ -15,7 +15,7 @@ import {
   userVerifications,
   users,
 } from "@/db/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, or, ilike } from "drizzle-orm";
 import {
   Briefcase,
   Clock,
@@ -49,6 +49,7 @@ export const metadata: Metadata = {
     "Manage your Lagos artisan quotes, active bookings, NIN verification, and guaranteed escrow payouts.",
 };
 
+// ── SMART NIGERIAN LOCATION PARSER (Fixes "Lagos, Lagos State" & "Lagos State, Lagos State") ──
 function formatTaskLocation(
   lgaOrCity: string | null | undefined,
   state: string | null | undefined,
@@ -57,10 +58,126 @@ function formatTaskLocation(
   if (locationType === "remote" || locationType === "online") {
     return "Remote / Online";
   }
-  if (lgaOrCity && state) return `${lgaOrCity}, ${state}`;
-  if (lgaOrCity) return `${lgaOrCity}, Lagos`;
-  if (state) return state;
+
+  const cleanCity = lgaOrCity?.trim().replace(/\s+/g, " ") || "";
+  const cleanState = state?.trim().replace(/\s+/g, " ") || "";
+
+  // Helper to remove redundant "State" suffixes for clean comparison
+  const stripState = (val: string) => val.replace(/\bstate\b/gi, "").trim();
+
+  const normCity = stripState(cleanCity);
+  const normState = stripState(cleanState);
+
+  // Case 1: Both are Lagos / Lagos State / empty
+  if (
+    (!normCity || normCity.toLowerCase() === "lagos") &&
+    (!normState || normState.toLowerCase() === "lagos")
+  ) {
+    return "Lagos, Nigeria";
+  }
+
+  // Case 2: City and State are identical (e.g. "Ikeja" and "Ikeja")
+  if (normCity.toLowerCase() === normState.toLowerCase()) {
+    return normCity ? `${normCity}, Lagos` : "Lagos, Nigeria";
+  }
+
+  // Case 3: Valid LGA/City + Lagos State (e.g. "Surulere" + "Lagos State" -> "Surulere, Lagos")
+  if (normCity && normState) {
+    return `${normCity}, ${normState}`;
+  }
+
+  // Case 4: Only City or LGA provided (e.g. "Ikeja" -> "Ikeja, Lagos")
+  if (normCity) {
+    return `${normCity}, Lagos`;
+  }
+
+  // Case 5: Only State provided
+  if (normState) {
+    return `${normState}, Nigeria`;
+  }
+
   return "Lagos, Nigeria";
+}
+
+// ── DYNAMIC CATEGORY COLOR BADGE MAPPER ──
+function getCategoryBadgeStyle(categoryName: string | null | undefined): string {
+  if (!categoryName) {
+    return "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
+  }
+
+  const lower = categoryName.toLowerCase();
+
+  // Tech / Web / Design
+  if (
+    lower.includes("web") ||
+    lower.includes("tech") ||
+    lower.includes("software") ||
+    lower.includes("design") ||
+    lower.includes("it")
+  ) {
+    return "bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/80";
+  }
+
+  // Painting & Interior Decor
+  if (lower.includes("paint") || lower.includes("decor") || lower.includes("art")) {
+    return "bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/80";
+  }
+
+  // Gardening / Lawn / Farm
+  if (
+    lower.includes("garden") ||
+    lower.includes("grass") ||
+    lower.includes("farm") ||
+    lower.includes("lawn")
+  ) {
+    return "bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/80";
+  }
+
+  // Grocery Shopping / Errands / Delivery
+  if (
+    lower.includes("grocery") ||
+    lower.includes("shop") ||
+    lower.includes("errand") ||
+    lower.includes("delivery") ||
+    lower.includes("food")
+  ) {
+    return "bg-purple-50 text-purple-700 border-purple-200/80 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800/80";
+  }
+
+  // Laundry / Ironing / Cleaning / Housekeeping
+  if (
+    lower.includes("laundry") ||
+    lower.includes("iron") ||
+    lower.includes("clean") ||
+    lower.includes("wash")
+  ) {
+    return "bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/80";
+  }
+
+  // Electrical / Plumbing / Mechanical / Construction
+  if (
+    lower.includes("electric") ||
+    lower.includes("plumb") ||
+    lower.includes("mechanic") ||
+    lower.includes("carpenter") ||
+    lower.includes("generator") ||
+    lower.includes("ac")
+  ) {
+    return "bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/80";
+  }
+
+  // Events / Cooking / Catering / Photography
+  if (
+    lower.includes("cook") ||
+    lower.includes("cater") ||
+    lower.includes("photo") ||
+    lower.includes("event")
+  ) {
+    return "bg-pink-50 text-pink-700 border-pink-200/80 dark:bg-pink-950/60 dark:text-pink-300 dark:border-pink-800/80";
+  }
+
+  // Default Artisan Fallback
+  return "bg-teal-50 text-teal-700 border-teal-200/80 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800/80";
 }
 
 function formatDate(date: Date | string | null | undefined): string {
@@ -147,7 +264,6 @@ async function TaskerDashboardContent() {
     .from(userVerifications)
     .where(eq(userVerifications.userId, user.id));
 
-  // Verification status evaluation
   const hasPendingDocs = verifications.some(
     (v: Record<string, unknown>) => v.status === "pending",
   );
@@ -242,7 +358,17 @@ async function TaskerDashboardContent() {
     })
     .from(tasks)
     .leftJoin(categories, eq(tasks.categoryId, categories.id))
-    .where(eq(tasks.status, "open"))
+    .where(
+      and(
+        eq(tasks.status, "open"),
+        or(
+          ilike(tasks.state, "%lagos%"),
+          ilike(tasks.city, "%lagos%"),
+          eq(tasks.locationType, "remote"),
+          eq(tasks.locationType, "online")
+        ),
+      ),
+    )
     .orderBy(desc(tasks.createdAt))
     .limit(6);
 
@@ -281,14 +407,12 @@ async function TaskerDashboardContent() {
 
   return (
     <div className="mx-auto max-w-7xl w-full space-y-4 sm:space-y-6 lg:space-y-8">
-      
       {/* ── 1. HERO WORKSPACE HEADER ── */}
       <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl dark:bg-emerald-500/15" />
         <div className="pointer-events-none absolute -left-16 -bottom-16 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl dark:bg-blue-500/10" />
 
         <div className="relative flex flex-col gap-4 sm:gap-6 lg:flex-row lg:items-center lg:justify-between">
-          {/* Artisan Identity Details */}
           <div className="flex items-start gap-3.5 sm:gap-5 min-w-0">
             <div className="relative shrink-0">
               {userAvatar ? (
@@ -307,7 +431,6 @@ async function TaskerDashboardContent() {
                 </div>
               )}
 
-              {/* Status Indicator on Avatar */}
               {isTaskerVerified ? (
                 <div
                   className="absolute -bottom-1 -right-1 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md ring-2 ring-white dark:ring-slate-900"
@@ -375,7 +498,6 @@ async function TaskerDashboardContent() {
             </div>
           </div>
 
-          {/* Action Hub */}
           <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 shrink-0 w-full lg:w-auto">
             <Link
               href="/tasks"
@@ -398,7 +520,6 @@ async function TaskerDashboardContent() {
 
       {/* ── 2. METRIC GRID ── */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
-        {/* Metric 1: Escrow Vault */}
         <div className="relative overflow-hidden rounded-2xl border border-emerald-500/20 bg-linear-to-br from-white to-emerald-50/40 p-3.5 sm:p-5 shadow-xs dark:border-emerald-500/20 dark:from-slate-900 dark:to-emerald-950/20">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -419,7 +540,6 @@ async function TaskerDashboardContent() {
           </div>
         </div>
 
-        {/* Metric 2: Total Earned */}
         <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -439,7 +559,6 @@ async function TaskerDashboardContent() {
           </div>
         </div>
 
-        {/* Metric 3: Active Jobs */}
         <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -460,7 +579,6 @@ async function TaskerDashboardContent() {
           </div>
         </div>
 
-        {/* Metric 4: Pending Quotes */}
         <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -481,7 +599,7 @@ async function TaskerDashboardContent() {
         </div>
       </div>
 
-      {/* ── 3. NIN VERIFICATION MODAL / CARD ── */}
+      {/* ── 3. NIN VERIFICATION CARD ── */}
       <NinVerificationCard
         user={{
           id: user.id,
@@ -543,7 +661,11 @@ async function TaskerDashboardContent() {
               >
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="inline-flex items-center rounded-lg bg-emerald-100/70 px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                    <span
+                      className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider ${getCategoryBadgeStyle(
+                        job.categoryName,
+                      )}`}
+                    >
                       {job.categoryName || "Artisan Service"}
                     </span>
                     <span className="text-sm sm:text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
@@ -564,7 +686,7 @@ async function TaskerDashboardContent() {
                 <div className="mt-4 space-y-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                     <span className="flex items-center gap-1 truncate max-w-35 sm:max-w-none">
-                      <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
+                      <MapPin className="h-3 w-3 text-emerald-600 shrink-0" />
                       {formatTaskLocation(job.city, job.state, job.locationType)}
                     </span>
                     <span className="flex items-center gap-1 shrink-0">
@@ -625,7 +747,6 @@ async function TaskerDashboardContent() {
           </div>
         ) : (
           <>
-            {/* Mobile Stacked Cards Layout (< 768px) */}
             <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
               {submittedOffers.map((offer) => (
                 <div key={offer.offerId} className="py-3.5 first:pt-0 last:pb-0 space-y-2">
@@ -676,7 +797,6 @@ async function TaskerDashboardContent() {
               ))}
             </div>
 
-            {/* Desktop Table View (>= 768px) */}
             <div className="hidden md:block mt-4 overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-100 text-slate-400 uppercase tracking-wider font-bold dark:border-slate-800">
@@ -769,63 +889,89 @@ async function TaskerDashboardContent() {
           </Link>
         </div>
 
-        <div className="mt-4 sm:mt-6 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {availableTasks.map((task) => (
-            <div
-              key={task.id}
-              className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs transition-all hover:border-emerald-500/40 hover:shadow-md dark:border-slate-800 dark:bg-slate-950/40"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    {task.categoryName || "Service"}
-                  </span>
-                  <span className="text-[10px] sm:text-[11px] font-medium text-slate-400">
-                    {getTimeAgo(task.createdAt)}
-                  </span>
-                </div>
-
-                <h3 className="text-sm font-bold text-slate-900 line-clamp-1 transition group-hover:text-emerald-600 dark:text-white dark:group-hover:text-emerald-400">
-                  {task.title}
-                </h3>
-
-                <p className="line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  {task.description}
-                </p>
-              </div>
-
-              <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    Target Budget
-                  </span>
-                  <span className="text-sm sm:text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
-                    {formatTaskBudget(task.budgetMin, task.budgetMax)}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  <span className="flex items-center gap-1 truncate max-w-32.5 sm:max-w-none">
-                    <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
-                    {formatTaskLocation(task.city, task.state, task.locationType)}
-                  </span>
-                  <span className="flex items-center gap-1 shrink-0">
-                    <Calendar className="h-3 w-3 text-slate-400" />
-                    {formatDate(task.dueDate)}
-                  </span>
-                </div>
-
-                <Link
-                  href={`/tasks/${task.id}/make-offer`}
-                  className="inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500 active:scale-[0.98]"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  <span>Send Proposal</span>
-                </Link>
-              </div>
+        {availableTasks.length === 0 ? (
+          <div className="my-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-6 sm:p-10 text-center dark:border-slate-800 dark:bg-slate-950/40">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-400 shadow-xs dark:bg-slate-900">
+              <MapPin className="h-5 w-5 text-amber-500" />
             </div>
-          ))}
-        </div>
+            <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-white">
+              No open requests in Lagos right now
+            </h3>
+            <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+              New customer tasks are posted regularly. Check back soon or browse all available tasks.
+            </p>
+            <Link
+              href="/tasks"
+              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Browse All Nigerian Tasks</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-4 sm:mt-6 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {availableTasks.map((task) => (
+              <div
+                key={task.id}
+                className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs transition-all hover:border-emerald-500/40 hover:shadow-md dark:border-slate-800 dark:bg-slate-950/40"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    {/* ── COLORED WORK CATEGORY TAG ── */}
+                    <span
+                      className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider shadow-xs ${getCategoryBadgeStyle(
+                        task.categoryName,
+                      )}`}
+                    >
+                      {task.categoryName || "Artisan Service"}
+                    </span>
+                    <span className="text-[10px] sm:text-[11px] font-medium text-slate-400">
+                      {getTimeAgo(task.createdAt)}
+                    </span>
+                  </div>
+
+                  <h3 className="text-sm font-bold text-slate-900 line-clamp-1 transition group-hover:text-emerald-600 dark:text-white dark:group-hover:text-emerald-400">
+                    {task.title}
+                  </h3>
+
+                  <p className="line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    {task.description}
+                  </p>
+                </div>
+
+                <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      Target Budget
+                    </span>
+                    <span className="text-sm sm:text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      {formatTaskBudget(task.budgetMin, task.budgetMax)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <span className="flex items-center gap-1 truncate max-w-35 sm:max-w-none">
+                      <MapPin className="h-3 w-3 shrink-0 text-emerald-600" />
+                      {formatTaskLocation(task.city, task.state, task.locationType)}
+                    </span>
+                    <span className="flex items-center gap-1 shrink-0">
+                      <Calendar className="h-3 w-3 text-slate-400" />
+                      {formatDate(task.dueDate)}
+                    </span>
+                  </div>
+
+                  <Link
+                    href={`/tasks/${task.id}/make-offer`}
+                    className="inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500 active:scale-[0.98]"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>Send Proposal</span>
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* ── 7. FINTECH ESCROW VAULT GUARANTEE BANNER ── */}

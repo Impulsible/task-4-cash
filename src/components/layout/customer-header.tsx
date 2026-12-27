@@ -34,8 +34,8 @@ async function HeaderUserAsync() {
         and(
           eq(userVerifications.userId, user.id),
           eq(userVerifications.documentType, "NIN"),
-          eq(userVerifications.status, "approved")
-        )
+          eq(userVerifications.status, "approved"),
+        ),
       )
       .limit(1)
       .catch(() => []),
@@ -46,7 +46,7 @@ async function HeaderUserAsync() {
 
   return (
     <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-      <NotificationsPopover role="customer" unreadCount={unreadCount} />
+      <NotificationsPopover />
       <UserDropdownMenu
         user={user}
         mode="customer"
@@ -70,8 +70,8 @@ async function MyTasksBadgeAsync() {
         and(
           eq(tasks.customerId, user.id),
           ne(tasks.status, "cancelled"),
-          ne(tasks.status, "completed")
-        )
+          ne(tasks.status, "completed"),
+        ),
       );
     activeCount = Number(result?.total ?? 0);
   } catch {
