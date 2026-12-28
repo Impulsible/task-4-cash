@@ -36,7 +36,7 @@ export default function TaskerLayout({
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 px-6 py-2 flex items-center justify-between shadow-lg"
         aria-label="Mobile Navigation"
       >
-        {/* 1. Artisan Dashboard */}
+        {/* 1. tasker Dashboard */}
         <Link
           href="/tasker/dashboard"
           className="flex flex-col items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 min-h-11 min-w-15 justify-center"

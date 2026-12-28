@@ -64,7 +64,10 @@ function ResetPasswordFormContent() {
       const result = await resetPasswordAction(formData);
 
       if (!result.success) {
-        setError(result.error || "Unable to reset password. The link may have expired.");
+        setError(
+          result.error ||
+            "Unable to reset password. The link may have expired.",
+        );
         return;
       }
 
@@ -91,7 +94,8 @@ function ResetPasswordFormContent() {
           Invalid or Expired Link
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-navy-600 dark:text-navy-400">
-          This password reset link is invalid or has already been used. For your security, reset links expire after 30 minutes.
+          This password reset link is invalid or has already been used. For your
+          security, reset links expire after 30 minutes.
         </p>
 
         <div className="mt-8 space-y-3">
@@ -127,7 +131,8 @@ function ResetPasswordFormContent() {
           Password Updated!
         </h1>
         <p className="mt-2 text-sm text-navy-600 dark:text-navy-400">
-          Your new password has been saved securely. Redirecting you to sign in...
+          Your new password has been saved securely. Redirecting you to sign
+          in...
         </p>
 
         <div className="mt-6 flex justify-center">
@@ -184,7 +189,11 @@ function ResetPasswordFormContent() {
               className="absolute right-3.5 rounded-lg p-1 text-navy-400 hover:text-navy-700 dark:hover:text-white"
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
             </button>
           </div>
         </div>
@@ -214,9 +223,15 @@ function ResetPasswordFormContent() {
               type="button"
               onClick={() => setShowConfirmPassword((prev) => !prev)}
               className="absolute right-3.5 rounded-lg p-1 text-navy-400 hover:text-navy-700 dark:hover:text-white"
-              aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+              aria-label={
+                showConfirmPassword ? "Hide password" : "Show password"
+              }
             >
-              {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {showConfirmPassword ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
             </button>
           </div>
         </div>
@@ -231,10 +246,16 @@ function ResetPasswordFormContent() {
               <CheckCircle2
                 className={cn(
                   "h-3.5 w-3.5 transition-colors",
-                  hasMinLength ? "text-brand-600" : "text-navy-300 dark:text-navy-600"
+                  hasMinLength
+                    ? "text-brand-600"
+                    : "text-navy-300 dark:text-navy-600",
                 )}
               />
-              <span className={cn(hasMinLength && "font-semibold text-navy-950 dark:text-white")}>
+              <span
+                className={cn(
+                  hasMinLength && "font-semibold text-navy-950 dark:text-white",
+                )}
+              >
                 At least 8 characters
               </span>
             </div>
@@ -243,12 +264,16 @@ function ResetPasswordFormContent() {
               <CheckCircle2
                 className={cn(
                   "h-3.5 w-3.5 transition-colors",
-                  hasNumber && hasLetter ? "text-brand-600" : "text-navy-300 dark:text-navy-600"
+                  hasNumber && hasLetter
+                    ? "text-brand-600"
+                    : "text-navy-300 dark:text-navy-600",
                 )}
               />
               <span
                 className={cn(
-                  hasNumber && hasLetter && "font-semibold text-navy-950 dark:text-white"
+                  hasNumber &&
+                    hasLetter &&
+                    "font-semibold text-navy-950 dark:text-white",
                 )}
               >
                 Includes letters and numbers
@@ -259,11 +284,16 @@ function ResetPasswordFormContent() {
               <CheckCircle2
                 className={cn(
                   "h-3.5 w-3.5 transition-colors",
-                  passwordsMatch ? "text-brand-600" : "text-navy-300 dark:text-navy-600"
+                  passwordsMatch
+                    ? "text-brand-600"
+                    : "text-navy-300 dark:text-navy-600",
                 )}
               />
               <span
-                className={cn(passwordsMatch && "font-semibold text-navy-950 dark:text-white")}
+                className={cn(
+                  passwordsMatch &&
+                    "font-semibold text-navy-950 dark:text-white",
+                )}
               >
                 Passwords match
               </span>

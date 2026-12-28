@@ -1,16 +1,16 @@
-﻿import type { Metadata } from 'next';
-import { ContactView } from '@/components/marketing/contact-view';
+﻿import type { Metadata } from "next";
+import { ContactView } from "@/components/marketing/contact-view";
 
 export const metadata: Metadata = {
-  title: 'Contact Us | Escrow & Customer Support | TASK 4 CASH',
+  title: "Contact Us | Escrow & Customer Support | TASK 4 CASH",
   description:
-    'Contact TASK 4 CASH support, escrow arbitration, and safety desks in Lagos, Nigeria. Get assistance with task payments, verification, and dispute resolution.',
+    "Contact TASK 4 CASH support, escrow arbitration, and safety desks in Lagos, Nigeria. Get assistance with task payments, verification, and dispute resolution.",
   openGraph: {
-    title: 'Contact Support & Escrow Desk | TASK 4 CASH',
+    title: "Contact Support & Escrow Desk | TASK 4 CASH",
     description:
-      'Official support, escrow verification, and dispute arbitration channels for TASK 4 CASH in Lagos, Nigeria.',
-    url: 'https://task4cash.ng/contact',
-    type: 'website',
+      "Official support, escrow verification, and dispute arbitration channels for TASK 4 CASH in Lagos, Nigeria.",
+    url: "https://task4cash.ng/contact",
+    type: "website",
   },
 };
 

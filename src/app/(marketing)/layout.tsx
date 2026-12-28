@@ -1,9 +1,7 @@
-﻿import * as React from 'react';
-import { Suspense } from 'react';
-import { MarketingHeader } from '@/components/layout/marketing-header';
-import { MarketingFooter } from '@/components/layout/marketing-footer';
-
-export const instant = false;
+﻿import * as React from "react";
+import { Suspense } from "react";
+import { MarketingHeader } from "@/components/layout/marketing-header";
+import { MarketingFooter } from "@/components/layout/marketing-footer";
 
 function HeaderFallback() {
   return (
@@ -33,7 +31,7 @@ export default function MarketingLayout({
     <div className="relative flex min-h-screen flex-col bg-slate-50 text-navy-950 antialiased dark:bg-navy-950 dark:text-slate-100">
       <a
         href="#main-content"
-        className="sr-only fixed top-4 left-4 z-100 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-transform focus:not-sr-only focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
+        className="sr-only fixed top-4 left-4 z-50 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition-transform focus:not-sr-only focus:ring-2 focus:ring-amber-400 focus:ring-offset-2"
       >
         Skip to main content
       </a>

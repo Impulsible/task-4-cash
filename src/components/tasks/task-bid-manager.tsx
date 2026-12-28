@@ -41,16 +41,20 @@ export function TaskBidManager({
   const [success, setSuccess] = React.useState<string | null>(null);
 
   // Form State
-  const initialNaira = existingBid?.amount ? Math.round(existingBid.amount / 100) : 5000;
+  const initialNaira = existingBid?.amount
+    ? Math.round(existingBid.amount / 100)
+    : 5000;
   const [amount, setAmount] = React.useState<number>(initialNaira);
-  const [message, setMessage] = React.useState<string>(existingBid?.message || "");
+  const [message, setMessage] = React.useState<string>(
+    existingBid?.message || "",
+  );
 
   // Task owner cannot bid on their own task
   if (isTaskOwner) {
     return null;
   }
 
-  // If bid was already accepted by customer
+  // If bid was already accepted by Client
   if (existingBid && existingBid.status === "accepted") {
     return (
       <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5 space-y-2 text-left">
@@ -59,8 +63,10 @@ export function TaskBidManager({
           <span>Your Bid Was Accepted!</span>
         </div>
         <p className="text-xs text-emerald-900 leading-relaxed">
-          The customer accepted your quote of <strong>₦{(existingBid.amount / 100).toLocaleString()}</strong>.
-          Payment has been placed into Escrow. The budget is locked to protect the contract.
+          The Client accepted your quote of{" "}
+          <strong>₦{(existingBid.amount / 100).toLocaleString()}</strong>.
+          Payment has been placed into Escrow. The budget is locked to protect
+          the contract.
         </p>
       </div>
     );
@@ -130,7 +136,7 @@ export function TaskBidManager({
               Your Current Bid
             </span>
             <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 uppercase">
-              Pending Customer Review
+              Pending Client Review
             </span>
           </div>
 

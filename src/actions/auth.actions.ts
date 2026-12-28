@@ -107,7 +107,8 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
     ?.trim()
     .toLowerCase();
   const password = (formData.get("password") as string)?.trim();
-  const explicitRedirect = (formData.get("redirectTo") || formData.get("redirect")) as string;
+  const explicitRedirect = (formData.get("redirectTo") ||
+    formData.get("redirect")) as string;
 
   if (!email || !password) {
     return { success: false, error: "Please enter your email and password." };
@@ -117,11 +118,20 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
     const [user] = await db
       .select()
       .from(users)
-      .where(or(ilike(users.email, email), eq(users.phone, email), sql`lower(${users.email}) = ${email}`))
+      .where(
+        or(
+          ilike(users.email, email),
+          eq(users.phone, email),
+          sql`lower(${users.email}) = ${email}`,
+        ),
+      )
       .limit(1);
 
     if (!user) {
-      return { success: false, error: "No account found with this email or phone. Please sign up." };
+      return {
+        success: false,
+        error: "No account found with this email or phone. Please sign up.",
+      };
     }
 
     const storedHash =
@@ -133,14 +143,18 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
     if (!storedHash) {
       return {
         success: false,
-        error: "This account was created via social login. Please sign in with Google or Apple.",
+        error:
+          "This account was created via social login. Please sign in with Google or Apple.",
       };
     }
 
     const isMatch = verifyPassword(password, storedHash);
 
     if (!isMatch) {
-      return { success: false, error: "Invalid email or password. Please check your credentials." };
+      return {
+        success: false,
+        error: "Invalid email or password. Please check your credentials.",
+      };
     }
 
     // Determine user role by checking both taskerProfiles and profiles tables
@@ -204,14 +218,18 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
 /**
  * 2. Register Action (Automatically picks up tasker registration)
  */
-export async function registerAction(formData: FormData): Promise<ActionResult> {
+export async function registerAction(
+  formData: FormData,
+): Promise<ActionResult> {
   const rawName = (formData.get("name") as string)?.trim();
   const firstName = (formData.get("firstName") as string)?.trim();
   const lastName = (formData.get("lastName") as string)?.trim();
   const name = rawName || [firstName, lastName].filter(Boolean).join(" ");
 
   const email = (formData.get("email") as string)?.trim().toLowerCase();
-  const phone = ((formData.get("phone") || formData.get("phoneNumber")) as string)?.trim();
+  const phone = (
+    (formData.get("phone") || formData.get("phoneNumber")) as string
+  )?.trim();
   const password = (formData.get("password") as string)?.trim();
   const rawRole = (formData.get("role") as string)?.trim().toLowerCase();
   const city = (formData.get("city") as string)?.trim() || "Lagos";
@@ -220,28 +238,44 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
   const isTasker = rawRole === "tasker";
   const role = isTasker ? "tasker" : "customer";
 
-  const explicitRedirect = (formData.get("redirectTo") || formData.get("redirect")) as string;
+  const explicitRedirect = (formData.get("redirectTo") ||
+    formData.get("redirect")) as string;
   const redirectTo =
     explicitRedirect ||
-    (isTasker ? "/tasker/dashboard?welcome=tasker" : "/dashboard?welcome=customer");
+    (isTasker
+      ? "/tasker/dashboard?welcome=tasker"
+      : "/dashboard?welcome=customer");
 
   if (!name || !email || !password || !phone) {
     return { success: false, error: "Please fill in all required fields." };
   }
 
   if (password.length < 8) {
-    return { success: false, error: "Password must be at least 8 characters long." };
+    return {
+      success: false,
+      error: "Password must be at least 8 characters long.",
+    };
   }
 
   try {
     const [existing] = await db
       .select({ id: users.id })
       .from(users)
-      .where(or(ilike(users.email, email), eq(users.phone, phone), sql`lower(${users.email}) = ${email}`))
+      .where(
+        or(
+          ilike(users.email, email),
+          eq(users.phone, phone),
+          sql`lower(${users.email}) = ${email}`,
+        ),
+      )
       .limit(1);
 
     if (existing) {
-      return { success: false, error: "An account with this email address or phone already exists. Please log in." };
+      return {
+        success: false,
+        error:
+          "An account with this email address or phone already exists. Please log in.",
+      };
     }
 
     const passwordHash = hashWithScrypt(password);
@@ -271,7 +305,7 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
         state: state,
         skills: isTasker ? ["Handyman", "General Maintenance"] : [],
         bio: isTasker
-          ? "Professional Lagos artisan ready for verified tasks across Lagos State."
+          ? "Professional Lagos tasker ready for verified tasks across Lagos State."
           : "",
         averageRating: "5.0",
         totalReviews: 0,
@@ -287,8 +321,8 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
         await db.insert(taskerProfiles).values({
           id: crypto.randomUUID(),
           userId: finalUserId,
-          headline: `${name} (Verified Artisan Pro)`,
-          bio: "Artisan on Task 4 Cash awaiting final NIN / BVN document verification.",
+          headline: `${name} (Verified tasker Pro)`,
+          bio: "tasker on Task 4 Cash awaiting final NIN / BVN document verification.",
           hourlyRate: 15000,
           currency: "NGN",
           isAvailable: true,
@@ -334,7 +368,10 @@ export async function registerAction(formData: FormData): Promise<ActionResult> 
     return { success: true, redirectTo };
   } catch (err: unknown) {
     console.error("[Auth Register Error]:", err);
-    return { success: false, error: "Failed to create your account. Please try again." };
+    return {
+      success: false,
+      error: "Failed to create your account. Please try again.",
+    };
   }
 }
 
@@ -370,7 +407,9 @@ export async function logoutAction(): Promise<void> {
 /**
  * 4. Forgot Password Action
  */
-export async function forgotPasswordAction(formData: FormData): Promise<ActionResult> {
+export async function forgotPasswordAction(
+  formData: FormData,
+): Promise<ActionResult> {
   const email = (formData.get("email") as string)?.trim().toLowerCase();
 
   if (!email || !email.includes("@")) {
@@ -383,7 +422,9 @@ export async function forgotPasswordAction(formData: FormData): Promise<ActionRe
     const [user] = await db
       .select({ id: users.id, email: users.email })
       .from(users)
-      .where(or(ilike(users.email, email), sql`lower(${users.email}) = ${email}`))
+      .where(
+        or(ilike(users.email, email), sql`lower(${users.email}) = ${email}`),
+      )
       .limit(1);
 
     if (user && process.env.NODE_ENV !== "production") {
@@ -393,30 +434,42 @@ export async function forgotPasswordAction(formData: FormData): Promise<ActionRe
 
     return {
       success: true,
-      message: "If an account exists with this email, a password reset link has been dispatched.",
+      message:
+        "If an account exists with this email, a password reset link has been dispatched.",
       devResetUrl,
     };
   } catch (err: unknown) {
     console.error("[Forgot Password Error]:", err);
-    return { success: false, error: "An unexpected error occurred. Please try again later." };
+    return {
+      success: false,
+      error: "An unexpected error occurred. Please try again later.",
+    };
   }
 }
 
 /**
  * 5. Reset Password Action
  */
-export async function resetPasswordAction(formData: FormData): Promise<ActionResult> {
+export async function resetPasswordAction(
+  formData: FormData,
+): Promise<ActionResult> {
   const token = (formData.get("token") as string)?.trim();
   const userId = (formData.get("userId") as string)?.trim();
   const password = (formData.get("password") as string)?.trim();
   const confirmPassword = (formData.get("confirmPassword") as string)?.trim();
 
   if (!token) {
-    return { success: false, error: "Invalid or expired reset token. Please request a new link." };
+    return {
+      success: false,
+      error: "Invalid or expired reset token. Please request a new link.",
+    };
   }
 
   if (!password || password.length < 8) {
-    return { success: false, error: "Password must be at least 8 characters long." };
+    return {
+      success: false,
+      error: "Password must be at least 8 characters long.",
+    };
   }
 
   if (password !== confirmPassword) {
@@ -440,14 +493,19 @@ export async function resetPasswordAction(formData: FormData): Promise<ActionRes
     };
   } catch (err: unknown) {
     console.error("[Reset Password Error]:", err);
-    return { success: false, error: "Failed to reset password. Please request a fresh link." };
+    return {
+      success: false,
+      error: "Failed to reset password. Please request a fresh link.",
+    };
   }
 }
 
 /**
  * 6. Verify Email Action
  */
-export async function verifyEmailAction(formData: FormData): Promise<ActionResult> {
+export async function verifyEmailAction(
+  formData: FormData,
+): Promise<ActionResult> {
   const token = (formData.get("token") as string)?.trim();
   const userId = (formData.get("userId") as string)?.trim();
 

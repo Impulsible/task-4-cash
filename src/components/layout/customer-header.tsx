@@ -49,7 +49,7 @@ async function HeaderUserAsync() {
       <NotificationsPopover />
       <UserDropdownMenu
         user={user}
-        mode="customer"
+        mode="client"
         isVerified={isVerified}
         unreadNotificationsCount={unreadCount}
       />

@@ -82,8 +82,7 @@ export function MakeOfferForm({
                 : "Offer submitted successfully!"}
             </p>
             <p className="text-xs text-emerald-700 mt-0.5">
-              The customer has been notified. Redirecting back to task
-              details...
+              The Client has been notified. Redirecting back to task details...
             </p>
           </div>
         </div>
@@ -109,7 +108,7 @@ export function MakeOfferForm({
           Your Quoted Price (₦) <span className="text-red-500">*</span>
         </label>
         <p className="text-xs text-slate-500 mt-0.5">
-          Enter the full amount the customer will pay for this entire job.
+          Enter the full amount the Client will pay for this entire job.
         </p>
 
         <div className="relative mt-3">
@@ -134,7 +133,7 @@ export function MakeOfferForm({
         {numericPrice > 0 && (
           <div className="mt-4 rounded-lg bg-slate-50 border border-slate-100 p-3.5 text-xs text-slate-600 space-y-1.5">
             <div className="flex items-center justify-between text-slate-500">
-              <span>Customer total charge:</span>
+              <span>Client total charge:</span>
               <span className="font-medium text-slate-800">
                 {formatNaira(numericPrice)}
               </span>
@@ -221,9 +220,9 @@ export function MakeOfferForm({
             Task4Cash Escrow Shield
           </span>
           <p className="mt-0.5 leading-relaxed text-emerald-800">
-            Once the customer accepts your offer, their funds are locked safely
-            in escrow before you begin work. Upon customer satisfaction, your
-            net payout is transferred directly into your verified Nigerian bank
+            Once the Client accepts your offer, their funds are locked safely in
+            escrow before you begin work. Upon Client satisfaction, your net
+            payout is transferred directly into your verified Nigerian bank
             account.
           </p>
         </div>
@@ -256,9 +255,7 @@ export function MakeOfferForm({
             <span className="flex items-center justify-center gap-2">
               <Send className="h-4 w-4" />
               <span>
-                {isExistingOffer
-                  ? "Update My Offer"
-                  : "Submit Quote to Customer"}
+                {isExistingOffer ? "Update My Offer" : "Submit Quote to Client"}
               </span>
             </span>
           )}

@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-'use client';
+"use client";
 
-import { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ShieldCheck,
   MapPin,
@@ -16,56 +16,60 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
-} from 'lucide-react';
+} from "lucide-react";
 
 const LAGOS_SLIDES = [
   {
-    id: 'slide-cleaning',
-    trade: 'Home & Office Cleaning',
-    tagline: 'Deep cleaning, fumigation & post-construction care',
-    location: 'Lekki Phase 1, Lagos',
-    startingPrice: 'From ₦15,000',
-    image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=1000&q=80',
-    alt: 'Verified professional home cleaner delivering service in Lagos',
+    id: "slide-cleaning",
+    trade: "Home & Office Cleaning",
+    tagline: "Deep cleaning, fumigation & post-construction care",
+    location: "Lekki Phase 1, Lagos",
+    startingPrice: "From ₦15,000",
+    image:
+      "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=1000&q=80",
+    alt: "Verified professional home cleaner delivering service in Lagos",
   },
   {
-    id: 'slide-electrical',
-    trade: 'Electrical & AC Repairs',
-    tagline: 'Inverter setup, generator servicing & AC diagnostics',
-    location: 'Ikeja GRA, Lagos',
-    startingPrice: 'From ₦20,000',
-    image: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=1000&q=80',
-    alt: 'Certified electrician fixing AC and inverter systems in Ikeja',
+    id: "slide-electrical",
+    trade: "Electrical & AC Repairs",
+    tagline: "Inverter setup, generator servicing & AC diagnostics",
+    location: "Ikeja GRA, Lagos",
+    startingPrice: "From ₦20,000",
+    image:
+      "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=1000&q=80",
+    alt: "Certified electrician fixing AC and inverter systems in Ikeja",
   },
   {
-    id: 'slide-dispatch',
-    trade: 'Express Dispatch & Errands',
-    tagline: 'Same-day package delivery & bulk market shopping',
-    location: 'Victoria Island, Lagos',
-    startingPrice: 'From ₦5,000',
-    image: 'https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=1000&q=80',
-    alt: 'Dispatch rider delivering orders across Victoria Island',
+    id: "slide-dispatch",
+    trade: "Express Dispatch & Errands",
+    tagline: "Same-day package delivery & bulk market shopping",
+    location: "Victoria Island, Lagos",
+    startingPrice: "From ₦5,000",
+    image:
+      "https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=1000&q=80",
+    alt: "Dispatch rider delivering orders across Victoria Island",
   },
   {
-    id: 'slide-carpentry',
-    trade: 'Carpentry & Woodwork',
-    tagline: 'Custom wardrobes, kitchen fittings & furniture repair',
-    location: 'Yaba / Surulere, Lagos',
-    startingPrice: 'From ₦25,000',
-    image: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=1000&q=80',
-    alt: 'Skilled Lagos carpenter assembling custom wardrobe fittings',
+    id: "slide-carpentry",
+    trade: "Carpentry & Woodwork",
+    tagline: "Custom wardrobes, kitchen fittings & furniture repair",
+    location: "Yaba / Surulere, Lagos",
+    startingPrice: "From ₦25,000",
+    image:
+      "https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=1000&q=80",
+    alt: "Skilled Lagos carpenter assembling custom wardrobe fittings",
   },
 ];
 
 const LAGOS_DISTRICTS = [
-  'All Lagos Metro',
-  'Lekki & Ikoyi',
-  'Victoria Island',
-  'Ikeja & Maryland',
-  'Yaba & Surulere',
-  'Ajah & Sangotedo',
-  'Magodo & Gbagada',
-  'Festac & Amuwo',
+  "All Lagos Metro",
+  "Lekki & Ikoyi",
+  "Victoria Island",
+  "Ikeja & Maryland",
+  "Yaba & Surulere",
+  "Ajah & Sangotedo",
+  "Magodo & Gbagada",
+  "Festac & Amuwo",
 ];
 
 const emptySubscribe = () => () => {};
@@ -73,7 +77,7 @@ function useIsMounted() {
   return useSyncExternalStore(
     emptySubscribe,
     () => true,
-    () => false
+    () => false,
   );
 }
 
@@ -82,15 +86,17 @@ export function HeroCarousel() {
   const isMounted = useIsMounted();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedDistrict, setSelectedDistrict] = useState('All Lagos Metro');
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedDistrict, setSelectedDistrict] = useState("All Lagos Metro");
 
   const nextSlide = useCallback(() => {
     setCurrentSlide((prev) => (prev + 1) % LAGOS_SLIDES.length);
   }, []);
 
   const prevSlide = useCallback(() => {
-    setCurrentSlide((prev) => (prev - 1 + LAGOS_SLIDES.length) % LAGOS_SLIDES.length);
+    setCurrentSlide(
+      (prev) => (prev - 1 + LAGOS_SLIDES.length) % LAGOS_SLIDES.length,
+    );
   }, []);
 
   useEffect(() => {
@@ -104,16 +110,16 @@ export function HeroCarousel() {
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const params = new URLSearchParams();
-    if (searchQuery.trim()) params.set('q', searchQuery.trim());
-    if (selectedDistrict !== 'All Lagos Metro') params.set('location', selectedDistrict);
-    router.push(`/tasks${params.toString() ? `?${params.toString()}` : ''}`);
+    if (searchQuery.trim()) params.set("q", searchQuery.trim());
+    if (selectedDistrict !== "All Lagos Metro")
+      params.set("location", selectedDistrict);
+    router.push(`/tasks${params.toString() ? `?${params.toString()}` : ""}`);
   };
 
   const activeSlideData = LAGOS_SLIDES[currentSlide];
 
   return (
     <section className="relative overflow-hidden bg-navy pt-8 pb-16 text-white sm:pt-14 sm:pb-24 lg:pt-16 lg:pb-32">
-      
       {/* ── 1. CLEAN TOP BORDER (No weird white gap) ── */}
       <div className="absolute top-0 right-0 left-0 h-px bg-linear-to-r from-transparent via-emerald-400/40 to-transparent" />
 
@@ -125,7 +131,6 @@ export function HeroCarousel() {
 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
-          
           {/* ── LEFT COLUMN ── */}
           <div className="text-center lg:col-span-7 lg:text-left">
             <div className="inline-flex items-center gap-2 rounded-full border border-brand/30 bg-brand/15 px-3.5 py-1 text-xs font-bold text-emerald-300 backdrop-blur-md">
@@ -135,14 +140,16 @@ export function HeroCarousel() {
 
             <h1 className="mt-4 font-heading text-3xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl sm:leading-[1.12]">
               Post a task. <br className="hidden sm:inline" />
-              Get it done.{' '}
+              Get it done.{" "}
               <span className="text-transparent bg-clip-text bg-linear-to-r from-emerald-400 via-emerald-300 to-gold">
                 Get paid.
               </span>
             </h1>
 
             <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base lg:text-lg">
-              Connect with vetted artisans, domestic pros, and freelancers across Lagos. Compare offers, hire with confidence, and pay securely through traceable escrow protection.
+              Connect with vetted taskers, domestic pros, and freelancers across
+              Lagos. Compare offers, hire with confidence, and pay securely
+              through traceable escrow protection.
             </p>
 
             {/* 1. SEARCH CARD */}
@@ -169,7 +176,11 @@ export function HeroCarousel() {
                   className="w-full appearance-none rounded-xl bg-slate-50 py-2 pr-8 pl-8 text-xs font-bold text-slate-800 focus:outline-none sm:w-auto sm:bg-transparent sm:py-2.5 sm:pr-8 sm:pl-10"
                 >
                   {LAGOS_DISTRICTS.map((district) => (
-                    <option key={district} value={district} className="text-navy">
+                    <option
+                      key={district}
+                      value={district}
+                      className="text-navy"
+                    >
                       {district}
                     </option>
                   ))}
@@ -208,22 +219,34 @@ export function HeroCarousel() {
               <div className="flex items-start gap-2.5">
                 <ShieldCheck className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-brand mt-0.5" />
                 <div>
-                  <p className="text-xs font-bold text-white">ID Verification</p>
-                  <p className="text-[11px] text-slate-400">NIN &amp; identity checks</p>
+                  <p className="text-xs font-bold text-white">
+                    ID Verification
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    NIN &amp; identity checks
+                  </p>
                 </div>
               </div>
               <div className="flex items-start gap-2.5">
                 <Lock className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-brand mt-0.5" />
                 <div>
-                  <p className="text-xs font-bold text-white">Escrow Safeguard</p>
-                  <p className="text-[11px] text-slate-400">Funds released on approval</p>
+                  <p className="text-xs font-bold text-white">
+                    Escrow Safeguard
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Funds released on approval
+                  </p>
                 </div>
               </div>
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-brand mt-0.5" />
                 <div>
-                  <p className="text-xs font-bold text-white">Verified Reviews</p>
-                  <p className="text-[11px] text-slate-400">Ratings on finished work</p>
+                  <p className="text-xs font-bold text-white">
+                    Verified Reviews
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Ratings on finished work
+                  </p>
                 </div>
               </div>
             </div>
@@ -243,7 +266,9 @@ export function HeroCarousel() {
                     <div
                       key={slide.id}
                       className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
-                        isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                        isActive
+                          ? "opacity-100 z-10"
+                          : "opacity-0 z-0 pointer-events-none"
                       }`}
                     >
                       <Image
@@ -308,7 +333,9 @@ export function HeroCarousel() {
                           key={slide.id}
                           onClick={() => setCurrentSlide(idx)}
                           className={`h-1 flex-1 rounded-full transition-all ${
-                            idx === currentSlide ? 'bg-brand' : 'bg-white/25 hover:bg-white/40'
+                            idx === currentSlide
+                              ? "bg-brand"
+                              : "bg-white/25 hover:bg-white/40"
                           }`}
                           aria-label={`Go to ${slide.trade}`}
                         />

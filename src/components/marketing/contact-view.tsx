@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-'use client';
+"use client";
 
-import { useState } from 'react';
-import Link from 'next/link';
+import { useState } from "react";
+import Link from "next/link";
 import {
   Mail,
   ShieldCheck,
@@ -19,42 +19,42 @@ import {
   Building2,
   PhoneCall,
   MessageSquare,
-} from 'lucide-react';
+} from "lucide-react";
 
 const CONTACT_CHANNELS = [
   {
-    category: 'Escrow & Payout Support',
-    email: 'escrow@task4cash.ng',
-    desc: 'Deposit holds, bank transfer verification, payout queries, and NIBSS settlements.',
-    badge: 'Finance Desk',
+    category: "Escrow & Payout Support",
+    email: "escrow@task4cash.ng",
+    desc: "Deposit holds, bank transfer verification, payout queries, and NIBSS settlements.",
+    badge: "Finance Desk",
     icon: Lock,
   },
   {
-    category: 'Trust, Safety & Disputes',
-    email: 'safety@task4cash.ng',
-    desc: 'Task dispute mediation, NIN/BVN verification appeals, and incident reporting.',
-    badge: 'Arbitration Team',
+    category: "Trust, Safety & Disputes",
+    email: "safety@task4cash.ng",
+    desc: "Task dispute mediation, NIN/BVN verification appeals, and incident reporting.",
+    badge: "Arbitration Team",
     icon: ShieldCheck,
   },
   {
-    category: 'General Customer Care',
-    email: 'support@task4cash.ng',
-    desc: 'Account management, task posting guidance, and general platform inquiries.',
-    badge: 'Support Desk',
+    category: "General Client Care",
+    email: "support@task4cash.ng",
+    desc: "Account management, task posting guidance, and general platform inquiries.",
+    badge: "Support Desk",
     icon: HelpCircle,
   },
   {
-    category: 'Partnerships & Corporate',
-    email: 'partners@task4cash.ng',
-    desc: 'Real estate facility management, corporate service hiring, and enterprise accounts.',
-    badge: 'Enterprise',
+    category: "Partnerships & Corporate",
+    email: "partners@task4cash.ng",
+    desc: "Real estate facility management, corporate service hiring, and enterprise accounts.",
+    badge: "Enterprise",
     icon: Building2,
   },
 ];
 
 export function ContactView() {
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
-  const [category, setCategory] = useState('escrow');
+  const [category, setCategory] = useState("escrow");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -82,11 +82,11 @@ export function ContactView() {
       <section className="text-center max-w-3xl mx-auto space-y-4">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-brand text-xs font-bold tracking-wide">
           <MessageSquare className="w-4 h-4 text-brand" />
-          <span>Lagos Customer Care & Escrow Arbitration Desk</span>
+          <span>Lagos Client Care & Escrow Arbitration Desk</span>
         </div>
 
         <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-heading text-navy tracking-tight leading-[1.15]">
-          We&apos;re here to ensure your tasks run{' '}
+          We&apos;re here to ensure your tasks run{" "}
           <span className="text-brand font-cursive font-normal text-4xl sm:text-5xl lg:text-6xl block sm:inline mt-1 sm:mt-0">
             seamlessly
           </span>
@@ -94,8 +94,9 @@ export function ContactView() {
         </h1>
 
         <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl mx-auto">
-          Need help with an escrow deposit, task verification, or dispute mediation?
-          Reach our dedicated support and arbitration teams across Lagos.
+          Need help with an escrow deposit, task verification, or dispute
+          mediation? Reach our dedicated support and arbitration teams across
+          Lagos.
         </p>
       </section>
 
@@ -203,7 +204,8 @@ export function ContactView() {
               Send an Official Inquiry
             </h2>
             <p className="text-xs text-slate-500">
-              Fill out the form below. Inquiries are typically reviewed within 2 hours during operational windows.
+              Fill out the form below. Inquiries are typically reviewed within 2
+              hours during operational windows.
             </p>
           </div>
 
@@ -217,7 +219,9 @@ export function ContactView() {
                   Inquiry Dispatched Successfully
                 </h3>
                 <p className="text-xs text-emerald-800 leading-relaxed max-w-sm mx-auto">
-                  Our Lagos support desk has received your ticket. A confirmation has been logged and an agent will respond to your email shortly.
+                  Our Lagos support desk has received your ticket. A
+                  confirmation has been logged and an agent will respond to your
+                  email shortly.
                 </p>
               </div>
               <button
@@ -237,10 +241,10 @@ export function ContactView() {
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
-                    { id: 'escrow', label: 'Escrow / Payout' },
-                    { id: 'dispute', label: 'Dispute / Safety' },
-                    { id: 'tasker', label: 'Verification' },
-                    { id: 'other', label: 'General / Other' },
+                    { id: "escrow", label: "Escrow / Payout" },
+                    { id: "dispute", label: "Dispute / Safety" },
+                    { id: "tasker", label: "Verification" },
+                    { id: "other", label: "General / Other" },
                   ].map((tab) => (
                     <button
                       key={tab.id}
@@ -248,8 +252,8 @@ export function ContactView() {
                       onClick={() => setCategory(tab.id)}
                       className={`py-2 px-2.5 rounded-xl text-xs font-bold text-center border transition-all cursor-pointer ${
                         category === tab.id
-                          ? 'bg-navy text-white border-navy shadow-2xs'
-                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          ? "bg-navy text-white border-navy shadow-2xs"
+                          : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
                       }`}
                     >
                       {tab.label}
@@ -324,8 +328,10 @@ export function ContactView() {
                     htmlFor="taskId"
                     className="block text-xs font-bold text-slate-700 uppercase tracking-wider"
                   >
-                    Task ID / Reference{' '}
-                    <span className="text-slate-400 font-normal">(Optional)</span>
+                    Task ID / Reference{" "}
+                    <span className="text-slate-400 font-normal">
+                      (Optional)
+                    </span>
                   </label>
                   <input
                     id="taskId"

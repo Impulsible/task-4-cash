@@ -204,7 +204,7 @@ export const paymentsRelations = relations(payments, ({ one, many }) => ({
     references: [bookings.id],
   }),
   customer: one(users, {
-    fields: [payments.customerId],
+    fields: [payments.CustomerId],
     references: [users.id],
   }),
   attempts: many(paymentAttempts),

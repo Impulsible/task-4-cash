@@ -1,5 +1,4 @@
 /* eslint-disable react-hooks/set-state-in-effect */
-
 "use client";
 
 import * as React from "react";
@@ -136,8 +135,9 @@ export function NotificationsPopover() {
           setIsOpen((prev) => !prev);
           if (!isOpen) fetchNotifications();
         }}
-        className="relative p-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500/20 cursor-pointer"
+        className="relative min-h-11 min-w-11 p-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500/20 cursor-pointer flex items-center justify-center"
         aria-label="Notifications"
+        aria-expanded={isOpen}
       >
         <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
@@ -147,9 +147,18 @@ export function NotificationsPopover() {
         )}
       </button>
 
+      {/* Mobile Dimming Backdrop */}
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-xs sm:hidden"
+          onClick={() => setIsOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Popover Card */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-85 sm:w-100 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl z-50 overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150">
+        <div className="fixed inset-x-3 top-16 z-50 mx-auto w-auto max-w-sm sm:absolute sm:inset-x-auto sm:right-0 sm:left-auto sm:top-full sm:mt-2 sm:w-96 sm:max-w-none bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150">
           {/* Header */}
           <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -177,7 +186,8 @@ export function NotificationsPopover() {
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                aria-label="Close notifications"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -211,7 +221,7 @@ export function NotificationsPopover() {
           </div>
 
           {/* Notifications List */}
-          <div className="max-h-90 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+          <div className="max-h-80 sm:max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
             {isLoading ? (
               <div className="py-12 text-center text-xs text-slate-400">
                 Loading notifications...
@@ -234,18 +244,20 @@ export function NotificationsPopover() {
               filteredItems.map((item) => {
                 const isQuote = item.type === "quote" || item.type === "offer";
 
-                const artisanName: string | null =
-                  typeof item.artisanName === "string" && item.artisanName.trim().length > 0
-                    ? item.artisanName
-                    : typeof item.metadata?.artisanName === "string" && item.metadata.artisanName.trim().length > 0
-                    ? item.metadata.artisanName
+                const taskerName: string | null =
+                  typeof item.taskerName === "string" && item.taskerName.trim().length > 0
+                    ? item.taskerName
+                    : typeof item.metadata?.taskerName === "string" &&
+                      item.metadata.taskerName.trim().length > 0
+                    ? item.metadata.taskerName
                     : null;
 
-                const artisanImage: string | null =
-                  typeof item.artisanImage === "string" && item.artisanImage.trim().length > 0
-                    ? item.artisanImage
-                    : typeof item.metadata?.artisanImage === "string" && item.metadata.artisanImage.trim().length > 0
-                    ? item.metadata.artisanImage
+                const taskerImage: string | null =
+                  typeof item.taskerImage === "string" && item.taskerImage.trim().length > 0
+                    ? item.taskerImage
+                    : typeof item.metadata?.taskerImage === "string" &&
+                      item.metadata.taskerImage.trim().length > 0
+                    ? item.metadata.taskerImage
                     : null;
 
                 return (
@@ -262,11 +274,11 @@ export function NotificationsPopover() {
                   >
                     {/* Icon or Avatar */}
                     <div className="relative shrink-0 mt-0.5">
-                      {isQuote && artisanImage ? (
+                      {isQuote && taskerImage ? (
                         <div className="w-9 h-9 rounded-xl overflow-hidden ring-2 ring-emerald-500/20">
                           <Image
-                            src={artisanImage}
-                            alt={artisanName || "Artisan"}
+                            src={taskerImage}
+                            alt={taskerName || "Tasker"}
                             width={36}
                             height={36}
                             className="object-cover w-full h-full"
@@ -288,10 +300,10 @@ export function NotificationsPopover() {
                     {/* Content */}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        {artisanName && isQuote && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
+                        {taskerName && isQuote && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
                             <User className="w-2.5 h-2.5" />
-                            <span>Artisan: {artisanName}</span>
+                            <span>Tasker: {taskerName}</span>
                           </span>
                         )}
 
@@ -334,8 +346,9 @@ export function NotificationsPopover() {
                       <button
                         type="button"
                         onClick={(e) => handleMarkAsRead(item.id, e)}
-                        className="shrink-0 p-1 text-slate-400 hover:text-emerald-600 rounded-md hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors"
+                        className="shrink-0 p-1.5 text-slate-400 hover:text-emerald-600 rounded-md hover:bg-emerald-50 dark:hover:bg-slate-800 transition-colors"
                         title="Mark as read"
+                        aria-label="Mark notification as read"
                       >
                         <CheckCheck className="w-3.5 h-3.5" />
                       </button>
@@ -351,7 +364,7 @@ export function NotificationsPopover() {
             <Link
               href="/notifications"
               onClick={() => setIsOpen(false)}
-              className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-white dark:hover:bg-slate-800 transition-all border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+              className="inline-flex items-center justify-center gap-1.5 w-full py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-white dark:hover:bg-slate-800 transition-all border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
             >
               <span>View all notifications</span>
               <ArrowRight className="w-3.5 h-3.5" />

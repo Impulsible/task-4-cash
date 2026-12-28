@@ -59,22 +59,32 @@ export function TaskForm({ categories, task, mode = "create" }: TaskFormProps) {
   const [success, setSuccess] = React.useState<string | null>(null);
 
   // Safe initial values
-  const initialMinNaira = task?.budgetMin ? Math.round(task.budgetMin / 100) : 10000;
-  const initialMaxNaira = task?.budgetMax ? Math.round(task.budgetMax / 100) : 10000;
+  const initialMinNaira = task?.budgetMin
+    ? Math.round(task.budgetMin / 100)
+    : 10000;
+  const initialMaxNaira = task?.budgetMax
+    ? Math.round(task.budgetMax / 100)
+    : 10000;
   const isRange = initialMinNaira !== initialMaxNaira;
 
   const [title, setTitle] = React.useState(task?.title ?? "");
   const [description, setDescription] = React.useState(task?.description ?? "");
-  const [categoryId, setCategoryId] = React.useState(task?.categoryId ?? categories[0]?.id ?? "");
+  const [categoryId, setCategoryId] = React.useState(
+    task?.categoryId ?? categories[0]?.id ?? "",
+  );
   const [locationType, setLocationType] = React.useState<"on_site" | "remote">(
-    task?.locationType === "remote" ? "remote" : "on_site"
+    task?.locationType === "remote" ? "remote" : "on_site",
   );
   const [lga, setLga] = React.useState(task?.lga ?? "Ikeja (Mainland Capital)");
   const [address, setAddress] = React.useState(task?.address ?? "");
-  const [budgetType, setBudgetType] = React.useState<"fixed" | "range">(isRange ? "range" : "fixed");
+  const [budgetType, setBudgetType] = React.useState<"fixed" | "range">(
+    isRange ? "range" : "fixed",
+  );
   const [budget, setBudget] = React.useState<number>(initialMinNaira);
   const [budgetMin, setBudgetMin] = React.useState<number>(initialMinNaira);
-  const [budgetMax, setBudgetMax] = React.useState<number>(initialMaxNaira || 15000);
+  const [budgetMax, setBudgetMax] = React.useState<number>(
+    initialMaxNaira || 15000,
+  );
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -112,11 +122,16 @@ export function TaskForm({ categories, task, mode = "create" }: TaskFormProps) {
           return;
         }
 
-        setSuccess(`Task ${mode === "edit" ? "updated" : "posted"} successfully!`);
-        const dest = result.redirectTo || (result.taskId ? `/tasks/${result.taskId}` : "/dashboard");
+        setSuccess(
+          `Task ${mode === "edit" ? "updated" : "posted"} successfully!`,
+        );
+        const dest =
+          result.redirectTo ||
+          (result.taskId ? `/tasks/${result.taskId}` : "/dashboard");
         window.location.href = dest;
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "An unexpected error occurred.";
+        const message =
+          err instanceof Error ? err.message : "An unexpected error occurred.";
         setError(message);
       }
     });
@@ -201,7 +216,7 @@ export function TaskForm({ categories, task, mode = "create" }: TaskFormProps) {
               "flex items-center justify-center gap-2 rounded-lg border py-2.5 px-3 text-xs sm:text-sm font-bold transition-all",
               locationType === "on_site"
                 ? "border-emerald-600 bg-emerald-50 text-emerald-950 font-black shadow-xs"
-                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
             )}
           >
             <MapPin className="w-4 h-4 text-emerald-600" />
@@ -214,7 +229,7 @@ export function TaskForm({ categories, task, mode = "create" }: TaskFormProps) {
               "flex items-center justify-center gap-2 rounded-lg border py-2.5 px-3 text-xs sm:text-sm font-bold transition-all",
               locationType === "remote"
                 ? "border-emerald-600 bg-emerald-50 text-emerald-950 font-black shadow-xs"
-                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
             )}
           >
             <Briefcase className="w-4 h-4 text-emerald-600" />
@@ -268,7 +283,9 @@ export function TaskForm({ categories, task, mode = "create" }: TaskFormProps) {
               onClick={() => setBudgetType("fixed")}
               className={cn(
                 "rounded px-2.5 py-1 text-xs transition-colors",
-                budgetType === "fixed" ? "bg-white text-ink font-bold shadow-xs" : "text-slate-500"
+                budgetType === "fixed"
+                  ? "bg-white text-ink font-bold shadow-xs"
+                  : "text-slate-500",
               )}
             >
               Fixed
@@ -278,7 +295,9 @@ export function TaskForm({ categories, task, mode = "create" }: TaskFormProps) {
               onClick={() => setBudgetType("range")}
               className={cn(
                 "rounded px-2.5 py-1 text-xs transition-colors",
-                budgetType === "range" ? "bg-white text-ink font-bold shadow-xs" : "text-slate-500"
+                budgetType === "range"
+                  ? "bg-white text-ink font-bold shadow-xs"
+                  : "text-slate-500",
               )}
             >
               Range
@@ -303,7 +322,9 @@ export function TaskForm({ categories, task, mode = "create" }: TaskFormProps) {
         ) : (
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <span className="block text-[11px] font-bold text-slate-500 mb-1">Min (₦)</span>
+              <span className="block text-[11px] font-bold text-slate-500 mb-1">
+                Min (₦)
+              </span>
               <input
                 type="number"
                 min={1000}
@@ -314,7 +335,9 @@ export function TaskForm({ categories, task, mode = "create" }: TaskFormProps) {
               />
             </div>
             <div>
-              <span className="block text-[11px] font-bold text-slate-500 mb-1">Max (₦)</span>
+              <span className="block text-[11px] font-bold text-slate-500 mb-1">
+                Max (₦)
+              </span>
               <input
                 type="number"
                 min={budgetMin + 500}
@@ -330,7 +353,9 @@ export function TaskForm({ categories, task, mode = "create" }: TaskFormProps) {
 
       <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 flex items-center gap-2.5 text-xs text-emerald-900 font-medium">
         <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-        <span>Payment is held in escrow until you verify the work is done.</span>
+        <span>
+          Payment is held in escrow until you verify the work is done.
+        </span>
       </div>
 
       <button

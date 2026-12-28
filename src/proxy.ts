@@ -13,7 +13,7 @@ export async function middleware(req: NextRequest) {
     pathname.endsWith("/manage") ||
     pathname.endsWith("/make-offer");
 
-  // 2. CUSTOMER PROTECTED ROUTES
+  // 2. Customer PROTECTED ROUTES
   const isCustomerRoute =
     pathname.startsWith("/dashboard") ||
     isProtectedTaskRoute ||
@@ -23,7 +23,7 @@ export async function middleware(req: NextRequest) {
     pathname === "/profile" ||
     pathname.startsWith("/profile/");
 
-  // 3. TASKER / ARTISAN PROTECTED ROUTES
+  // 3. TASKER / tasker PROTECTED ROUTES
   const isTaskerRoute =
     pathname.startsWith("/tasker") ||
     pathname.startsWith("/wallet") ||
@@ -73,7 +73,7 @@ export async function middleware(req: NextRequest) {
     req.cookies.get("session_user_role")?.value ||
     req.cookies.get("task4cash_role")?.value ||
     tokenRole ||
-    "customer"
+    "Customer"
   ).toLowerCase();
 
   const isAuthenticated = Boolean(sessionUserId || token);
@@ -94,13 +94,13 @@ export async function middleware(req: NextRequest) {
       return NextResponse.redirect(new URL(callbackUrl, req.url));
     }
 
-    const isArtisan =
+    const istasker =
       sessionUserRole === "tasker" ||
-      sessionUserRole === "artisan" ||
-      tokenRole === "artisan" ||
+      sessionUserRole === "tasker" ||
+      tokenRole === "tasker" ||
       tokenRole === "tasker";
 
-    const targetDashboard = isArtisan ? "/tasker/dashboard" : "/dashboard";
+    const targetDashboard = istasker ? "/tasker/dashboard" : "/dashboard";
     return NextResponse.redirect(new URL(targetDashboard, req.url));
   }
 

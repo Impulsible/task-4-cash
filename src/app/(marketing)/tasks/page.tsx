@@ -32,7 +32,7 @@ export const metadata = {
   openGraph: {
     title: "Browse Open Tasks in Lagos — Task 4 Cash",
     description:
-      "Verified customers, transparent NGN budgets, 100% escrow payment protection.",
+      "Verified Clients, transparent NGN budgets, 100% escrow payment protection.",
     type: "website",
     locale: "en_NG",
   },
@@ -42,7 +42,7 @@ export const metadata = {
 const PAGE_SIZE = 12;
 
 const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface SearchParams {
   q?: string;
@@ -61,7 +61,11 @@ const FALLBACK_CATEGORIES: CategoryLite[] = [
   { id: "2", name: "AC Repair & Servicing", slug: "ac-repair-installation" },
   { id: "3", name: "Electrical & Inverter Wiring", slug: "electrical-wiring" },
   { id: "4", name: "Plumbing & Water Systems", slug: "plumbing-drainage" },
-  { id: "5", name: "Generator & Solar Maintenance", slug: "generator-repair-solar" },
+  {
+    id: "5",
+    name: "Generator & Solar Maintenance",
+    slug: "generator-repair-solar",
+  },
   { id: "6", name: "Carpentry & Woodwork", slug: "carpentry-furniture" },
   { id: "7", name: "Painting & POP Ceiling", slug: "painting-masonry" },
   { id: "8", name: "Gardening & Compound Care", slug: "gardening-lawn-care" },
@@ -87,10 +91,15 @@ const BUDGET_PRESETS = [
   { label: "₦50k+", min: "50000", max: "" },
 ];
 
-function buildTasksUrl(base: SearchParams, overrides: Partial<SearchParams> = {}) {
+function buildTasksUrl(
+  base: SearchParams,
+  overrides: Partial<SearchParams> = {},
+) {
   const params = new URLSearchParams();
   const merged: SearchParams = { ...base, ...overrides };
-  (Object.entries(merged) as [keyof SearchParams, string | undefined][]).forEach(([k, v]) => {
+  (
+    Object.entries(merged) as [keyof SearchParams, string | undefined][]
+  ).forEach(([k, v]) => {
     if (v != null && String(v).trim() !== "") params.set(k, String(v).trim());
   });
   const qs = params.toString();
@@ -100,7 +109,8 @@ function buildTasksUrl(base: SearchParams, overrides: Partial<SearchParams> = {}
 function getPaginationRange(current: number, total: number): (number | "…")[] {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
   if (current <= 3) return [1, 2, 3, 4, "…", total];
-  if (current >= total - 2) return [1, "…", total - 3, total - 2, total - 1, total];
+  if (current >= total - 2)
+    return [1, "…", total - 3, total - 2, total - 1, total];
   return [1, "…", current - 1, current, current + 1, "…", total];
 }
 
@@ -132,7 +142,8 @@ function resolveDisplayLocation(
 
   const cleanLga = lga && lga.trim() ? formatToTitleCase(lga.trim()) : null;
   const cleanCity = city && city.trim() ? formatToTitleCase(city.trim()) : null;
-  const cleanState = state && state.trim() ? formatToTitleCase(state.trim()) : null;
+  const cleanState =
+    state && state.trim() ? formatToTitleCase(state.trim()) : null;
 
   if (cleanLga && cleanState) {
     if (cleanLga.toLowerCase() === cleanState.toLowerCase()) {
@@ -169,7 +180,9 @@ function parseDbAmount(val: unknown): number | null {
   if (typeof val === "number") {
     num = val;
   } else {
-    const clean = String(val).trim().replace(/[^0-9.-]/g, "");
+    const clean = String(val)
+      .trim()
+      .replace(/[^0-9.-]/g, "");
     if (!clean) return null;
     num = parseFloat(clean);
   }
@@ -178,8 +191,8 @@ function parseDbAmount(val: unknown): number | null {
 }
 
 /**
- * Universal media parser that recursively handles all PostgreSQL array string formats,
- * JSON arrays, nested arrays, base64 strings, and various object formats.
+ * Universal media parser that handles all PostgreSQL array formats,
+ * JSON arrays, nested objects, base64 strings, and URL strings.
  */
 function parseMediaUrls(media: unknown): string[] {
   if (!media) return [];
@@ -187,7 +200,11 @@ function parseMediaUrls(media: unknown): string[] {
   const cleanSingleUrl = (str: string): string => {
     if (!str || typeof str !== "string") return "";
     let s = str.trim();
-    s = s.replace(/\\"/g, '"').replace(/\\'/g, "'").replace(/\\\//g, "/").trim();
+    s = s
+      .replace(/\\"/g, '"')
+      .replace(/\\'/g, "'")
+      .replace(/\\\//g, "/")
+      .trim();
     while (
       (s.startsWith('"') && s.endsWith('"')) ||
       (s.startsWith("'") && s.endsWith("'")) ||
@@ -197,7 +214,11 @@ function parseMediaUrls(media: unknown): string[] {
     }
     s = s.replace(/^\\+/, "").replace(/\\+$/, "").trim();
     s = s.replace(/&amp;/g, "&");
-    if (/^(res\.cloudinary\.com|cloudinary\.com|images\.unsplash\.com|s3\.|.*\.amazonaws\.com|utfs\.io)/i.test(s)) {
+    if (
+      /^(res\.cloudinary\.com|cloudinary\.com|images\.unsplash\.com|s3\.|.*\.amazonaws\.com|utfs\.io)/i.test(
+        s,
+      )
+    ) {
       s = `https://${s}`;
     }
     return s;
@@ -225,9 +246,23 @@ function parseMediaUrls(media: unknown): string[] {
   const extractUrlFromObject = (obj: Record<string, unknown>): string[] => {
     if (!obj || typeof obj !== "object") return [];
     const directKeys = [
-      "url", "secure_url", "secureUrl", "imageUrl", "image_url",
-      "src", "publicUrl", "public_url", "fileUrl", "file_url",
-      "link", "path", "location", "Location", "image", "uri", "preview"
+      "url",
+      "secure_url",
+      "secureUrl",
+      "imageUrl",
+      "image_url",
+      "src",
+      "publicUrl",
+      "public_url",
+      "fileUrl",
+      "file_url",
+      "link",
+      "path",
+      "location",
+      "Location",
+      "image",
+      "uri",
+      "preview",
     ];
     for (const key of directKeys) {
       const val = obj[key];
@@ -285,7 +320,10 @@ function parseMediaUrls(media: unknown): string[] {
     ) {
       try {
         const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed) || (typeof parsed === "object" && parsed !== null)) {
+        if (
+          Array.isArray(parsed) ||
+          (typeof parsed === "object" && parsed !== null)
+        ) {
           const res = parseMediaUrls(parsed);
           if (res.length > 0) return res;
         }
@@ -335,7 +373,10 @@ function parseMediaUrls(media: unknown): string[] {
     }
 
     // Base64 Data URL format: 'data:image/...;base64,...'
-    if (trimmed.startsWith("data:image/") || trimmed.startsWith("data:video/")) {
+    if (
+      trimmed.startsWith("data:image/") ||
+      trimmed.startsWith("data:video/")
+    ) {
       if (trimmed.includes(",data:")) {
         return trimmed
           .split(/,(?=data:)/g)
@@ -347,7 +388,10 @@ function parseMediaUrls(media: unknown): string[] {
 
     // Newline-separated list of URLs
     if (trimmed.includes("\n") || trimmed.includes("\r")) {
-      const lines = trimmed.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
+      const lines = trimmed
+        .split(/[\r\n]+/)
+        .map((l) => l.trim())
+        .filter(Boolean);
       for (const line of lines) {
         urls.push(...parseMediaUrls(line));
       }
@@ -356,7 +400,10 @@ function parseMediaUrls(media: unknown): string[] {
 
     // Comma-separated list of URLs
     if (trimmed.includes(",")) {
-      const parts = trimmed.split(",").map((s) => cleanSingleUrl(s)).filter(Boolean);
+      const parts = trimmed
+        .split(",")
+        .map((s) => cleanSingleUrl(s))
+        .filter(Boolean);
       for (const p of parts) {
         urls.push(...parseMediaUrls(p));
       }
@@ -397,7 +444,9 @@ async function getTasksPage(args: {
 
     if (q.trim()) {
       const like = `%${q.trim()}%`;
-      conditions.push(or(ilike(tasks.title, like), ilike(tasks.description, like))!);
+      conditions.push(
+        or(ilike(tasks.title, like), ilike(tasks.description, like))!,
+      );
     }
     if (city.trim()) conditions.push(ilike(tasks.city, `%${city.trim()}%`));
 
@@ -410,7 +459,9 @@ async function getTasksPage(args: {
     if (max) {
       const n = Number(String(max).replace(/[^0-9.-]/g, ""));
       if (!Number.isNaN(n) && n > 0) {
-        conditions.push(sql`${budgetSortExpr} <= ${n} AND ${budgetSortExpr} > 0`);
+        conditions.push(
+          sql`${budgetSortExpr} <= ${n} AND ${budgetSortExpr} > 0`,
+        );
       }
     }
     if (categorySlug) {
@@ -420,7 +471,8 @@ async function getTasksPage(args: {
         .where(eq(categories.slug, categorySlug))
         .limit(1);
       if (cat) conditions.push(eq(tasks.categoryId, cat.id));
-      else conditions.push(eq(tasks.id, "00000000-0000-0000-0000-000000000000"));
+      else
+        conditions.push(eq(tasks.id, "00000000-0000-0000-0000-000000000000"));
     }
 
     const where = and(...conditions);
@@ -429,8 +481,8 @@ async function getTasksPage(args: {
       sort === "budget_high"
         ? desc(budgetSortExpr)
         : sort === "budget_low"
-        ? asc(budgetSortExpr)
-        : desc(tasks.createdAt);
+          ? asc(budgetSortExpr)
+          : desc(tasks.createdAt);
 
     const [rawRows, countRow] = await Promise.all([
       db
@@ -440,11 +492,17 @@ async function getTasksPage(args: {
           description: tasks.description,
           budgetMin: tasks.budgetMin,
           budgetMax: tasks.budgetMax,
-          budget: sql<string | null>`COALESCE(to_jsonb(tasks)->>'budget', ${tasks.budgetMin}::text)`,
+          budget: sql<
+            string | null
+          >`COALESCE(to_jsonb(tasks)->>'budget', ${tasks.budgetMin}::text)`,
           city: tasks.city,
-          lga: sql<string | null>`COALESCE(to_jsonb(tasks)->>'lga', to_jsonb(tasks)->>'area', to_jsonb(tasks)->>'suburb')`,
+          lga: sql<
+            string | null
+          >`COALESCE(to_jsonb(tasks)->>'lga', to_jsonb(tasks)->>'area', to_jsonb(tasks)->>'suburb')`,
           state: sql<string | null>`to_jsonb(tasks)->>'state'`,
-          locationType: sql<string | null>`COALESCE(to_jsonb(tasks)->>'location_type', to_jsonb(tasks)->>'locationType')`,
+          locationType: sql<
+            string | null
+          >`COALESCE(to_jsonb(tasks)->>'location_type', to_jsonb(tasks)->>'locationType')`,
           urgency: sql<string | null>`to_jsonb(tasks)->>'urgency'`,
           status: tasks.status,
           createdAt: tasks.createdAt,
@@ -459,7 +517,58 @@ async function getTasksPage(args: {
           )`,
           categoryName: categories.name,
           categorySlug: categories.slug,
-          customerId: sql<string | null>`COALESCE(to_jsonb(tasks)->>'customer_id', to_jsonb(tasks)->>'customerId', to_jsonb(tasks)->>'user_id')`,
+          // Robust poster ID fallback covering all possible customer/client/user column variants
+          posterId: sql<string | null>`COALESCE(
+            to_jsonb(tasks)->>'customer_id',
+            to_jsonb(tasks)->>'customerId',
+            to_jsonb(tasks)->>'client_id',
+            to_jsonb(tasks)->>'clientId',
+            to_jsonb(tasks)->>'user_id',
+            to_jsonb(tasks)->>'userId',
+            to_jsonb(tasks)->>'creator_id',
+            to_jsonb(tasks)->>'creatorId',
+            to_jsonb(tasks)->>'created_by',
+            to_jsonb(tasks)->>'createdBy',
+            to_jsonb(tasks)->>'poster_id',
+            to_jsonb(tasks)->>'posterId',
+            to_jsonb(tasks)->>'posted_by',
+            to_jsonb(tasks)->>'postedBy',
+            to_jsonb(tasks)->>'owner_id',
+            to_jsonb(tasks)->>'ownerId',
+            to_jsonb(tasks)->>'author_id',
+            to_jsonb(tasks)->>'authorId',
+            to_jsonb(tasks)->>'Client_id',
+            to_jsonb(tasks)->>'ClientId',
+            to_jsonb(tasks)->>'Customer_id',
+            to_jsonb(tasks)->>'CustomerId'
+          )`,
+          // If customer/client name or image was denormalized on the task row itself:
+          posterNameDirect: sql<string | null>`COALESCE(
+            to_jsonb(tasks)->>'customer_name',
+            to_jsonb(tasks)->>'customerName',
+            to_jsonb(tasks)->>'client_name',
+            to_jsonb(tasks)->>'clientName',
+            to_jsonb(tasks)->>'creator_name',
+            to_jsonb(tasks)->>'creatorName',
+            to_jsonb(tasks)->>'poster_name',
+            to_jsonb(tasks)->>'posterName',
+            to_jsonb(tasks)->>'user_name',
+            to_jsonb(tasks)->>'userName',
+            to_jsonb(tasks)->>'author_name',
+            to_jsonb(tasks)->>'authorName'
+          )`,
+          posterImageDirect: sql<string | null>`COALESCE(
+            to_jsonb(tasks)->>'customer_image',
+            to_jsonb(tasks)->>'customerImage',
+            to_jsonb(tasks)->>'customer_avatar',
+            to_jsonb(tasks)->>'client_image',
+            to_jsonb(tasks)->>'clientImage',
+            to_jsonb(tasks)->>'client_avatar',
+            to_jsonb(tasks)->>'creator_image',
+            to_jsonb(tasks)->>'creatorImage',
+            to_jsonb(tasks)->>'poster_image',
+            to_jsonb(tasks)->>'user_image'
+          )`,
         })
         .from(tasks)
         .leftJoin(categories, eq(tasks.categoryId, categories.id))
@@ -467,16 +576,19 @@ async function getTasksPage(args: {
         .orderBy(orderBy)
         .limit(PAGE_SIZE)
         .offset(offset),
-      db.select({ count: sql<number>`count(*)::int` }).from(tasks).where(where),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(tasks)
+        .where(where),
     ]);
 
-    // Batch-load customer details for avatars and verification badges
-    const customerIds = Array.from(
+    // Gather valid poster IDs for batch loading
+    const posterIds = Array.from(
       new Set(
         rawRows
-          .map((r) => r.customerId)
-          .filter((id): id is string => Boolean(id && UUID_REGEX.test(id)))
-      )
+          .map((r) => r.posterId?.trim())
+          .filter((id): id is string => Boolean(id && UUID_REGEX.test(id))),
+      ),
     );
 
     const clientMap = new Map<
@@ -484,7 +596,7 @@ async function getTasksPage(args: {
       { name: string; image: string | null; isVerified: boolean }
     >();
 
-    if (customerIds.length > 0) {
+    if (posterIds.length > 0) {
       try {
         const userRows = await db
           .select({
@@ -492,23 +604,138 @@ async function getTasksPage(args: {
             name: users.name,
             email: users.email,
             image: users.image,
+            rawUser: sql<Record<string, unknown> | null>`to_jsonb(users)`,
           })
           .from(users)
-          .where(inArray(users.id, customerIds));
+          .where(inArray(users.id, posterIds));
 
         userRows.forEach((u) => {
-          let displayName = u.name?.trim();
-          if (!displayName && u.email) {
-            displayName = u.email.split("@")[0].replace(/[._-]/g, " ");
+          const raw =
+            u.rawUser && typeof u.rawUser === "object" ? u.rawUser : {};
+
+          const fName =
+            typeof raw.first_name === "string"
+              ? raw.first_name.trim()
+              : typeof raw.firstName === "string"
+                ? raw.firstName.trim()
+                : "";
+          const lName =
+            typeof raw.last_name === "string"
+              ? raw.last_name.trim()
+              : typeof raw.lastName === "string"
+                ? raw.lastName.trim()
+                : "";
+          const full =
+            typeof raw.full_name === "string"
+              ? raw.full_name.trim()
+              : typeof raw.fullName === "string"
+                ? raw.fullName.trim()
+                : "";
+          const dName =
+            typeof raw.display_name === "string"
+              ? raw.display_name.trim()
+              : typeof raw.displayName === "string"
+                ? raw.displayName.trim()
+                : "";
+
+          const combined = [fName, lName].filter(Boolean).join(" ");
+
+          let displayName = u.name?.trim() || full || combined || dName;
+
+          // Guard against generic database placeholders like "client" or "customer"
+          const isGeneric =
+            !displayName ||
+            displayName.toLowerCase() === "client" ||
+            displayName.toLowerCase() === "customer" ||
+            displayName.toLowerCase() === "verified client" ||
+            displayName.toLowerCase() === "user";
+
+          if (isGeneric && u.email) {
+            const emailPrefix = u.email
+              .split("@")[0]
+              .replace(/[._-]+/g, " ")
+              .trim();
+            if (
+              emailPrefix &&
+              emailPrefix.toLowerCase() !== "client" &&
+              emailPrefix.toLowerCase() !== "customer"
+            ) {
+              displayName = formatToTitleCase(emailPrefix);
+            }
           }
-          clientMap.set(u.id, {
-            name: displayName || "Verified Client",
-            image: u.image || null,
-            isVerified: true,
-          });
+
+          const avatar =
+            u.image?.trim() ||
+            (typeof raw.avatar_url === "string" ? raw.avatar_url.trim() : null) ||
+            (typeof raw.avatarUrl === "string" ? raw.avatarUrl.trim() : null) ||
+            (typeof raw.avatar === "string" ? raw.avatar.trim() : null) ||
+            null;
+
+          const isVerified = Boolean(
+            raw.is_verified ??
+            raw.isVerified ??
+            raw.nin_verified ??
+            raw.ninVerified ??
+            raw.identity_verified ??
+            true,
+          );
+
+          if (displayName && !isGeneric) {
+            clientMap.set(u.id, {
+              name: displayName,
+              image: avatar,
+              isVerified,
+            });
+          } else if (displayName) {
+            clientMap.set(u.id, {
+              name: displayName,
+              image: avatar,
+              isVerified,
+            });
+          }
         });
       } catch (err) {
-        console.warn("Non-fatal user avatar fetch error in /tasks:", err);
+        console.warn("Non-fatal user fetch error in /tasks:", err);
+      }
+
+      // Check for any poster IDs that weren't found in `users` (e.g. stored in `profiles`)
+      const missingPosterIds = posterIds.filter((id) => !clientMap.has(id));
+      if (missingPosterIds.length > 0) {
+        try {
+          const profileResult = await db.execute(sql`
+            SELECT id, to_jsonb(profiles) as data 
+            FROM profiles 
+            WHERE id::text IN (${sql.join(missingPosterIds.map((id) => sql`${id}`), sql`, `)})
+               OR (to_jsonb(profiles)->>'user_id')::text IN (${sql.join(missingPosterIds.map((id) => sql`${id}`), sql`, `)})
+          `);
+
+          const profileRows = Array.isArray(profileResult)
+            ? profileResult
+            : Array.isArray((profileResult as { rows?: unknown[] })?.rows)
+              ? (profileResult as { rows: unknown[] }).rows
+              : [];
+
+          profileRows.forEach((rowItem) => {
+            const p = rowItem as { id?: string; data?: Record<string, unknown> };
+            const d = p.data || {};
+            const pId = String(p.id || d.id || "");
+            const uId = String(d.user_id || d.userId || "");
+            const fName = String(d.first_name || d.firstName || "").trim();
+            const lName = String(d.last_name || d.lastName || "").trim();
+            const full = String(d.full_name || d.fullName || d.name || "").trim();
+            const name = full || [fName, lName].filter(Boolean).join(" ");
+            const img =
+              String(d.avatar_url || d.avatarUrl || d.image || d.avatar || "").trim() ||
+              null;
+            if (name) {
+              const entry = { name, image: img, isVerified: true };
+              if (pId) clientMap.set(pId, entry);
+              if (uId) clientMap.set(uId, entry);
+            }
+          });
+        } catch (err) {
+          console.warn("Non-fatal profile lookup in /tasks:", err);
+        }
       }
     }
 
@@ -516,13 +743,28 @@ async function getTasksPage(args: {
       const minNum = parseDbAmount(t.budgetMin);
       const maxNum = parseDbAmount(t.budgetMax);
       const exactBudget = parseDbAmount(t.budget) ?? minNum ?? maxNum;
-      const client = t.customerId ? clientMap.get(t.customerId) : null;
+
+      const userPoster = t.posterId ? clientMap.get(t.posterId) : null;
+      const directName = t.posterNameDirect?.trim() || null;
+      const directImage = t.posterImageDirect?.trim() || null;
+
+      const finalName = userPoster?.name || directName || "Verified Member";
+      const finalImage = userPoster?.image || directImage || null;
+      const isVerified = userPoster?.isVerified ?? true;
+
+      const clientObj = {
+        name: finalName,
+        image: finalImage,
+        avatarUrl: finalImage,
+        isVerified,
+      };
+
       const parsedMedia = parseMediaUrls(t.mediaRaw);
       const resolvedLocation = resolveDisplayLocation(
         t.lga,
         t.city,
         t.state,
-        t.locationType
+        t.locationType,
       );
 
       return {
@@ -545,17 +787,11 @@ async function getTasksPage(args: {
         images: parsedMedia,
         categoryName: t.categoryName,
         categorySlug: t.categorySlug,
-        customer: client
-          ? {
-              name: client.name,
-              image: client.image,
-              avatarUrl: client.image,
-              isVerified: client.isVerified,
-            }
-          : null,
-        creatorName: client?.name,
-        creatorImage: client?.image,
-        creatorIsVerified: client?.isVerified,
+        Client: clientObj,
+        client: clientObj,
+        creatorName: finalName,
+        creatorImage: finalImage,
+        creatorIsVerified: isVerified,
       };
     });
 
@@ -572,7 +808,11 @@ async function getAllCategoriesLite(): Promise<CategoryLite[]> {
   cacheTag("categories");
   try {
     const rows = await db
-      .select({ id: categories.id, name: categories.name, slug: categories.slug })
+      .select({
+        id: categories.id,
+        name: categories.name,
+        slug: categories.slug,
+      })
       .from(categories)
       .where(eq(categories.isActive, true))
       .orderBy(asc(categories.sortOrder));
@@ -609,7 +849,10 @@ async function CategoryPills({
         return (
           <Link
             key={c.id}
-            href={buildTasksUrl(sp, { category: isActive ? "" : c.slug, page: "" })}
+            href={buildTasksUrl(sp, {
+              category: isActive ? "" : c.slug,
+              page: "",
+            })}
             className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold transition-all ${
               isActive
                 ? "bg-emerald-400 text-navy-950 shadow-md font-bold"
@@ -634,12 +877,22 @@ async function FilterSidebar({
   const sp = await searchParams;
   const activeSort = sp.sort ?? "";
   const activeCity = (sp.city ?? "").toLowerCase();
-  const hasActive = Boolean(sp.q || sp.category || sp.city || sp.sort || sp.min || sp.max);
+  const hasActive = Boolean(
+    sp.q || sp.category || sp.city || sp.sort || sp.min || sp.max,
+  );
 
   const sorts = [
     { value: "", label: "Newest first", desc: "Fresh tasks at the top" },
-    { value: "budget_high", label: "Highest budget", desc: "Biggest payouts first" },
-    { value: "budget_low", label: "Lowest budget", desc: "Quick small jobs first" },
+    {
+      value: "budget_high",
+      label: "Highest budget",
+      desc: "Biggest payouts first",
+    },
+    {
+      value: "budget_low",
+      label: "Lowest budget",
+      desc: "Quick small jobs first",
+    },
   ];
 
   return (
@@ -775,7 +1028,11 @@ async function FilterSidebar({
                 return (
                   <Link
                     key={p.label}
-                    href={buildTasksUrl(sp, { min: p.min, max: p.max, page: "" })}
+                    href={buildTasksUrl(sp, {
+                      min: p.min,
+                      max: p.max,
+                      page: "",
+                    })}
                     className={`rounded-lg px-1 py-1.5 text-center text-[11px] font-bold transition-all ${
                       on
                         ? "bg-emerald-600 text-white"
@@ -807,7 +1064,9 @@ async function FilterSidebar({
                     className="peer sr-only"
                   />
                   <div className="rounded-xl border border-slate-200 px-3.5 py-2.5 transition-all peer-checked:border-emerald-500 peer-checked:bg-emerald-50/60 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500/40 hover:border-slate-300">
-                    <p className="text-[13px] font-bold text-navy-950">{s.label}</p>
+                    <p className="text-[13px] font-bold text-navy-950">
+                      {s.label}
+                    </p>
                     <p className="text-[11px] text-slate-500">{s.desc}</p>
                   </div>
                 </label>
@@ -832,13 +1091,16 @@ async function FilterSidebar({
         </div>
         <ul className="mt-3 space-y-2.5 text-xs leading-relaxed text-slate-300">
           <li className="flex gap-2">
-            <Lock className="h-4 w-4 shrink-0 text-emerald-400" /> Customer funds are locked before work starts.
+            <Lock className="h-4 w-4 shrink-0 text-emerald-400" /> Client
+            funds are locked before work starts.
           </li>
           <li className="flex gap-2">
-            <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-400" /> NIN-verified customers only.
+            <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-400" />{" "}
+            NIN-verified Clients only.
           </li>
           <li className="flex gap-2">
-            <Zap className="h-4 w-4 shrink-0 text-amber-400" /> Release triggers instant Paystack payout.
+            <Zap className="h-4 w-4 shrink-0 text-amber-400" /> Release triggers
+            instant Paystack payout.
           </li>
         </ul>
       </div>
@@ -870,26 +1132,49 @@ async function TasksResults({
   const activeCat = categories.find((c) => c.slug === sp.category);
 
   const chips: { key: string; label: string; href: string }[] = [];
-  if (sp.q) chips.push({ key: "q", label: `“${sp.q}”`, href: buildTasksUrl(sp, { q: "", page: "" }) });
-  if (sp.category) chips.push({ key: "cat", label: activeCat?.name ?? formatSlug(sp.category), href: buildTasksUrl(sp, { category: "", page: "" }) });
-  if (sp.city) chips.push({ key: "city", label: sp.city, href: buildTasksUrl(sp, { city: "", page: "" }) });
+  if (sp.q)
+    chips.push({
+      key: "q",
+      label: `“${sp.q}”`,
+      href: buildTasksUrl(sp, { q: "", page: "" }),
+    });
+  if (sp.category)
+    chips.push({
+      key: "cat",
+      label: activeCat?.name ?? formatSlug(sp.category),
+      href: buildTasksUrl(sp, { category: "", page: "" }),
+    });
+  if (sp.city)
+    chips.push({
+      key: "city",
+      label: sp.city,
+      href: buildTasksUrl(sp, { city: "", page: "" }),
+    });
   if (sp.min || sp.max) {
     const lbl =
       sp.min && sp.max
         ? `₦${Number(sp.min).toLocaleString()} – ₦${Number(sp.max).toLocaleString()}`
         : sp.min
-        ? `Min ₦${Number(sp.min).toLocaleString()}`
-        : `Max ₦${Number(sp.max).toLocaleString()}`;
-    chips.push({ key: "budget", label: lbl, href: buildTasksUrl(sp, { min: "", max: "", page: "" }) });
+          ? `Min ₦${Number(sp.min).toLocaleString()}`
+          : `Max ₦${Number(sp.max).toLocaleString()}`;
+    chips.push({
+      key: "budget",
+      label: lbl,
+      href: buildTasksUrl(sp, { min: "", max: "", page: "" }),
+    });
   }
   if (sp.sort) {
     const lbl =
       sp.sort === "budget_high"
         ? "Highest budget"
         : sp.sort === "budget_low"
-        ? "Lowest budget"
-        : sp.sort;
-    chips.push({ key: "sort", label: lbl, href: buildTasksUrl(sp, { sort: "", page: "" }) });
+          ? "Lowest budget"
+          : sp.sort;
+    chips.push({
+      key: "sort",
+      label: lbl,
+      href: buildTasksUrl(sp, { sort: "", page: "" }),
+    });
   }
 
   return (
@@ -906,11 +1191,13 @@ async function TasksResults({
             </h2>
           </div>
           <p className="mt-0.5 text-xs font-medium text-slate-500">
-            Live across Lagos{sp.city ? ` • ${sp.city}` : ""}{activeCat ? ` • ${activeCat.name}` : ""}
+            Live across Lagos{sp.city ? ` • ${sp.city}` : ""}
+            {activeCat ? ` • ${activeCat.name}` : ""}
           </p>
         </div>
         <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
-          <Clock className="h-3.5 w-3.5" /> Updated in real-time • Escrow secured
+          <Clock className="h-3.5 w-3.5" /> Updated in real-time • Escrow
+          secured
         </p>
       </div>
 
@@ -931,7 +1218,10 @@ async function TasksResults({
               </span>
             </Link>
           ))}
-          <Link href="/tasks" className="text-xs font-bold text-emerald-700 hover:underline">
+          <Link
+            href="/tasks"
+            className="text-xs font-bold text-emerald-700 hover:underline"
+          >
             Clear all
           </Link>
         </div>
@@ -943,7 +1233,9 @@ async function TasksResults({
             <Search className="h-7 w-7" />
           </div>
           <h3 className="mt-4 text-lg font-extrabold text-navy-950">
-            {chips.length > 0 ? "No tasks match your filters" : "No open tasks right now"}
+            {chips.length > 0
+              ? "No tasks match your filters"
+              : "No open tasks right now"}
           </h3>
           <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-slate-500">
             {chips.length > 0
@@ -989,7 +1281,7 @@ async function TasksResults({
               mediaUrls={t.mediaUrls}
               images={t.mediaUrls}
               categoryName={t.categoryName}
-              customer={t.customer}
+              Client={t.Client}
               creatorName={t.creatorName}
               creatorImage={t.creatorImage}
               creatorIsVerified={t.creatorIsVerified}
@@ -1012,7 +1304,7 @@ async function TasksResults({
                 images: t.mediaUrls,
                 category: t.categoryName,
                 categoryName: t.categoryName,
-                customer: t.customer,
+                Client: t.Client,
               }}
             />
           ))}
@@ -1022,8 +1314,11 @@ async function TasksResults({
       {totalPages > 1 && (
         <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-slate-200/80 pt-6 sm:flex-row">
           <p className="text-xs font-medium text-slate-500">
-            Showing <strong className="text-navy-950">{start + 1}–{Math.min(start + PAGE_SIZE, total)}</strong> of{" "}
-            <strong className="text-navy-950">{total}</strong>
+            Showing{" "}
+            <strong className="text-navy-950">
+              {start + 1}–{Math.min(start + PAGE_SIZE, total)}
+            </strong>{" "}
+            of <strong className="text-navy-950">{total}</strong>
           </p>
           <nav aria-label="Pagination" className="flex items-center gap-1.5">
             {page > 1 ? (
@@ -1040,7 +1335,10 @@ async function TasksResults({
             )}
             {getPaginationRange(page, totalPages).map((p, i) =>
               p === "…" ? (
-                <span key={`e${i}`} className="px-1 text-xs font-bold text-slate-400">
+                <span
+                  key={`e${i}`}
+                  className="px-1 text-xs font-bold text-slate-400"
+                >
                   …
                 </span>
               ) : (
@@ -1056,7 +1354,7 @@ async function TasksResults({
                 >
                   {p}
                 </Link>
-              )
+              ),
             )}
             {page < totalPages ? (
               <Link
@@ -1107,7 +1405,10 @@ function ResultsSkeleton() {
       </div>
       <div className="grid gap-5 sm:grid-cols-2">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div
+            key={i}
+            className="rounded-2xl border border-slate-200 bg-white p-5"
+          >
             <div className="flex justify-between">
               <div className="h-6 w-28 rounded-full bg-slate-200" />
               <div className="h-4 w-14 rounded bg-slate-100" />
@@ -1162,18 +1463,25 @@ export default async function TasksPage({
                 Verified Lagos Marketplace • Escrow Protected
               </div>
               <h1 className="mt-4 max-w-2xl text-3xl font-black leading-[1.1] tracking-tight sm:text-4xl lg:text-[44px]">
-                Browse open tasks <span className="text-emerald-400">that pay on completion.</span>
+                Browse open tasks{" "}
+                <span className="text-emerald-400">
+                  that pay on completion.
+                </span>
               </h1>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-[15px]">
-                From Lekki to Ikeja — compare transparent Naira budgets, engage verified customers, and withdraw securely the moment work is approved.
+                From Lekki to Ikeja — compare transparent Naira budgets, engage
+                verified Clients, and withdraw securely the moment work is
+                approved.
               </p>
 
               <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold text-slate-200">
                 <span className="inline-flex items-center gap-1.5">
-                  <Lock className="h-4 w-4 text-emerald-400" /> Funds locked upfront
+                  <Lock className="h-4 w-4 text-emerald-400" /> Funds locked
+                  upfront
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <BadgeCheck className="h-4 w-4 text-emerald-400" /> NIN-verified hirers
+                  <BadgeCheck className="h-4 w-4 text-emerald-400" />{" "}
+                  NIN-verified hirers
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Zap className="h-4 w-4 text-amber-400" /> Instant payout
@@ -1184,11 +1492,14 @@ export default async function TasksPage({
             <div className="hidden lg:block">
               <div className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                  For customers
+                  For Clients
                 </p>
-                <p className="mt-1 text-xl font-extrabold">Need work done today?</p>
+                <p className="mt-1 text-xl font-extrabold">
+                  Need work done today?
+                </p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                  Post in 2 minutes. Receive quotes from vetted Lagos artisans within hours.
+                  Post in 2 minutes. Receive quotes from vetted Lagos taskers
+                  within hours.
                 </p>
                 <Link
                   href="/login?redirect=/tasks/create"
@@ -1211,7 +1522,10 @@ export default async function TasksPage({
                 </div>
               }
             >
-              <CategoryPills searchParams={searchParams} categories={allCategories} />
+              <CategoryPills
+                searchParams={searchParams}
+                categories={allCategories}
+              />
             </Suspense>
           </div>
         </div>
@@ -1220,11 +1534,17 @@ export default async function TasksPage({
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         <div className="grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
           <Suspense fallback={<FilterSkeleton />}>
-            <FilterSidebar searchParams={searchParams} categories={allCategories} />
+            <FilterSidebar
+              searchParams={searchParams}
+              categories={allCategories}
+            />
           </Suspense>
           <div className="min-w-0">
             <Suspense fallback={<ResultsSkeleton />}>
-              <TasksResults searchParams={searchParams} categories={allCategories} />
+              <TasksResults
+                searchParams={searchParams}
+                categories={allCategories}
+              />
             </Suspense>
           </div>
         </div>

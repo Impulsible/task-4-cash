@@ -96,10 +96,10 @@ export function NinVerificationCard({
   const [isPending, startTransition] = useTransition();
   const [state, setState] = useState<VerificationState>({});
   const [avatarPreview, setAvatarPreview] = useState<string | null>(
-    user.avatarUrl || null
+    user.avatarUrl || null,
   );
   const [avatarBase64, setAvatarBase64] = useState<string>(
-    user.avatarUrl || ""
+    user.avatarUrl || "",
   );
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -141,11 +141,11 @@ export function NinVerificationCard({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-black font-heading text-emerald-950 dark:text-emerald-200">
-                You are a Verified Lagos Artisan & Tasker
+                You are a Verified Lagos tasker & Tasker
               </h2>
               <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">
                 NIN & BVN identity checks approved. You are eligible for direct
-                payouts and top placement on customer searches.
+                payouts and top placement on Customer searches.
               </p>
             </div>
           </div>
@@ -167,7 +167,7 @@ export function NinVerificationCard({
           </div>
           <div>
             <h2 className="text-lg font-black font-heading text-navy-900 dark:text-white flex items-center gap-2">
-              Compulsory Artisan Profile & Identity Verification
+              Compulsory tasker Profile & Identity Verification
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 uppercase">
                 Required
               </span>
@@ -197,7 +197,7 @@ export function NinVerificationCard({
         <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs font-semibold flex items-center gap-2.5">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>
-            Artisan verification profile submitted and verified successfully!
+            tasker verification profile submitted and verified successfully!
           </span>
         </div>
       )}
@@ -206,7 +206,7 @@ export function NinVerificationCard({
         {/* Profile Photo Headshot */}
         <div className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-950/50 border border-slate-200/80 dark:border-navy-800 space-y-3">
           <label className="block text-xs font-bold text-navy-900 dark:text-white">
-            1. Clear Artisan Profile Photo{" "}
+            1. Clear tasker Profile Photo{" "}
             <span className="text-rose-500">* (Compulsory for Trust)</span>
           </label>
           <div className="flex items-center gap-4">
@@ -453,7 +453,7 @@ export function NinVerificationCard({
           ) : (
             <>
               <Sparkles className="w-4 h-4" />
-              Submit & Verify Artisan Profile
+              Submit & Verify tasker Profile
             </>
           )}
         </button>

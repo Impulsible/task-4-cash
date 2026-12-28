@@ -1,4 +1,5 @@
-﻿import {
+﻿import { relations } from 'drizzle-orm';
+import {
   pgTable,
   uuid,
   text,
@@ -39,7 +40,7 @@ export const bookings = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
     status: bookingStatusEnum('status').default('awaiting_payment').notNull(),
-    agreedPrice: integer('agreed_price').notNull(), // minor units
+    agreedPrice: integer('agreed_price').notNull(), // minor units (e.g., Kobo) or whole NGN
     currency: text('currency').default('NGN').notNull(),
     agreedScope: text('agreed_scope').notNull(),
     scheduledDate: timestamp('scheduled_date', { withTimezone: true }),
@@ -75,3 +76,37 @@ export const bookingEvents = pgTable(
     bookingIdx: index('booking_events_booking_idx').on(t.bookingId),
   })
 );
+
+// ── Relations ────────────────────────────────────────────────────────
+export const bookingsRelations = relations(bookings, ({ one, many }) => ({
+  task: one(tasks, {
+    fields: [bookings.taskId],
+    references: [tasks.id],
+  }),
+  application: one(applications, {
+    fields: [bookings.applicationId],
+    references: [applications.id],
+  }),
+  customer: one(users, {
+    fields: [bookings.customerId],
+    references: [users.id],
+    relationName: 'customerBookings',
+  }),
+  tasker: one(users, {
+    fields: [bookings.taskerId],
+    references: [users.id],
+    relationName: 'taskerBookings',
+  }),
+  events: many(bookingEvents),
+}));
+
+export const bookingEventsRelations = relations(bookingEvents, ({ one }) => ({
+  booking: one(bookings, {
+    fields: [bookingEvents.bookingId],
+    references: [bookings.id],
+  }),
+  actor: one(users, {
+    fields: [bookingEvents.actorId],
+    references: [users.id],
+  }),
+}));

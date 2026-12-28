@@ -1,4 +1,5 @@
-﻿import {
+﻿import { relations } from 'drizzle-orm';
+import {
   pgTable,
   uuid,
   text,
@@ -10,6 +11,7 @@
 } from 'drizzle-orm/pg-core';
 import { users } from './auth';
 import { tasks } from './tasks';
+import { bookings } from './bookings';
 
 export const applicationStatusEnum = pgEnum('application_status', [
   'pending',
@@ -29,7 +31,7 @@ export const applications = pgTable(
     taskerId: uuid('tasker_id')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
-    proposedPrice: integer('proposed_price').notNull(), // minor units
+    proposedPrice: integer('proposed_price').notNull(), // minor units / whole NGN
     currency: text('currency').default('NGN').notNull(),
     proposal: text('proposal').notNull(),
     estimatedDuration: text('estimated_duration'),
@@ -47,3 +49,19 @@ export const applications = pgTable(
     ),
   })
 );
+
+// ── Relations ────────────────────────────────────────────────────────
+export const applicationsRelations = relations(applications, ({ one }) => ({
+  task: one(tasks, {
+    fields: [applications.taskId],
+    references: [tasks.id],
+  }),
+  tasker: one(users, {
+    fields: [applications.taskerId],
+    references: [users.id],
+  }),
+  booking: one(bookings, {
+    fields: [applications.id],
+    references: [bookings.applicationId],
+  }),
+}));

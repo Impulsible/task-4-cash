@@ -1,4 +1,5 @@
-﻿import Link from "next/link";
+﻿import * as React from "react";
+import Link from "next/link";
 import {
   ShieldCheck,
   MapPin,
@@ -14,7 +15,7 @@ import { CurrentYear } from "@/components/shared/current-year";
 export function MarketingFooter() {
   return (
     <footer
-      className="border-t border-navy-800/20 bg-navy-900 text-navy-100"
+      className="border-t border-navy-800/20 bg-navy-900 text-navy-100 pb-28 sm:pb-12 md:pb-8"
       role="contentinfo"
       aria-labelledby="footer-heading"
     >
@@ -92,9 +93,7 @@ export function MarketingFooter() {
             <BrandLogo size="lg" variant="dark" showTagline />
 
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-navy-300">
-              Nigeria&apos;s two-sided task marketplace built on Trust &amp;
-              Opportunity. Post any task, compare qualified local taskers, and
-              transact with complete peace of mind.
+              Nigeria&apos;s two-sided task marketplace built on Trust &amp; Opportunity. Post any task, compare qualified local taskers, and transact with complete peace of mind.
             </p>
 
             <div className="mt-6 flex flex-col gap-2.5 text-xs text-navy-300">
@@ -127,6 +126,7 @@ export function MarketingFooter() {
                 <Link
                   href="/tasks"
                   className="text-navy-300 transition-colors hover:text-white"
+                  prefetch={false}
                 >
                   Browse Tasks
                 </Link>
@@ -135,6 +135,7 @@ export function MarketingFooter() {
                 <Link
                   href="/categories"
                   className="text-navy-300 transition-colors hover:text-white"
+                  prefetch={false}
                 >
                   Categories
                 </Link>
@@ -143,6 +144,7 @@ export function MarketingFooter() {
                 <Link
                   href="/taskers"
                   className="text-navy-300 transition-colors hover:text-white"
+                  prefetch={false}
                 >
                   Find Taskers
                 </Link>
@@ -151,6 +153,7 @@ export function MarketingFooter() {
                 <Link
                   href="/become-a-tasker"
                   className="inline-flex items-center gap-1 font-semibold text-gold-400 transition-colors hover:text-gold-300"
+                  prefetch={false}
                 >
                   Become a Tasker <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
@@ -167,6 +170,7 @@ export function MarketingFooter() {
                 <Link
                   href="/about"
                   className="text-navy-300 transition-colors hover:text-white"
+                  prefetch={false}
                 >
                   About Us
                 </Link>
@@ -175,6 +179,7 @@ export function MarketingFooter() {
                 <Link
                   href="/how-it-works"
                   className="text-navy-300 transition-colors hover:text-white"
+                  prefetch={false}
                 >
                   How It Works
                 </Link>
@@ -183,6 +188,7 @@ export function MarketingFooter() {
                 <Link
                   href="/trust-and-safety"
                   className="text-navy-300 transition-colors hover:text-white"
+                  prefetch={false}
                 >
                   Trust &amp; Safety
                 </Link>
@@ -191,6 +197,7 @@ export function MarketingFooter() {
                 <Link
                   href="/contact"
                   className="text-navy-300 transition-colors hover:text-white"
+                  prefetch={false}
                 >
                   Contact
                 </Link>
@@ -207,6 +214,7 @@ export function MarketingFooter() {
                 <Link
                   href="/help"
                   className="text-navy-300 transition-colors hover:text-white"
+                  prefetch={false}
                 >
                   Help Centre
                 </Link>
@@ -215,6 +223,7 @@ export function MarketingFooter() {
                 <Link
                   href="/faqs"
                   className="text-navy-300 transition-colors hover:text-white"
+                  prefetch={false}
                 >
                   FAQs
                 </Link>
@@ -223,6 +232,7 @@ export function MarketingFooter() {
                 <Link
                   href="/terms"
                   className="text-navy-300 transition-colors hover:text-white"
+                  prefetch={false}
                 >
                   Terms of Service
                 </Link>
@@ -231,6 +241,7 @@ export function MarketingFooter() {
                 <Link
                   href="/privacy"
                   className="text-navy-300 transition-colors hover:text-white"
+                  prefetch={false}
                 >
                   Privacy Policy (NDPA)
                 </Link>
@@ -239,14 +250,14 @@ export function MarketingFooter() {
           </nav>
         </div>
 
-        {/* 3. Bottom Legal Bar */}
+        {/* 3. Bottom Legal Bar with Dynamic Year */}
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-navy-800 pt-8 text-xs text-navy-400 sm:flex-row">
-          <p>
-            © <CurrentYear fallback={2025} /> Task 4 Cash. All rights reserved.
+          <p className="text-center sm:text-left text-slate-300 font-medium">
+            &copy; <CurrentYear fallback={2026} /> TASK 4 CASH Nigeria. Secure Escrow Marketplace.
           </p>
           <div className="flex items-center gap-2">
             <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-brand-400" />
-            <span className="text-navy-300">Lagos Marketplace Active</span>
+            <span className="text-navy-300 font-medium">Lagos Marketplace Active</span>
           </div>
         </div>
       </div>

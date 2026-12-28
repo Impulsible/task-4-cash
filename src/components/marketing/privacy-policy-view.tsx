@@ -73,15 +73,23 @@ export function PrivacyPolicyView() {
             Privacy Policy
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base text-navy-200 sm:text-lg">
-            How Task 4 Cash protects your personal identity, payment data, and transaction records across Lagos.
+            How Task 4 Cash protects your personal identity, payment data, and
+            transaction records across Lagos.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-xs text-navy-300">
-            <span><strong>Effective Date:</strong> January 1, 2025</span>
+            <span>
+              <strong>Effective Date:</strong> January 1, 2025
+            </span>
             <span className="hidden sm:inline">•</span>
-            <span><strong>Version:</strong> 2.4 (Lagos, Nigeria)</span>
+            <span>
+              <strong>Version:</strong> 2.4 (Lagos, Nigeria)
+            </span>
             <span className="hidden sm:inline">•</span>
-            <span><strong>Governing Law:</strong> Nigeria Data Protection Act (NDPA 2023)</span>
+            <span>
+              <strong>Governing Law:</strong> Nigeria Data Protection Act (NDPA
+              2023)
+            </span>
           </div>
         </div>
       </section>
@@ -93,32 +101,52 @@ export function PrivacyPolicyView() {
             <div className="flex items-start gap-3 rounded-xl border border-navy-800/5 bg-cream/40 p-4 dark:border-navy-800 dark:bg-navy-900">
               <EyeOff className="mt-0.5 h-5 w-5 shrink-0 text-brand-600 dark:text-brand-400" />
               <div>
-                <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">Zero Data Selling</h4>
-                <p className="mt-0.5 text-[11px] text-navy-600 dark:text-navy-400">We never sell, rent, or monetize your personal information to third-party advertisers.</p>
+                <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">
+                  Zero Data Selling
+                </h4>
+                <p className="mt-0.5 text-[11px] text-navy-600 dark:text-navy-400">
+                  We never sell, rent, or monetize your personal information to
+                  third-party advertisers.
+                </p>
               </div>
             </div>
 
             <div className="flex items-start gap-3 rounded-xl border border-navy-800/5 bg-cream/40 p-4 dark:border-navy-800 dark:bg-navy-900">
               <UserCheck className="mt-0.5 h-5 w-5 shrink-0 text-gold-600 dark:text-gold-400" />
               <div>
-                <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">NIN / BVN Protection</h4>
-                <p className="mt-0.5 text-[11px] text-navy-600 dark:text-navy-400">Verification numbers are encrypted and verified solely via licensed regulatory identity APIs.</p>
+                <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">
+                  NIN / BVN Protection
+                </h4>
+                <p className="mt-0.5 text-[11px] text-navy-600 dark:text-navy-400">
+                  Verification numbers are encrypted and verified solely via
+                  licensed regulatory identity APIs.
+                </p>
               </div>
             </div>
 
             <div className="flex items-start gap-3 rounded-xl border border-navy-800/5 bg-cream/40 p-4 dark:border-navy-800 dark:bg-navy-900">
               <Lock className="mt-0.5 h-5 w-5 shrink-0 text-brand-600 dark:text-brand-400" />
               <div>
-                <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">Card-Free Vaulting</h4>
-                <p className="mt-0.5 text-[11px] text-navy-600 dark:text-navy-400">Payment card numbers (PAN/CVV) are processed directly via PCI-DSS Tier 1 gateways; never stored on our servers.</p>
+                <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">
+                  Card-Free Vaulting
+                </h4>
+                <p className="mt-0.5 text-[11px] text-navy-600 dark:text-navy-400">
+                  Payment card numbers (PAN/CVV) are processed directly via
+                  PCI-DSS Tier 1 gateways; never stored on our servers.
+                </p>
               </div>
             </div>
 
             <div className="flex items-start gap-3 rounded-xl border border-navy-800/5 bg-cream/40 p-4 dark:border-navy-800 dark:bg-navy-900">
               <Scale className="mt-0.5 h-5 w-5 shrink-0 text-navy-700 dark:text-navy-300" />
               <div>
-                <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">Full NDPA Rights</h4>
-                <p className="mt-0.5 text-[11px] text-navy-600 dark:text-navy-400">Access, rectify, or request deletion of your records via our Data Protection Officer.</p>
+                <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">
+                  Full NDPA Rights
+                </h4>
+                <p className="mt-0.5 text-[11px] text-navy-600 dark:text-navy-400">
+                  Access, rectify, or request deletion of your records via our
+                  Data Protection Officer.
+                </p>
               </div>
             </div>
           </div>
@@ -147,7 +175,7 @@ export function PrivacyPolicyView() {
                         "rounded-lg px-3 py-2 font-medium transition-colors",
                         isActive
                           ? "bg-brand-50 font-bold text-brand-700 dark:bg-brand-950/60 dark:text-brand-300"
-                          : "text-navy-600 hover:bg-navy-50 hover:text-navy-900 dark:text-navy-400 dark:hover:bg-navy-800 dark:hover:text-white"
+                          : "text-navy-600 hover:bg-navy-50 hover:text-navy-900 dark:text-navy-400 dark:hover:bg-navy-800 dark:hover:text-white",
                       )}
                     >
                       {section.title}
@@ -184,71 +212,127 @@ export function PrivacyPolicyView() {
               </h2>
               <div className="mt-4 space-y-3 text-sm leading-relaxed text-navy-700 dark:text-navy-300">
                 <p>
-                  Task 4 Cash operates an escrow-protected, on-demand marketplace connecting customers seeking domestic, commercial, and professional services with screened, verified taskers in Lagos, Nigeria.
+                  Task 4 Cash operates an escrow-protected, on-demand
+                  marketplace connecting Clients seeking domestic, commercial,
+                  and professional services with screened, verified taskers in
+                  Lagos, Nigeria.
                 </p>
                 <p>
-                  We are committed to maintaining the confidentiality, integrity, and security of personal information collected through our website (<strong>task4cash.ng</strong>), mobile interfaces, APIs, and communication services. This Privacy Policy outlines our data governance framework pursuant to the <strong>Nigeria Data Protection Act (NDPA 2023)</strong> and guidelines issued by the <strong>Nigeria Data Protection Commission (NDPC)</strong>.
+                  We are committed to maintaining the confidentiality,
+                  integrity, and security of personal information collected
+                  through our website (<strong>task4cash.ng</strong>), mobile
+                  interfaces, APIs, and communication services. This Privacy
+                  Policy outlines our data governance framework pursuant to the{" "}
+                  <strong>Nigeria Data Protection Act (NDPA 2023)</strong> and
+                  guidelines issued by the{" "}
+                  <strong>Nigeria Data Protection Commission (NDPC)</strong>.
                 </p>
                 <p>
-                  By creating an account, posting a task, submitting a quote, or engaging with our platform, you acknowledge the collection and processing of your personal information as set forth in this policy.
+                  By creating an account, posting a task, submitting a quote, or
+                  engaging with our platform, you acknowledge the collection and
+                  processing of your personal information as set forth in this
+                  policy.
                 </p>
               </div>
             </section>
 
             {/* Section 2 */}
-            <section id="data-controller" className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800">
+            <section
+              id="data-controller"
+              className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800"
+            >
               <h2 className="font-heading text-xl font-extrabold text-navy-950 sm:text-2xl dark:text-white">
                 2. Data Controller Information
               </h2>
               <div className="mt-4 space-y-3 text-sm leading-relaxed text-navy-700 dark:text-navy-300">
                 <p>
-                  The data controller responsible for personal information processed under this policy is:
+                  The data controller responsible for personal information
+                  processed under this policy is:
                 </p>
                 <div className="rounded-xl border border-navy-800/10 bg-white p-4.5 text-xs text-navy-800 dark:border-navy-800 dark:bg-navy-900 dark:text-navy-200">
-                  <p className="font-bold text-navy-950 dark:text-white">Task 4 Cash Marketplace Ltd</p>
-                  <p className="mt-0.5">Lagos Operations Hub, Victoria Island / Lekki Corridor, Lagos, Nigeria</p>
-                  <p className="mt-0.5">Corporate Affairs Commission (CAC) Registered Entity</p>
-                  <p className="mt-0.5">Designated DPO Email: <span className="font-mono font-semibold text-brand-600 dark:text-brand-400">privacy@task4cash.ng</span></p>
+                  <p className="font-bold text-navy-950 dark:text-white">
+                    Task 4 Cash Marketplace Ltd
+                  </p>
+                  <p className="mt-0.5">
+                    Lagos Operations Hub, Victoria Island / Lekki Corridor,
+                    Lagos, Nigeria
+                  </p>
+                  <p className="mt-0.5">
+                    Corporate Affairs Commission (CAC) Registered Entity
+                  </p>
+                  <p className="mt-0.5">
+                    Designated DPO Email:{" "}
+                    <span className="font-mono font-semibold text-brand-600 dark:text-brand-400">
+                      privacy@task4cash.ng
+                    </span>
+                  </p>
                 </div>
               </div>
             </section>
 
             {/* Section 3 */}
-            <section id="data-we-collect" className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800">
+            <section
+              id="data-we-collect"
+              className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800"
+            >
               <h2 className="font-heading text-xl font-extrabold text-navy-950 sm:text-2xl dark:text-white">
                 3. Information We Collect
               </h2>
               <div className="mt-4 space-y-4 text-sm leading-relaxed text-navy-700 dark:text-navy-300">
                 <p>
-                  We collect information necessary to authenticate users, facilitate escrow transactions, maintain safety on-site, and comply with statutory anti-money laundering (AML) and know-your-customer (KYC) requirements:
+                  We collect information necessary to authenticate users,
+                  facilitate escrow transactions, maintain safety on-site, and
+                  comply with statutory anti-money laundering (AML) and
+                  know-your-Client (KYC) requirements:
                 </p>
 
                 <div className="space-y-3">
                   <div className="rounded-xl border border-navy-800/5 bg-white p-4 dark:border-navy-800 dark:bg-navy-900">
-                    <h3 className="font-heading font-bold text-navy-950 dark:text-white">A. Account & Contact Information</h3>
+                    <h3 className="font-heading font-bold text-navy-950 dark:text-white">
+                      A. Account & Contact Information
+                    </h3>
                     <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-                      Full legal name, email address, Nigerian mobile phone number (+234), residential/business LGA, profile photography, and role selection (Customer or Verified Tasker).
+                      Full legal name, email address, Nigerian mobile phone
+                      number (+234), residential/business LGA, profile
+                      photography, and role selection (Client or Verified
+                      Tasker).
                     </p>
                   </div>
 
                   <div className="rounded-xl border border-navy-800/5 bg-white p-4 dark:border-navy-800 dark:bg-navy-900">
-                    <h3 className="font-heading font-bold text-navy-950 dark:text-white">B. Identity & Verification Data (Taskers)</h3>
+                    <h3 className="font-heading font-bold text-navy-950 dark:text-white">
+                      B. Identity & Verification Data (Taskers)
+                    </h3>
                     <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-                      National Identification Number (NIN), Bank Verification Number (BVN) name-matching records, government-issued photo identity cards (NIN slip, Driver’s License, International Passport, or Voter’s Card), live biometric liveness selfies, and vocational trade certificates.
+                      National Identification Number (NIN), Bank Verification
+                      Number (BVN) name-matching records, government-issued
+                      photo identity cards (NIN slip, Driver’s License,
+                      International Passport, or Voter’s Card), live biometric
+                      liveness selfies, and vocational trade certificates.
                     </p>
                   </div>
 
                   <div className="rounded-xl border border-navy-800/5 bg-white p-4 dark:border-navy-800 dark:bg-navy-900">
-                    <h3 className="font-heading font-bold text-navy-950 dark:text-white">C. Task, Location & Operational Data</h3>
+                    <h3 className="font-heading font-bold text-navy-950 dark:text-white">
+                      C. Task, Location & Operational Data
+                    </h3>
                     <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-                      Task descriptions, budgets in Naira, scheduled completion times, Lagos district coordinates, on-site check-in GPS timestamps, photo attachments of work requirements, and in-app customer/tasker message logs.
+                      Task descriptions, budgets in Naira, scheduled completion
+                      times, Lagos district coordinates, on-site check-in GPS
+                      timestamps, photo attachments of work requirements, and
+                      in-app Client/tasker message logs.
                     </p>
                   </div>
 
                   <div className="rounded-xl border border-navy-800/5 bg-white p-4 dark:border-navy-800 dark:bg-navy-900">
-                    <h3 className="font-heading font-bold text-navy-950 dark:text-white">D. Financial & Settlement Data</h3>
+                    <h3 className="font-heading font-bold text-navy-950 dark:text-white">
+                      D. Financial & Settlement Data
+                    </h3>
                     <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-                      Nigerian Uniform Bank Account Number (NUBAN) details, bank name, payment reference hashes, escrow deposit timestamps, disbursement ledger entries, and milestone release authorization logs.
+                      Nigerian Uniform Bank Account Number (NUBAN) details, bank
+                      name, payment reference hashes, escrow deposit timestamps,
+                      disbursement ledger entries, and milestone release
+                      authorization logs.
                     </p>
                   </div>
                 </div>
@@ -256,85 +340,145 @@ export function PrivacyPolicyView() {
             </section>
 
             {/* Section 4 */}
-            <section id="legal-basis" className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800">
+            <section
+              id="legal-basis"
+              className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800"
+            >
               <h2 className="font-heading text-xl font-extrabold text-navy-950 sm:text-2xl dark:text-white">
                 4. Legal Bases for Processing
               </h2>
               <div className="mt-4 space-y-3 text-sm leading-relaxed text-navy-700 dark:text-navy-300">
                 <p>
-                  Under Section 25 of the <strong>Nigeria Data Protection Act 2023</strong>, we process personal data under the following lawful bases:
+                  Under Section 25 of the{" "}
+                  <strong>Nigeria Data Protection Act 2023</strong>, we process
+                  personal data under the following lawful bases:
                 </p>
                 <ul className="list-disc space-y-2 pl-5 text-xs sm:text-sm">
-                  <li><strong>Contract Performance:</strong> To create your account, match tasks with trade taskers, lock escrow deposits, and settle completed jobs.</li>
-                  <li><strong>Legal & Regulatory Obligation:</strong> To satisfy Central Bank of Nigeria (CBN) AML/CFT rules, tax reporting, and NDPC compliance.</li>
-                  <li><strong>Legitimate Interests:</strong> To detect fraud, prevent off-platform scams, preserve marketplace trust, and resolve on-site trade disputes.</li>
-                  <li><strong>Explicit Consent:</strong> For biometric liveness screening and non-essential marketing notifications (which can be withdrawn at any time).</li>
+                  <li>
+                    <strong>Contract Performance:</strong> To create your
+                    account, match tasks with trade taskers, lock escrow
+                    deposits, and settle completed jobs.
+                  </li>
+                  <li>
+                    <strong>Legal & Regulatory Obligation:</strong> To satisfy
+                    Central Bank of Nigeria (CBN) AML/CFT rules, tax reporting,
+                    and NDPC compliance.
+                  </li>
+                  <li>
+                    <strong>Legitimate Interests:</strong> To detect fraud,
+                    prevent off-platform scams, preserve marketplace trust, and
+                    resolve on-site trade disputes.
+                  </li>
+                  <li>
+                    <strong>Explicit Consent:</strong> For biometric liveness
+                    screening and non-essential marketing notifications (which
+                    can be withdrawn at any time).
+                  </li>
                 </ul>
               </div>
             </section>
 
             {/* Section 5 */}
-            <section id="how-we-use-data" className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800">
+            <section
+              id="how-we-use-data"
+              className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800"
+            >
               <h2 className="font-heading text-xl font-extrabold text-navy-950 sm:text-2xl dark:text-white">
                 5. How We Use Your Information
               </h2>
               <div className="mt-4 space-y-3 text-sm leading-relaxed text-navy-700 dark:text-navy-300">
-                <p>Your data is used strictly for the following operational workflows:</p>
+                <p>
+                  Your data is used strictly for the following operational
+                  workflows:
+                </p>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <div className="flex items-start gap-2 rounded-lg border border-navy-800/5 bg-white p-3 dark:border-navy-800 dark:bg-navy-900">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
-                    <span className="text-xs">Authenticating user access and securing accounts against unauthorized takeovers.</span>
+                    <span className="text-xs">
+                      Authenticating user access and securing accounts against
+                      unauthorized takeovers.
+                    </span>
                   </div>
                   <div className="flex items-start gap-2 rounded-lg border border-navy-800/5 bg-white p-3 dark:border-navy-800 dark:bg-navy-900">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
-                    <span className="text-xs">Locking task funds in the Escrow Vault and releasing payouts to tasker bank accounts.</span>
+                    <span className="text-xs">
+                      Locking task funds in the Escrow Vault and releasing
+                      payouts to tasker bank accounts.
+                    </span>
                   </div>
                   <div className="flex items-start gap-2 rounded-lg border border-navy-800/5 bg-white p-3 dark:border-navy-800 dark:bg-navy-900">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
-                    <span className="text-xs">Screening tasker credentials with federal identity databases (NIMC / NIBSS).</span>
+                    <span className="text-xs">
+                      Screening tasker credentials with federal identity
+                      databases (NIMC / NIBSS).
+                    </span>
                   </div>
                   <div className="flex items-start gap-2 rounded-lg border border-navy-800/5 bg-white p-3 dark:border-navy-800 dark:bg-navy-900">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
-                    <span className="text-xs">Investigating disputed tasks and providing evidence-backed resolution outcomes.</span>
+                    <span className="text-xs">
+                      Investigating disputed tasks and providing evidence-backed
+                      resolution outcomes.
+                    </span>
                   </div>
                 </div>
               </div>
             </section>
 
             {/* Section 6 */}
-            <section id="sharing-disclosures" className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800">
+            <section
+              id="sharing-disclosures"
+              className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800"
+            >
               <h2 className="font-heading text-xl font-extrabold text-navy-950 sm:text-2xl dark:text-white">
                 6. Sharing & Third-Party Disclosures
               </h2>
               <div className="mt-4 space-y-3 text-sm leading-relaxed text-navy-700 dark:text-navy-300">
                 <p>
-                  We share your data only with trusted, bound service partners essential to service execution:
+                  We share your data only with trusted, bound service partners
+                  essential to service execution:
                 </p>
                 <ul className="space-y-2.5 text-xs sm:text-sm">
                   <li className="rounded-lg border border-navy-800/5 bg-white p-3 dark:border-navy-800 dark:bg-navy-900">
-                    <strong>Other Marketplace Users:</strong> When a task offer is accepted, the assigned tasker and customer receive each other’s verified first name, phone contact, and task location address.
+                    <strong>Other Marketplace Users:</strong> When a task offer
+                    is accepted, the assigned tasker and Client receive each
+                    other’s verified first name, phone contact, and task
+                    location address.
                   </li>
                   <li className="rounded-lg border border-navy-800/5 bg-white p-3 dark:border-navy-800 dark:bg-navy-900">
-                    <strong>Licensed Payment Gateways:</strong> Payment processors (e.g., Paystack, Flutterwave, Monnify, NIBSS) for card tokenization, direct bank debits, and automated commercial payouts.
+                    <strong>Licensed Payment Gateways:</strong> Payment
+                    processors (e.g., Paystack, Flutterwave, Monnify, NIBSS) for
+                    card tokenization, direct bank debits, and automated
+                    commercial payouts.
                   </li>
                   <li className="rounded-lg border border-navy-800/5 bg-white p-3 dark:border-navy-800 dark:bg-navy-900">
-                    <strong>Identity Verification Partners:</strong> Licensed identity verification providers to validate NIN, BVN name matching, and biometric liveness.
+                    <strong>Identity Verification Partners:</strong> Licensed
+                    identity verification providers to validate NIN, BVN name
+                    matching, and biometric liveness.
                   </li>
                   <li className="rounded-lg border border-navy-800/5 bg-white p-3 dark:border-navy-800 dark:bg-navy-900">
-                    <strong>Law Enforcement & Regulatory Authorities:</strong> When legally compelled by court subpoenas, NDPC orders, or Nigerian law enforcement agencies investigating violent crime or financial fraud.
+                    <strong>Law Enforcement & Regulatory Authorities:</strong>{" "}
+                    When legally compelled by court subpoenas, NDPC orders, or
+                    Nigerian law enforcement agencies investigating violent
+                    crime or financial fraud.
                   </li>
                 </ul>
               </div>
             </section>
 
             {/* Section 7 */}
-            <section id="escrow-financial" className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800">
+            <section
+              id="escrow-financial"
+              className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800"
+            >
               <h2 className="font-heading text-xl font-extrabold text-navy-950 sm:text-2xl dark:text-white">
                 7. Financial Data & Escrow Ledger
               </h2>
               <div className="mt-4 space-y-3 text-sm leading-relaxed text-navy-700 dark:text-navy-300">
                 <p>
-                  Financial integrity is fundamental to Task 4 Cash. All transactions are recorded in an <strong>immutable double-entry ledger</strong> stored in minor currency units (Nigerian Kobo).
+                  Financial integrity is fundamental to Task 4 Cash. All
+                  transactions are recorded in an{" "}
+                  <strong>immutable double-entry ledger</strong> stored in minor
+                  currency units (Nigerian Kobo).
                 </p>
                 <div className="rounded-xl border border-brand-500/20 bg-brand-50/50 p-4 dark:border-brand-400/20 dark:bg-brand-950/20">
                   <h4 className="flex items-center gap-2 font-heading text-xs font-bold text-brand-800 dark:text-brand-300">
@@ -342,85 +486,159 @@ export function PrivacyPolicyView() {
                     <span>Payment Card Security (PCI-DSS Compliance)</span>
                   </h4>
                   <p className="mt-1 text-xs text-navy-700 dark:text-navy-300">
-                    Task 4 Cash does <strong>NOT</strong> capture, store, or process raw 16-digit debit card numbers, expiration dates, or 3-digit CVV codes on our application servers. All card submissions are securely tokenized directly through CBN-licensed, PCI-DSS Level 1 compliant payment infrastructures.
+                    Task 4 Cash does <strong>NOT</strong> capture, store, or
+                    process raw 16-digit debit card numbers, expiration dates,
+                    or 3-digit CVV codes on our application servers. All card
+                    submissions are securely tokenized directly through
+                    CBN-licensed, PCI-DSS Level 1 compliant payment
+                    infrastructures.
                   </p>
                 </div>
               </div>
             </section>
 
             {/* Section 8 */}
-            <section id="retention" className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800">
+            <section
+              id="retention"
+              className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800"
+            >
               <h2 className="font-heading text-xl font-extrabold text-navy-950 sm:text-2xl dark:text-white">
                 8. Data Retention & Deletion
               </h2>
               <div className="mt-4 space-y-3 text-sm leading-relaxed text-navy-700 dark:text-navy-300">
                 <p>
-                  We retain personal information only for as long as necessary to fulfill marketplace operations and statutory regulatory mandates:
+                  We retain personal information only for as long as necessary
+                  to fulfill marketplace operations and statutory regulatory
+                  mandates:
                 </p>
                 <ul className="list-disc space-y-1.5 pl-5 text-xs sm:text-sm">
-                  <li><strong>Active Account Data:</strong> Retained for the lifetime of your account until an account closure request is submitted.</li>
-                  <li><strong>Financial & Ledger Records:</strong> Retained for a statutory minimum of <strong>6 to 7 years</strong> following transaction completion in accordance with Nigerian accounting standards and Money Laundering (Prevention and Prohibition) Acts.</li>
-                  <li><strong>Dispute Records & In-App Communications:</strong> Retained for 3 years after case closure to prevent recidivist fraudulent claims.</li>
+                  <li>
+                    <strong>Active Account Data:</strong> Retained for the
+                    lifetime of your account until an account closure request is
+                    submitted.
+                  </li>
+                  <li>
+                    <strong>Financial & Ledger Records:</strong> Retained for a
+                    statutory minimum of <strong>6 to 7 years</strong> following
+                    transaction completion in accordance with Nigerian
+                    accounting standards and Money Laundering (Prevention and
+                    Prohibition) Acts.
+                  </li>
+                  <li>
+                    <strong>Dispute Records & In-App Communications:</strong>{" "}
+                    Retained for 3 years after case closure to prevent
+                    recidivist fraudulent claims.
+                  </li>
                 </ul>
               </div>
             </section>
 
             {/* Section 9 */}
-            <section id="your-rights" className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800">
+            <section
+              id="your-rights"
+              className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800"
+            >
               <h2 className="font-heading text-xl font-extrabold text-navy-950 sm:text-2xl dark:text-white">
                 9. Your NDPA Data Subject Rights
               </h2>
               <div className="mt-4 space-y-3 text-sm leading-relaxed text-navy-700 dark:text-navy-300">
                 <p>
-                  As a data subject under the NDPA 2023, you are entitled to exercise the following legal rights:
+                  As a data subject under the NDPA 2023, you are entitled to
+                  exercise the following legal rights:
                 </p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-navy-800/5 bg-white p-3.5 dark:border-navy-800 dark:bg-navy-900">
-                    <p className="font-heading text-xs font-bold text-navy-950 dark:text-white">Right of Access & Portability</p>
-                    <p className="mt-1 text-[11px] text-navy-600 dark:text-navy-400">Request a complete copy of your personal data and transaction history in machine-readable JSON format.</p>
+                    <p className="font-heading text-xs font-bold text-navy-950 dark:text-white">
+                      Right of Access & Portability
+                    </p>
+                    <p className="mt-1 text-[11px] text-navy-600 dark:text-navy-400">
+                      Request a complete copy of your personal data and
+                      transaction history in machine-readable JSON format.
+                    </p>
                   </div>
                   <div className="rounded-xl border border-navy-800/5 bg-white p-3.5 dark:border-navy-800 dark:bg-navy-900">
-                    <p className="font-heading text-xs font-bold text-navy-950 dark:text-white">Right to Rectification</p>
-                    <p className="mt-1 text-[11px] text-navy-600 dark:text-navy-400">Correct inaccurate profile details, updated phone numbers, or revised trade certifications.</p>
+                    <p className="font-heading text-xs font-bold text-navy-950 dark:text-white">
+                      Right to Rectification
+                    </p>
+                    <p className="mt-1 text-[11px] text-navy-600 dark:text-navy-400">
+                      Correct inaccurate profile details, updated phone numbers,
+                      or revised trade certifications.
+                    </p>
                   </div>
                   <div className="rounded-xl border border-navy-800/5 bg-white p-3.5 dark:border-navy-800 dark:bg-navy-900">
-                    <p className="font-heading text-xs font-bold text-navy-950 dark:text-white">Right to Erasure (To Be Forgotten)</p>
-                    <p className="mt-1 text-[11px] text-navy-600 dark:text-navy-400">Request deletion of non-statutory records when there are no ongoing active escrow tasks or open disputes.</p>
+                    <p className="font-heading text-xs font-bold text-navy-950 dark:text-white">
+                      Right to Erasure (To Be Forgotten)
+                    </p>
+                    <p className="mt-1 text-[11px] text-navy-600 dark:text-navy-400">
+                      Request deletion of non-statutory records when there are
+                      no ongoing active escrow tasks or open disputes.
+                    </p>
                   </div>
                   <div className="rounded-xl border border-navy-800/5 bg-white p-3.5 dark:border-navy-800 dark:bg-navy-900">
-                    <p className="font-heading text-xs font-bold text-navy-950 dark:text-white">Right to Lodge a Complaint</p>
-                    <p className="mt-1 text-[11px] text-navy-600 dark:text-navy-400">File a complaint directly with the Nigeria Data Protection Commission (NDPC) if you believe your rights have been infringed.</p>
+                    <p className="font-heading text-xs font-bold text-navy-950 dark:text-white">
+                      Right to Lodge a Complaint
+                    </p>
+                    <p className="mt-1 text-[11px] text-navy-600 dark:text-navy-400">
+                      File a complaint directly with the Nigeria Data Protection
+                      Commission (NDPC) if you believe your rights have been
+                      infringed.
+                    </p>
                   </div>
                 </div>
               </div>
             </section>
 
             {/* Section 10 */}
-            <section id="security-measures" className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800">
+            <section
+              id="security-measures"
+              className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800"
+            >
               <h2 className="font-heading text-xl font-extrabold text-navy-950 sm:text-2xl dark:text-white">
                 10. Security Safeguards & Encryption
               </h2>
               <div className="mt-4 space-y-3 text-sm leading-relaxed text-navy-700 dark:text-navy-300">
                 <p>
-                  Task 4 Cash enforces bank-grade technical and organizational safeguards:
+                  Task 4 Cash enforces bank-grade technical and organizational
+                  safeguards:
                 </p>
                 <ul className="list-disc space-y-1.5 pl-5 text-xs sm:text-sm">
-                  <li><strong>Transit Encryption:</strong> All client-to-server traffic is protected using Transport Layer Security (TLS 1.3 / HTTPS).</li>
-                  <li><strong>At-Rest Encryption:</strong> Database records and identity documents are encrypted using AES-256 standard encryption.</li>
-                  <li><strong>Password Security:</strong> Passwords are cryptographic hashes produced using Scrypt with individual salt factors; raw passwords are never logged or stored.</li>
-                  <li><strong>Access Controls:</strong> Strict Role-Based Access Control (RBAC) ensures only authorized dispute resolution personnel access verification records.</li>
+                  <li>
+                    <strong>Transit Encryption:</strong> All client-to-server
+                    traffic is protected using Transport Layer Security (TLS 1.3
+                    / HTTPS).
+                  </li>
+                  <li>
+                    <strong>At-Rest Encryption:</strong> Database records and
+                    identity documents are encrypted using AES-256 standard
+                    encryption.
+                  </li>
+                  <li>
+                    <strong>Password Security:</strong> Passwords are
+                    cryptographic hashes produced using Scrypt with individual
+                    salt factors; raw passwords are never logged or stored.
+                  </li>
+                  <li>
+                    <strong>Access Controls:</strong> Strict Role-Based Access
+                    Control (RBAC) ensures only authorized dispute resolution
+                    personnel access verification records.
+                  </li>
                 </ul>
               </div>
             </section>
 
             {/* Section 11 */}
-            <section id="dpo-contact" className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800">
+            <section
+              id="dpo-contact"
+              className="scroll-mt-24 border-t border-navy-800/10 pt-8 dark:border-navy-800"
+            >
               <h2 className="font-heading text-xl font-extrabold text-navy-950 sm:text-2xl dark:text-white">
                 11. Contact the Data Protection Officer
               </h2>
               <div className="mt-4 space-y-4 text-sm leading-relaxed text-navy-700 dark:text-navy-300">
                 <p>
-                  For all data privacy inquiries, subject access requests, or regulatory questions, reach our designated Data Protection Officer:
+                  For all data privacy inquiries, subject access requests, or
+                  regulatory questions, reach our designated Data Protection
+                  Officer:
                 </p>
 
                 <div className="rounded-2xl border border-navy-800/10 bg-white p-6 shadow-xs dark:border-navy-800 dark:bg-navy-900">

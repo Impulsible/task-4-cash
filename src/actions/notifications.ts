@@ -1,4 +1,3 @@
-
 "use server";
 
 import { revalidatePath } from "next/cache";
@@ -16,8 +15,8 @@ export interface DBNotification {
   link: string | null;
   createdAt: string;
   roleContext?: "customer" | "tasker" | "all";
-  artisanName?: string | null;
-  artisanImage?: string | null;
+  taskerName?: string | null;
+  taskerImage?: string | null;
   metadata?: Record<string, unknown> | null;
 }
 
@@ -25,8 +24,8 @@ interface ApplicationRow extends Record<string, unknown> {
   id: string;
   taskId: string;
   taskTitle: string;
-  artisanName: string | null;
-  artisanImage: string | null;
+  taskerName: string | null;
+  taskerImage: string | null;
   createdAt: string | Date;
 }
 
@@ -39,7 +38,7 @@ interface AcceptedRow extends Record<string, unknown> {
 
 export async function getUserNotifications(
   providedUserId?: string,
-  role?: "customer" | "tasker" | string
+  role?: "customer" | "tasker" | string,
 ): Promise<DBNotification[]> {
   let userId = providedUserId;
   if (!userId) {
@@ -64,42 +63,42 @@ export async function getUserNotifications(
         typeof r.content === "string"
           ? r.content
           : typeof r.body === "string"
-          ? r.body
-          : typeof r.message === "string"
-          ? r.message
-          : typeof r.title === "string"
-          ? r.title
-          : "";
+            ? r.body
+            : typeof r.message === "string"
+              ? r.message
+              : typeof r.title === "string"
+                ? r.title
+                : "";
 
       const link =
         typeof r.link === "string"
           ? r.link
           : typeof r.actionUrl === "string"
-          ? r.actionUrl
-          : typeof r.url === "string"
-          ? r.url
-          : null;
+            ? r.actionUrl
+            : typeof r.url === "string"
+              ? r.url
+              : null;
 
       const isRead =
         typeof r.isRead === "boolean"
           ? r.isRead
           : typeof r.read === "boolean"
-          ? r.read
-          : false;
+            ? r.read
+            : false;
 
       const createdAt =
         r.createdAt instanceof Date
           ? r.createdAt.toISOString()
           : typeof r.createdAt === "string"
-          ? r.createdAt
-          : new Date().toISOString();
+            ? r.createdAt
+            : new Date().toISOString();
 
-      // Extract artisan details if stored in metadata JSON
+      // Extract tasker details if stored in metadata JSON
       const metadata = (r.metadata || {}) as Record<string, unknown>;
-      const artisanName =
-        typeof metadata.artisanName === "string" ? metadata.artisanName : null;
-      const artisanImage =
-        typeof metadata.artisanImage === "string" ? metadata.artisanImage : null;
+      const taskerName =
+        typeof metadata.taskerName === "string" ? metadata.taskerName : null;
+      const taskerImage =
+        typeof metadata.taskerImage === "string" ? metadata.taskerImage : null;
 
       resultList.push({
         id: String(r.id),
@@ -110,8 +109,8 @@ export async function getUserNotifications(
         link,
         createdAt,
         roleContext: "all",
-        artisanName,
-        artisanImage,
+        taskerName,
+        taskerImage,
         metadata: Object.keys(metadata).length > 0 ? metadata : null,
       });
     }
@@ -119,7 +118,7 @@ export async function getUserNotifications(
     console.error("Failed to query notifications table:", error);
   }
 
-  // 2. CUSTOMER: Fetch pending task applications / bids with Artisan Name and Image
+  // 2. CUSTOMER: Fetch pending task applications / bids with tasker Name and Image
   if (role === "customer" || !role || role === "all") {
     let customerRows: ApplicationRow[] = [];
 
@@ -130,8 +129,8 @@ export async function getUserNotifications(
           ta.id::text AS "id",
           t.id::text AS "taskId",
           t.title AS "taskTitle",
-          COALESCE(u.name, 'An Artisan') AS "artisanName",
-          u.image AS "artisanImage",
+          COALESCE(u.name, 'An tasker') AS "taskerName",
+          u.image AS "taskerImage",
           COALESCE(ta.created_at, t.updated_at, NOW()) AS "createdAt"
         FROM task_applications ta
         JOIN tasks t ON t.id = ta.task_id
@@ -141,7 +140,11 @@ export async function getUserNotifications(
         ORDER BY "createdAt" DESC
         LIMIT 10
       `);
-      customerRows = (Array.isArray(res) ? res : (res as { rows?: ApplicationRow[] })?.rows || []) as ApplicationRow[];
+      customerRows = (
+        Array.isArray(res)
+          ? res
+          : (res as { rows?: ApplicationRow[] })?.rows || []
+      ) as ApplicationRow[];
     } catch {
       // Attempt B: task_applications with text customer_id
       try {
@@ -150,8 +153,8 @@ export async function getUserNotifications(
             ta.id::text AS "id",
             t.id::text AS "taskId",
             t.title AS "taskTitle",
-            COALESCE(u.name, 'An Artisan') AS "artisanName",
-            u.image AS "artisanImage",
+            COALESCE(u.name, 'An tasker') AS "taskerName",
+            u.image AS "taskerImage",
             COALESCE(ta.created_at, t.updated_at, NOW()) AS "createdAt"
           FROM task_applications ta
           JOIN tasks t ON t.id = ta.task_id
@@ -161,7 +164,11 @@ export async function getUserNotifications(
           ORDER BY "createdAt" DESC
           LIMIT 10
         `);
-        customerRows = (Array.isArray(res) ? res : (res as { rows?: ApplicationRow[] })?.rows || []) as ApplicationRow[];
+        customerRows = (
+          Array.isArray(res)
+            ? res
+            : (res as { rows?: ApplicationRow[] })?.rows || []
+        ) as ApplicationRow[];
       } catch {
         // Attempt C: fallback to bids table
         try {
@@ -170,8 +177,8 @@ export async function getUserNotifications(
               b.id::text AS "id",
               t.id::text AS "taskId",
               t.title AS "taskTitle",
-              COALESCE(u.name, 'An Artisan') AS "artisanName",
-              u.image AS "artisanImage",
+              COALESCE(u.name, 'An tasker') AS "taskerName",
+              u.image AS "taskerImage",
               COALESCE(b.created_at, t.updated_at, NOW()) AS "createdAt"
             FROM bids b
             JOIN tasks t ON t.id = b.task_id
@@ -181,7 +188,11 @@ export async function getUserNotifications(
             ORDER BY "createdAt" DESC
             LIMIT 10
           `);
-          customerRows = (Array.isArray(res) ? res : (res as { rows?: ApplicationRow[] })?.rows || []) as ApplicationRow[];
+          customerRows = (
+            Array.isArray(res)
+              ? res
+              : (res as { rows?: ApplicationRow[] })?.rows || []
+          ) as ApplicationRow[];
         } catch {
           customerRows = [];
         }
@@ -190,7 +201,7 @@ export async function getUserNotifications(
 
     for (const row of customerRows) {
       const alreadyExists = resultList.some(
-        (n) => n.id === `app-${row.id}` || n.link?.includes(row.taskId)
+        (n) => n.id === `app-${row.id}` || n.link?.includes(row.taskId),
       );
 
       if (!alreadyExists) {
@@ -198,34 +209,34 @@ export async function getUserNotifications(
           row.createdAt instanceof Date
             ? row.createdAt.toISOString()
             : typeof row.createdAt === "string"
-            ? row.createdAt
-            : new Date().toISOString();
+              ? row.createdAt
+              : new Date().toISOString();
 
-        const artisanDisplayName = row.artisanName?.trim() || "An artisan";
+        const taskerDisplayName = row.taskerName?.trim() || "An tasker";
 
         resultList.unshift({
           id: `app-${row.id}`,
-          title: `New Quote from ${artisanDisplayName}`,
-          message: `${artisanDisplayName} submitted an offer for "${row.taskTitle}". Click to review their proposal.`,
+          title: `New Quote from ${taskerDisplayName}`,
+          message: `${taskerDisplayName} submitted an offer for "${row.taskTitle}". Click to review their proposal.`,
           type: "quote_received",
           isRead: false,
           link: `/tasks/${row.taskId}`,
           createdAt,
           roleContext: "customer",
-          artisanName: row.artisanName,
-          artisanImage: row.artisanImage,
+          taskerName: row.taskerName,
+          taskerImage: row.taskerImage,
           metadata: {
             taskId: row.taskId,
             taskTitle: row.taskTitle,
-            artisanName: row.artisanName,
-            artisanImage: row.artisanImage,
+            taskerName: row.taskerName,
+            taskerImage: row.taskerImage,
           },
         });
       }
     }
   }
 
-  // 3. ARTISAN: Fetch accepted jobs
+  // 3. tasker: Fetch accepted jobs
   if (role === "tasker" || role === "all") {
     let acceptedRows: AcceptedRow[] = [];
 
@@ -244,7 +255,9 @@ export async function getUserNotifications(
         ORDER BY "createdAt" DESC
         LIMIT 5
       `);
-      acceptedRows = (Array.isArray(res) ? res : (res as { rows?: AcceptedRow[] })?.rows || []) as AcceptedRow[];
+      acceptedRows = (
+        Array.isArray(res) ? res : (res as { rows?: AcceptedRow[] })?.rows || []
+      ) as AcceptedRow[];
     } catch {
       // Attempt B: bids table
       try {
@@ -261,24 +274,28 @@ export async function getUserNotifications(
           ORDER BY "createdAt" DESC
           LIMIT 5
         `);
-        acceptedRows = (Array.isArray(res) ? res : (res as { rows?: AcceptedRow[] })?.rows || []) as AcceptedRow[];
+        acceptedRows = (
+          Array.isArray(res)
+            ? res
+            : (res as { rows?: AcceptedRow[] })?.rows || []
+        ) as AcceptedRow[];
       } catch {
         acceptedRows = [];
       }
     }
 
     for (const row of acceptedRows) {
-      const alreadyExists = resultList.some((n) => n.id === `artisan-${row.id}`);
+      const alreadyExists = resultList.some((n) => n.id === `tasker-${row.id}`);
       if (!alreadyExists) {
         const createdAt =
           row.createdAt instanceof Date
             ? row.createdAt.toISOString()
             : typeof row.createdAt === "string"
-            ? row.createdAt
-            : new Date().toISOString();
+              ? row.createdAt
+              : new Date().toISOString();
 
         resultList.unshift({
-          id: `artisan-${row.id}`,
+          id: `tasker-${row.id}`,
           title: "Quote Accepted! You're Hired 🎉",
           message: `Your quote for "${row.taskTitle}" was accepted. Escrow is funded.`,
           type: "quote_accepted",
@@ -296,13 +313,13 @@ export async function getUserNotifications(
   }
 
   return resultList.sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
 }
 
 export async function getUnreadNotificationCount(
   providedUserId?: string,
-  role?: "customer" | "tasker" | string
+  role?: "customer" | "tasker" | string,
 ): Promise<number> {
   let userId = providedUserId;
   if (!userId) {
@@ -317,10 +334,7 @@ export async function getUnreadNotificationCount(
       .select({ total: count() })
       .from(notifications)
       .where(
-        and(
-          eq(notifications.userId, userId),
-          eq(notifications.isRead, false)
-        )
+        and(eq(notifications.userId, userId), eq(notifications.isRead, false)),
       );
     let unreadTotal = Number(notifCountRes?.total ?? 0);
 
@@ -357,15 +371,15 @@ export async function getUnreadNotificationCount(
       }
     } else if (role === "tasker") {
       try {
-        const artisanRes = await db.execute<{ total: number }>(sql`
+        const taskerRes = await db.execute<{ total: number }>(sql`
           SELECT COUNT(*)::int AS "total"
           FROM task_applications ta
           WHERE ta.applicant_id = ${userId}::uuid
             AND ta.status = 'accepted'
         `);
-        const rows = Array.isArray(artisanRes)
-          ? artisanRes
-          : (artisanRes as { rows?: Array<{ total: number }> })?.rows || [];
+        const rows = Array.isArray(taskerRes)
+          ? taskerRes
+          : (taskerRes as { rows?: Array<{ total: number }> })?.rows || [];
         const acceptedTotal = Number(rows[0]?.total ?? 0);
         unreadTotal = Math.max(unreadTotal, acceptedTotal);
       } catch {}
@@ -383,15 +397,18 @@ export async function markNotificationAsRead(notificationId: string) {
   if (!user?.id) throw new Error("Unauthorized");
 
   try {
-    if (!notificationId.startsWith("app-") && !notificationId.startsWith("artisan-")) {
+    if (
+      !notificationId.startsWith("app-") &&
+      !notificationId.startsWith("tasker-")
+    ) {
       await db
         .update(notifications)
         .set({ isRead: true })
         .where(
           and(
             eq(notifications.id, notificationId),
-            eq(notifications.userId, user.id)
-          )
+            eq(notifications.userId, user.id),
+          ),
         );
     }
 
@@ -430,14 +447,17 @@ export async function deleteNotification(notificationId: string) {
   if (!user?.id) throw new Error("Unauthorized");
 
   try {
-    if (!notificationId.startsWith("app-") && !notificationId.startsWith("artisan-")) {
+    if (
+      !notificationId.startsWith("app-") &&
+      !notificationId.startsWith("tasker-")
+    ) {
       await db
         .delete(notifications)
         .where(
           and(
             eq(notifications.id, notificationId),
-            eq(notifications.userId, user.id)
-          )
+            eq(notifications.userId, user.id),
+          ),
         );
     }
 
@@ -459,10 +479,7 @@ export async function clearAllReadNotifications() {
     await db
       .delete(notifications)
       .where(
-        and(
-          eq(notifications.userId, user.id),
-          eq(notifications.isRead, true)
-        )
+        and(eq(notifications.userId, user.id), eq(notifications.isRead, true)),
       );
 
     revalidatePath("/notifications");

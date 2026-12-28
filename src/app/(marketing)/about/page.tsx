@@ -1,6 +1,6 @@
 ﻿/* eslint-disable @typescript-eslint/no-unused-vars */
-import type { Metadata } from 'next';
-import Link from 'next/link';
+import type { Metadata } from "next";
+import Link from "next/link";
 import {
   ShieldCheck,
   Lock,
@@ -15,59 +15,59 @@ import {
   BadgeCheck,
   TrendingUp,
   Cpu,
-} from 'lucide-react';
+} from "lucide-react";
 
 export const metadata: Metadata = {
-  title: 'About Us | Building Lagos’s Trust Infrastructure | TASK 4 CASH',
+  title: "About Us | Building Lagos’s Trust Infrastructure | TASK 4 CASH",
   description:
-    'Task 4 Cash is the premier two-sided services marketplace for Lagos, Nigeria, eliminating hiring and payment risks through bank-grade escrow and verified identity.',
+    "Task 4 Cash is the premier two-sided services marketplace for Lagos, Nigeria, eliminating hiring and payment risks through bank-grade escrow and verified identity.",
   openGraph: {
-    title: 'About Us | TASK 4 CASH',
+    title: "About Us | TASK 4 CASH",
     description:
-      'Building the trust infrastructure for Lagos’s task and service economy.',
-    url: 'https://task4cash.ng/about',
-    type: 'website',
+      "Building the trust infrastructure for Lagos’s task and service economy.",
+    url: "https://task4cash.ng/about",
+    type: "website",
   },
 };
 
 const PILLARS = [
   {
     icon: Lock,
-    title: 'Institutional Escrow Protection',
+    title: "Institutional Escrow Protection",
     description:
-      'We eliminate the traditional friction of paying upfront for unfinished work or completing jobs without payment guarantees. Funds remain safely sequestered in vault escrow until task completion is verified.',
-    badge: 'Zero Upfront Risk',
+      "We eliminate the traditional friction of paying upfront for unfinished work or completing jobs without payment guarantees. Funds remain safely sequestered in vault escrow until task completion is verified.",
+    badge: "Zero Upfront Risk",
   },
   {
     icon: BadgeCheck,
-    title: 'Government Identity Verification',
+    title: "Government Identity Verification",
     description:
-      'Trust begins with accountability. We cross-verify government-issued NIN and BVN credentials for task professionals, creating a traceable, secure marketplace for homes and businesses.',
-    badge: 'NIN & BVN Screened',
+      "Trust begins with accountability. We cross-verify government-issued NIN and BVN credentials for task professionals, creating a traceable, secure marketplace for homes and businesses.",
+    badge: "NIN & BVN Screened",
   },
   {
     icon: TrendingUp,
-    title: 'Dignified Economic Mobility',
+    title: "Dignified Economic Mobility",
     description:
-      'We empower skilled Nigerian technicians, artisans, freelancers, and service specialists with direct market access, instant bank payouts, and a verifiable reputation ledger to scale their livelihoods.',
-    badge: 'Fair Trade & Wages',
+      "We empower skilled Nigerian technicians, taskers, freelancers, and service specialists with direct market access, instant bank payouts, and a verifiable reputation ledger to scale their livelihoods.",
+    badge: "Fair Trade & Wages",
   },
   {
     icon: Scale,
-    title: 'Transparent Commerce & Mediation',
+    title: "Transparent Commerce & Mediation",
     description:
-      'All monetary figures are calculated with immutable integer accounting. If scope disagreements arise, our dedicated Lagos dispute mediation protocol provides fair, evidence-based arbitration.',
-    badge: 'Impartial Resolution',
+      "All monetary figures are calculated with immutable integer accounting. If scope disagreements arise, our dedicated Lagos dispute mediation protocol provides fair, evidence-based arbitration.",
+    badge: "Impartial Resolution",
   },
 ];
 
 const DISTRICTS = [
-  { zone: 'Lekki Phase 1 & Ikoyi', label: 'Residential & Corporate Hubs' },
-  { zone: 'Ikeja GRA & Maryland', label: 'Commercial & Mainland Centers' },
-  { zone: 'Victoria Island', label: 'Financial & Professional District' },
-  { zone: 'Yaba & Surulere', label: 'Tech, Creative & Trade Corridors' },
-  { zone: 'Ajah, Sangotedo & Epe', label: 'Emerging Urban Growth Zones' },
-  { zone: 'Magodo & Gbagada', label: 'High-Density Residential Hubs' },
+  { zone: "Lekki Phase 1 & Ikoyi", label: "Residential & Corporate Hubs" },
+  { zone: "Ikeja GRA & Maryland", label: "Commercial & Mainland Centers" },
+  { zone: "Victoria Island", label: "Financial & Professional District" },
+  { zone: "Yaba & Surulere", label: "Tech, Creative & Trade Corridors" },
+  { zone: "Ajah, Sangotedo & Epe", label: "Emerging Urban Growth Zones" },
+  { zone: "Magodo & Gbagada", label: "High-Density Residential Hubs" },
 ];
 
 export default function AboutPage() {
@@ -84,11 +84,17 @@ export default function AboutPage() {
           </div>
 
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-heading text-navy tracking-tight leading-[1.15]">
-            Building the <span className="text-brand font-cursive font-normal text-4xl sm:text-5xl lg:text-6xl block sm:inline">trust infrastructure</span> for Lagos&apos;s service economy.
+            Building the{" "}
+            <span className="text-brand font-cursive font-normal text-4xl sm:text-5xl lg:text-6xl block sm:inline">
+              trust infrastructure
+            </span>{" "}
+            for Lagos&apos;s service economy.
           </h1>
 
           <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl mx-auto">
-            We are bridging the gap between everyday Lagosians who need reliable help and verified professionals seeking guaranteed pay. No more roadside uncertainty, no more unpaid work.
+            We are bridging the gap between everyday Lagosians who need reliable
+            help and verified professionals seeking guaranteed pay. No more
+            roadside uncertainty, no more unpaid work.
           </p>
         </section>
 
@@ -104,13 +110,21 @@ export default function AboutPage() {
               Solving the Fundamental Friction of Informal Service Hiring
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              In Lagos, finding a skilled plumber, electrician, technician, or assistant traditionally relies on informal word-of-mouth or roadside negotiations. Customers frequently face sub-standard work, inflated pricing, or unverified strangers entering their homes.
+              In Lagos, finding a skilled plumber, electrician, technician, or
+              assistant traditionally relies on informal word-of-mouth or
+              roadside negotiations. Customers frequently face sub-standard
+              work, inflated pricing, or unverified strangers entering their
+              homes.
             </p>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              At the same time, honest, hardworking taskers regularly complete strenuous work only to be delayed, shortchanged, or denied payment altogether.
+              At the same time, honest, hardworking taskers regularly complete
+              strenuous work only to be delayed, shortchanged, or denied payment
+              altogether.
             </p>
             <p className="text-xs sm:text-sm font-semibold text-navy leading-relaxed">
-              Task 4 Cash creates an institutional layer of certainty: every task is escrow-funded upfront, identity-verified, and settled immediately upon completion.
+              Task 4 Cash creates an institutional layer of certainty: every
+              task is escrow-funded upfront, identity-verified, and settled
+              immediately upon completion.
             </p>
           </div>
 
@@ -118,8 +132,12 @@ export default function AboutPage() {
           <div className="grid grid-cols-2 gap-4">
             <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
               <Lock className="w-6 h-6 text-brand" />
-              <p className="text-xl font-extrabold font-heading text-navy">100%</p>
-              <p className="text-xs font-bold text-slate-700">Escrow Security</p>
+              <p className="text-xl font-extrabold font-heading text-navy">
+                100%
+              </p>
+              <p className="text-xs font-bold text-slate-700">
+                Escrow Security
+              </p>
               <p className="text-[11px] text-slate-500 leading-normal">
                 Funds are held in neutral vault holding before work begins.
               </p>
@@ -127,8 +145,12 @@ export default function AboutPage() {
 
             <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
               <BadgeCheck className="w-6 h-6 text-gold" />
-              <p className="text-xl font-extrabold font-heading text-navy">NIN / BVN</p>
-              <p className="text-xs font-bold text-slate-700">Identity Checks</p>
+              <p className="text-xl font-extrabold font-heading text-navy">
+                NIN / BVN
+              </p>
+              <p className="text-xs font-bold text-slate-700">
+                Identity Checks
+              </p>
               <p className="text-[11px] text-slate-500 leading-normal">
                 Government ID verification cross-referenced for safety.
               </p>
@@ -136,7 +158,9 @@ export default function AboutPage() {
 
             <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
               <Wallet className="w-6 h-6 text-emerald-600" />
-              <p className="text-xl font-extrabold font-heading text-navy">₦0</p>
+              <p className="text-xl font-extrabold font-heading text-navy">
+                ₦0
+              </p>
               <p className="text-xs font-bold text-slate-700">Upfront Risk</p>
               <p className="text-[11px] text-slate-500 leading-normal">
                 No money is released until you physically verify satisfaction.
@@ -145,7 +169,9 @@ export default function AboutPage() {
 
             <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
               <Cpu className="w-6 h-6 text-navy" />
-              <p className="text-xl font-extrabold font-heading text-navy">&lt; 15 min</p>
+              <p className="text-xl font-extrabold font-heading text-navy">
+                &lt; 15 min
+              </p>
               <p className="text-xs font-bold text-slate-700">Fast Matching</p>
               <p className="text-[11px] text-slate-500 leading-normal">
                 Quick responses from verified professionals in your local area.
@@ -166,7 +192,9 @@ export default function AboutPage() {
               What Guides Every Decision We Make
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              Our marketplace is engineered with strict safeguards to protect both the customer&apos;s hard-earned money and the artisan&apos;s labor.
+              Our marketplace is engineered with strict safeguards to protect
+              both the Customer&apos;s hard-earned money and the tasker&apos;s
+              labor.
             </p>
           </div>
 
@@ -213,7 +241,9 @@ export default function AboutPage() {
               Proudly Tailored for Lagos State
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              We focus exclusively on the specific geographic, logistic, and security realities of Lagos commerce across both Island and Mainland hubs.
+              We focus exclusively on the specific geographic, logistic, and
+              security realities of Lagos commerce across both Island and
+              Mainland hubs.
             </p>
           </div>
 
@@ -255,7 +285,9 @@ export default function AboutPage() {
               Join the New Standard of Service Commerce
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              Whether you need to hire trusted help today or want to monetize your specialized trade skills, Task 4 Cash provides the guaranteed platform you need.
+              Whether you need to hire trusted help today or want to monetize
+              your specialized trade skills, Task 4 Cash provides the guaranteed
+              platform you need.
             </p>
           </div>
 

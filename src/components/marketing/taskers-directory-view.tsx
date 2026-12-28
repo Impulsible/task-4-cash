@@ -42,7 +42,9 @@ export interface TaskersDirectoryViewProps {
   initialTaskers: TaskerCardProps[];
 }
 
-export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewProps) {
+export function TaskersDirectoryView({
+  initialTaskers,
+}: TaskersDirectoryViewProps) {
   const [searchQuery, setSearchQuery] = React.useState("");
   const [selectedTrade, setSelectedTrade] = React.useState("All Trades");
   const [selectedLocation, setSelectedLocation] = React.useState("All Lagos");
@@ -62,7 +64,7 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
         selectedTrade === "All Trades" ||
         (tasker.skills &&
           tasker.skills.some((s: string) =>
-            s.toLowerCase().includes(selectedTrade.toLowerCase())
+            s.toLowerCase().includes(selectedTrade.toLowerCase()),
           )) ||
         (tasker.headline &&
           tasker.headline.toLowerCase().includes(selectedTrade.toLowerCase()));
@@ -72,7 +74,9 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
         (tasker.city &&
           tasker.city.toLowerCase().includes(selectedLocation.toLowerCase())) ||
         (tasker.state &&
-          tasker.state.toLowerCase().includes(selectedLocation.toLowerCase())) ||
+          tasker.state
+            .toLowerCase()
+            .includes(selectedLocation.toLowerCase())) ||
         (tasker.lga &&
           tasker.lga.toLowerCase().includes(selectedLocation.toLowerCase()));
 
@@ -106,7 +110,8 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
             Find Trusted Lagos Taskers
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base text-navy-200 sm:text-lg">
-            Hire verified electricians, plumbers, generator mechanics, cleaners, and artisans backed by 100% Escrow Protection.
+            Hire verified electricians, plumbers, generator mechanics, cleaners,
+            and taskers backed by 100% Escrow Protection.
           </p>
 
           {/* Search Box */}
@@ -151,7 +156,7 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
                     "shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition-all",
                     isActive
                       ? "bg-navy-900 text-white shadow-xs dark:bg-brand-600"
-                      : "border border-navy-800/10 bg-white text-navy-700 hover:bg-navy-50 hover:text-navy-950 dark:border-navy-800 dark:bg-navy-900 dark:text-navy-300"
+                      : "border border-navy-800/10 bg-white text-navy-700 hover:bg-navy-50 hover:text-navy-950 dark:border-navy-800 dark:bg-navy-900 dark:text-navy-300",
                   )}
                 >
                   {trade}
@@ -182,7 +187,7 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
                 "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors",
                 verifiedOnly
                   ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300"
-                  : "border-navy-800/10 bg-white text-navy-700 hover:bg-navy-50 dark:border-navy-800 dark:bg-navy-900 dark:text-navy-300"
+                  : "border-navy-800/10 bg-white text-navy-700 hover:bg-navy-50 dark:border-navy-800 dark:bg-navy-900 dark:text-navy-300",
               )}
             >
               <ShieldCheck className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
@@ -216,7 +221,9 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
                 No taskers match your current filter
               </h3>
               <p className="mx-auto mt-1 max-w-md text-xs text-navy-600 dark:text-navy-400">
-                Try widening your trade category or search query, or post a task to receive competitive quotes directly from taskers in your area.
+                Try widening your trade category or search query, or post a task
+                to receive competitive quotes directly from taskers in your
+                area.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -255,7 +262,8 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
                 100% Escrow Vault
               </h4>
               <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-                Payment is locked upfront and only released when you inspect and approve the job.
+                Payment is locked upfront and only released when you inspect and
+                approve the job.
               </p>
             </div>
           </div>
@@ -269,7 +277,8 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
                 NIN & BVN Validated
               </h4>
               <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-                Identity and bank accounts matched against federal Nigerian databases.
+                Identity and bank accounts matched against federal Nigerian
+                databases.
               </p>
             </div>
           </div>
@@ -283,7 +292,8 @@ export function TaskersDirectoryView({ initialTaskers }: TaskersDirectoryViewPro
                 Become a Tasker
               </h4>
               <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-                Have a trade or skill in Lagos? Start earning guaranteed cash with daily payouts.
+                Have a trade or skill in Lagos? Start earning guaranteed cash
+                with daily payouts.
               </p>
               <Link
                 href="/become-a-tasker"

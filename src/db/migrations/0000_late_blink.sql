@@ -6,10 +6,10 @@ CREATE TYPE "public"."task_type" AS ENUM('physical', 'remote');--> statement-bre
 CREATE TYPE "public"."application_status" AS ENUM('pending', 'accepted', 'rejected', 'withdrawn', 'expired');--> statement-breakpoint
 CREATE TYPE "public"."booking_status" AS ENUM('awaiting_payment', 'confirmed', 'in_progress', 'submitted', 'completed', 'cancelled', 'disputed');--> statement-breakpoint
 CREATE TYPE "public"."wallet_account_status" AS ENUM('active', 'suspended', 'closed');--> statement-breakpoint
-CREATE TYPE "public"."wallet_account_type" AS ENUM('earnings', 'customer');--> statement-breakpoint
+CREATE TYPE "public"."wallet_account_type" AS ENUM('earnings', 'Customer');--> statement-breakpoint
 CREATE TYPE "public"."wallet_transaction_status" AS ENUM('pending', 'posted', 'reversed', 'failed');--> statement-breakpoint
 CREATE TYPE "public"."wallet_transaction_type" AS ENUM('earning', 'commission', 'payout', 'refund', 'reversal', 'adjustment');--> statement-breakpoint
-CREATE TYPE "public"."ledger_account_category" AS ENUM('customer_payment', 'provider_fee', 'platform_commission', 'tasker_earnings', 'tasker_pending', 'tasker_available', 'tasker_reserved', 'refund', 'reversal', 'payout', 'settlement_adjustment');--> statement-breakpoint
+CREATE TYPE "public"."ledger_account_category" AS ENUM('Customer_payment', 'provider_fee', 'platform_commission', 'tasker_earnings', 'tasker_pending', 'tasker_available', 'tasker_reserved', 'refund', 'reversal', 'payout', 'settlement_adjustment');--> statement-breakpoint
 CREATE TYPE "public"."ledger_account_type" AS ENUM('asset', 'liability', 'equity', 'revenue', 'expense');--> statement-breakpoint
 CREATE TYPE "public"."payment_provider" AS ENUM('paystack', 'flutterwave');--> statement-breakpoint
 CREATE TYPE "public"."payment_status" AS ENUM('pending', 'processing', 'successful', 'failed', 'partially_refunded', 'refunded', 'reversed');--> statement-breakpoint
@@ -103,7 +103,7 @@ CREATE TABLE "profiles" (
 	"services_offered" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"portfolio" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"is_tasker" boolean DEFAULT false NOT NULL,
-	"is_customer" boolean DEFAULT true NOT NULL,
+	"is_Customer" boolean DEFAULT true NOT NULL,
 	"completed_tasks_count" integer DEFAULT 0 NOT NULL,
 	"average_rating" text DEFAULT '0' NOT NULL,
 	"total_reviews" integer DEFAULT 0 NOT NULL,
@@ -207,7 +207,7 @@ CREATE TABLE "task_images" (
 --> statement-breakpoint
 CREATE TABLE "tasks" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"customer_id" uuid NOT NULL,
+	"Customer_id" uuid NOT NULL,
 	"category_id" uuid NOT NULL,
 	"title" text NOT NULL,
 	"description" text NOT NULL,
@@ -258,7 +258,7 @@ CREATE TABLE "bookings" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"task_id" uuid NOT NULL,
 	"application_id" uuid NOT NULL,
-	"customer_id" uuid NOT NULL,
+	"Customer_id" uuid NOT NULL,
 	"tasker_id" uuid NOT NULL,
 	"status" "booking_status" DEFAULT 'awaiting_payment' NOT NULL,
 	"agreed_price" integer NOT NULL,
@@ -373,7 +373,7 @@ CREATE TABLE "payments" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"reference" text NOT NULL,
 	"booking_id" uuid NOT NULL,
-	"customer_id" uuid NOT NULL,
+	"Customer_id" uuid NOT NULL,
 	"amount" integer NOT NULL,
 	"currency" text DEFAULT 'NGN' NOT NULL,
 	"provider" "payment_provider" NOT NULL,
@@ -578,7 +578,7 @@ CREATE TABLE "fee_rules" (
 	"scope" text DEFAULT 'global' NOT NULL,
 	"category_id" uuid,
 	"commission_rate" text NOT NULL,
-	"customer_fee_rate" text DEFAULT '0' NOT NULL,
+	"Customer_fee_rate" text DEFAULT '0' NOT NULL,
 	"fixed_fee" integer DEFAULT 0 NOT NULL,
 	"currency" text DEFAULT 'NGN' NOT NULL,
 	"is_active" boolean DEFAULT true NOT NULL,
@@ -625,7 +625,7 @@ ALTER TABLE "categories" ADD CONSTRAINT "categories_parent_id_categories_id_fk" 
 ALTER TABLE "saved_tasks" ADD CONSTRAINT "saved_tasks_task_id_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."tasks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "saved_tasks" ADD CONSTRAINT "saved_tasks_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "task_images" ADD CONSTRAINT "task_images_task_id_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."tasks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "tasks" ADD CONSTRAINT "tasks_customer_id_users_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "tasks" ADD CONSTRAINT "tasks_Customer_id_users_id_fk" FOREIGN KEY ("Customer_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tasks" ADD CONSTRAINT "tasks_category_id_categories_id_fk" FOREIGN KEY ("category_id") REFERENCES "public"."categories"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "applications" ADD CONSTRAINT "applications_task_id_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."tasks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "applications" ADD CONSTRAINT "applications_tasker_id_users_id_fk" FOREIGN KEY ("tasker_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -633,7 +633,7 @@ ALTER TABLE "booking_events" ADD CONSTRAINT "booking_events_booking_id_bookings_
 ALTER TABLE "booking_events" ADD CONSTRAINT "booking_events_actor_id_users_id_fk" FOREIGN KEY ("actor_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "bookings" ADD CONSTRAINT "bookings_task_id_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."tasks"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "bookings" ADD CONSTRAINT "bookings_application_id_applications_id_fk" FOREIGN KEY ("application_id") REFERENCES "public"."applications"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "bookings" ADD CONSTRAINT "bookings_customer_id_users_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "bookings" ADD CONSTRAINT "bookings_Customer_id_users_id_fk" FOREIGN KEY ("Customer_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "bookings" ADD CONSTRAINT "bookings_tasker_id_users_id_fk" FOREIGN KEY ("tasker_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "notification_preferences" ADD CONSTRAINT "notification_preferences_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "notifications" ADD CONSTRAINT "notifications_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -646,7 +646,7 @@ ALTER TABLE "commissions" ADD CONSTRAINT "commissions_payment_id_payments_id_fk"
 ALTER TABLE "commissions" ADD CONSTRAINT "commissions_booking_id_bookings_id_fk" FOREIGN KEY ("booking_id") REFERENCES "public"."bookings"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "payment_attempts" ADD CONSTRAINT "payment_attempts_payment_id_payments_id_fk" FOREIGN KEY ("payment_id") REFERENCES "public"."payments"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "payments" ADD CONSTRAINT "payments_booking_id_bookings_id_fk" FOREIGN KEY ("booking_id") REFERENCES "public"."bookings"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "payments" ADD CONSTRAINT "payments_customer_id_users_id_fk" FOREIGN KEY ("customer_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "payments" ADD CONSTRAINT "payments_Customer_id_users_id_fk" FOREIGN KEY ("Customer_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "refunds" ADD CONSTRAINT "refunds_payment_id_payments_id_fk" FOREIGN KEY ("payment_id") REFERENCES "public"."payments"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "refunds" ADD CONSTRAINT "refunds_processed_by_users_id_fk" FOREIGN KEY ("processed_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "bank_accounts" ADD CONSTRAINT "bank_accounts_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -694,7 +694,7 @@ CREATE INDEX "categories_parent_idx" ON "categories" USING btree ("parent_id");-
 CREATE INDEX "categories_active_idx" ON "categories" USING btree ("is_active");--> statement-breakpoint
 CREATE UNIQUE INDEX "saved_tasks_task_user_idx" ON "saved_tasks" USING btree ("task_id","user_id");--> statement-breakpoint
 CREATE INDEX "task_images_task_idx" ON "task_images" USING btree ("task_id");--> statement-breakpoint
-CREATE INDEX "tasks_customer_idx" ON "tasks" USING btree ("customer_id");--> statement-breakpoint
+CREATE INDEX "tasks_Customer_idx" ON "tasks" USING btree ("Customer_id");--> statement-breakpoint
 CREATE INDEX "tasks_category_idx" ON "tasks" USING btree ("category_id");--> statement-breakpoint
 CREATE INDEX "tasks_status_idx" ON "tasks" USING btree ("status");--> statement-breakpoint
 CREATE INDEX "tasks_published_idx" ON "tasks" USING btree ("published_at");--> statement-breakpoint
@@ -704,7 +704,7 @@ CREATE INDEX "applications_status_idx" ON "applications" USING btree ("status");
 CREATE UNIQUE INDEX "applications_task_tasker_idx" ON "applications" USING btree ("task_id","tasker_id");--> statement-breakpoint
 CREATE INDEX "booking_events_booking_idx" ON "booking_events" USING btree ("booking_id");--> statement-breakpoint
 CREATE INDEX "bookings_task_idx" ON "bookings" USING btree ("task_id");--> statement-breakpoint
-CREATE INDEX "bookings_customer_idx" ON "bookings" USING btree ("customer_id");--> statement-breakpoint
+CREATE INDEX "bookings_Customer_idx" ON "bookings" USING btree ("Customer_id");--> statement-breakpoint
 CREATE INDEX "bookings_tasker_idx" ON "bookings" USING btree ("tasker_id");--> statement-breakpoint
 CREATE INDEX "bookings_status_idx" ON "bookings" USING btree ("status");--> statement-breakpoint
 CREATE UNIQUE INDEX "notification_preferences_user_idx" ON "notification_preferences" USING btree ("user_id");--> statement-breakpoint

@@ -4,7 +4,7 @@ import { TrustAndSafetyView } from "@/components/marketing/trust-and-safety-view
 export const metadata: Metadata = {
   title: "Trust & Safety Framework | Task 4 Cash Lagos",
   description:
-    "Discover how Task 4 Cash protects customers and taskers in Lagos through 4-tier NIN/BVN verification, 100% Escrow Vault protection, and 24-48h dispute resolution.",
+    "Discover how Task 4 Cash protects Customers and taskers in Lagos through 4-tier NIN/BVN verification, 100% Escrow Vault protection, and 24-48h dispute resolution.",
   openGraph: {
     title: "Trust & Safety Framework | Task 4 Cash Lagos",
     description:

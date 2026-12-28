@@ -1,16 +1,23 @@
-﻿import * as React from 'react';
-import { getCurrentUser } from '@/lib/auth/session';
-import { MarketingHeaderClient, type HeaderUser } from './marketing-header-client';
+﻿import * as React from "react";
+import { connection } from "next/server";
+import { getCurrentUser } from "@/lib/auth/session";
+import {
+  MarketingHeaderClient,
+  type HeaderUser,
+} from "./marketing-header-client";
 
 export async function MarketingHeader() {
-  const user = await getCurrentUser();
+  // Opts this component into request-time streaming within Suspense
+  await connection();
+
+  const user = await getCurrentUser().catch(() => null);
 
   const headerUser: HeaderUser | null = user
     ? {
         id: user.id,
         name: user.name ?? null,
         email: user.email ?? null,
-        role: user.role ?? 'customer',
+        role: user.role ?? "customer",
       }
     : null;
 

@@ -37,7 +37,9 @@ export default function ForgotPasswordPage() {
       const result = await forgotPasswordAction(formData);
 
       if (!result.success) {
-        setError(result.error || "Unable to process request. Please try again.");
+        setError(
+          result.error || "Unable to process request. Please try again.",
+        );
         return;
       }
 
@@ -62,7 +64,10 @@ export default function ForgotPasswordPage() {
           Check your inbox
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-navy-600 dark:text-navy-400">
-          If an account exists for <strong className="text-navy-950 dark:text-white">{email}</strong>, we have dispatched a secure password reset link. The link expires in 30 minutes.
+          If an account exists for{" "}
+          <strong className="text-navy-950 dark:text-white">{email}</strong>, we
+          have dispatched a secure password reset link. The link expires in 30
+          minutes.
         </p>
 
         {/* Development Helper Box */}
@@ -73,7 +78,8 @@ export default function ForgotPasswordPage() {
               <span>Dev Mode Shortcut Link</span>
             </div>
             <p className="mt-1 text-[11px] text-navy-600 dark:text-navy-400">
-              Click below to test the password reset flow directly in local development:
+              Click below to test the password reset flow directly in local
+              development:
             </p>
             <Link
               href={devResetUrl}
@@ -122,7 +128,8 @@ export default function ForgotPasswordPage() {
           Forgot password?
         </h1>
         <p className="mt-1 text-xs text-navy-600 sm:text-sm dark:text-navy-400">
-          Enter your registered email address and we will send you a secure link to reset your account password.
+          Enter your registered email address and we will send you a secure link
+          to reset your account password.
         </p>
       </div>
 

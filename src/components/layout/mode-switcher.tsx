@@ -20,7 +20,10 @@ function ModeSwitcherInner({
   const [isPending, startTransition] = useTransition();
 
   const [activeMode, setActiveMode] = useState<"customer" | "tasker">(() => {
-    if (pathname?.startsWith("/tasker") || pathname?.startsWith("/my-applications")) {
+    if (
+      pathname?.startsWith("/tasker") ||
+      pathname?.startsWith("/my-applications")
+    ) {
       return "tasker";
     }
     return currentMode;
@@ -39,7 +42,8 @@ function ModeSwitcherInner({
     }
 
     startTransition(() => {
-      const destination = targetMode === "tasker" ? "/tasker/dashboard" : "/dashboard";
+      const destination =
+        targetMode === "tasker" ? "/tasker/dashboard" : "/dashboard";
       router.push(destination);
       router.refresh();
     });
@@ -57,10 +61,16 @@ function ModeSwitcherInner({
             ? "bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
             : "bg-emerald-50 text-emerald-900 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
         } ${isPending ? "opacity-70 cursor-wait" : "cursor-pointer"} ${className}`}
-        title={isCustomer ? "Switch to Artisan Pro Portal" : "Switch to Customer View"}
+        title={
+          isCustomer ? "Switch to tasker Pro Portal" : "Switch to Customer View"
+        }
       >
-        <ArrowRightLeft className={`w-3.5 h-3.5 ${isPending ? "animate-spin" : ""}`} />
-        <span>{isCustomer ? "Switch to Artisan Pro" : "Switch to Customer View"}</span>
+        <ArrowRightLeft
+          className={`w-3.5 h-3.5 ${isPending ? "animate-spin" : ""}`}
+        />
+        <span>
+          {isCustomer ? "Switch to tasker Pro" : "Switch to Customer View"}
+        </span>
       </button>
     );
   }
@@ -82,7 +92,7 @@ function ModeSwitcherInner({
         }`}
       >
         <Briefcase className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600 dark:text-emerald-400" />
-        <span>Customer</span>
+        <span>Client</span>
       </button>
 
       <button
@@ -105,7 +115,10 @@ function ModeSwitcherInner({
   );
 }
 
-function ModeSwitcherFallback({ variant = "segmented", className = "" }: ModeSwitcherProps) {
+function ModeSwitcherFallback({
+  variant = "segmented",
+  className = "",
+}: ModeSwitcherProps) {
   if (variant === "button") {
     return (
       <div

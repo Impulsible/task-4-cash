@@ -1,89 +1,85 @@
-'use server';
+// src/actions/verification.ts
+"use server";
 
-import { revalidatePath } from 'next/cache';
-import { db } from '@/db';
+import { revalidatePath } from "next/cache";
+import { db } from "@/db";
 import {
   users,
   profiles,
   taskerProfiles,
   userVerifications,
-} from '@/db/schema';
-import { getCurrentUser } from '@/lib/auth/session';
-import { eq, and } from 'drizzle-orm';
-import { z } from 'zod';
+} from "@/db/schema";
+import { getCurrentUser } from "@/lib/auth/session";
+import { eq, and } from "drizzle-orm";
+import { z } from "zod";
 
 const taskerVerificationSchema = z.object({
   avatarUrl: z
     .string()
     .min(
       5,
-      'A clear profile picture is required for trust and transparency on Task4Cash.'
+      "A clear headshot photo is required for identity verification on Task 4 Cash.",
     ),
   ninNumber: z
     .string()
-    .min(11, 'NIN must be exactly 11 digits')
-    .max(11, 'NIN must be exactly 11 digits')
-    .regex(/^\d{11}$/, 'NIN must contain only numbers'),
-  bvnNumber: z
-    .string()
-    .min(11, 'BVN must be exactly 11 digits')
-    .max(11, 'BVN must be exactly 11 digits')
-    .regex(/^\d{11}$/, 'BVN must contain only numbers'),
+    .min(11, "National Identity Number (NIN) must be exactly 11 digits.")
+    .max(11, "National Identity Number (NIN) must be exactly 11 digits.")
+    .regex(/^\d{11}$/, "National Identity Number (NIN) must contain only 11 numeric digits."),
   headline: z
     .string()
-    .min(5, 'Professional title must be at least 5 characters'),
-  tradeCategory: z.string().min(2, 'Please select your primary trade/skill'),
-  lga: z.string().min(2, 'Please select your primary Lagos LGA / neighborhood'),
+    .min(5, "Professional title must be at least 5 characters."),
+  tradeCategory: z.string().min(2, "Please select your primary trade/skill."),
+  lga: z.string().min(2, "Please select your primary Lagos LGA territory."),
   yearsExperience: z.coerce.number().min(0).max(50).default(1),
   bio: z
     .string()
-    .min(15, 'Please provide at least 15 characters explaining your trade experience')
+    .min(15, "Please provide at least 15 characters explaining your trade experience.")
     .max(1000),
-  bankName: z.string().min(2, 'Please select or enter your settlement bank name'),
+  bankName: z.string().min(2, "Please select your settlement bank name."),
   accountNumber: z
     .string()
-    .min(10, 'Bank account number must be 10 digits')
-    .max(10, 'Bank account number must be 10 digits')
-    .regex(/^\d{10}$/, 'Account number must contain only numbers'),
-  accountName: z.string().min(2, 'Please enter your official bank account name'),
+    .min(10, "Bank account number must be exactly 10 digits.")
+    .max(10, "Bank account number must be exactly 10 digits.")
+    .regex(/^\d{10}$/, "Account number must contain only numbers."),
+  accountName: z.string().min(2, "Please enter your official bank account name."),
 });
 
 export type VerificationState = {
   success?: boolean;
+  message?: string;
   error?: string;
   fieldErrors?: Record<string, string[]>;
 };
 
 export async function submitTaskerVerificationAction(
-  prevState: VerificationState,
-  formData: FormData
+  _prevState: VerificationState,
+  formData: FormData,
 ): Promise<VerificationState> {
   try {
     const user = await getCurrentUser();
-    if (!user) {
+    if (!user?.id) {
       return {
-        error: 'You must be logged in to submit artisan verification details.',
+        error: "You must be logged in to submit verification details.",
       };
     }
 
     const rawData = {
-      avatarUrl: formData.get('avatarUrl')?.toString() || '',
-      ninNumber: formData.get('ninNumber')?.toString().trim() || '',
-      bvnNumber: formData.get('bvnNumber')?.toString().trim() || '',
-      headline: formData.get('headline')?.toString().trim() || '',
-      tradeCategory: formData.get('tradeCategory')?.toString().trim() || '',
-      lga: formData.get('lga')?.toString().trim() || '',
-      yearsExperience: formData.get('yearsExperience')?.toString() || '1',
-      bio: formData.get('bio')?.toString().trim() || '',
-      bankName: formData.get('bankName')?.toString().trim() || '',
-      accountNumber: formData.get('accountNumber')?.toString().trim() || '',
-      accountName: formData.get('accountName')?.toString().trim() || '',
+      avatarUrl: formData.get("avatarUrl")?.toString() || "",
+      ninNumber: formData.get("ninNumber")?.toString().trim() || "",
+      headline: formData.get("headline")?.toString().trim() || "",
+      tradeCategory: formData.get("tradeCategory")?.toString().trim() || "",
+      lga: formData.get("lga")?.toString().trim() || "",
+      yearsExperience: formData.get("yearsExperience")?.toString() || "1",
+      bio: formData.get("bio")?.toString().trim() || "",
+      bankName: formData.get("bankName")?.toString().trim() || "",
+      accountNumber: formData.get("accountNumber")?.toString().trim() || "",
+      accountName: formData.get("accountName")?.toString().trim() || "",
     };
 
     const parsed = taskerVerificationSchema.safeParse(rawData);
     if (!parsed.success) {
       return {
-        error: 'Please fix the highlighted errors before submitting.',
+        error: "Please fix the highlighted errors before submitting.",
         fieldErrors: parsed.error.flatten().fieldErrors,
       };
     }
@@ -91,7 +87,6 @@ export async function submitTaskerVerificationAction(
     const {
       avatarUrl,
       ninNumber,
-      bvnNumber,
       headline,
       tradeCategory,
       lga,
@@ -102,165 +97,171 @@ export async function submitTaskerVerificationAction(
       accountName,
     } = parsed.data;
 
-    // 1. Update user headshot image (using 'image' column on users table)
-    await db
-      .update(users)
-      .set({
-        image: avatarUrl,
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, user.id));
+    await db.transaction(async (tx) => {
+      // 1. Update user headshot image
+      if (avatarUrl && avatarUrl.startsWith("data:image")) {
+        await tx
+          .update(users)
+          .set({
+            image: avatarUrl,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, user.id));
+      }
 
-    // 2. Upsert standard profile
-    const existingProfile = await db
-      .select()
-      .from(profiles)
-      .where(eq(profiles.userId, user.id))
-      .limit(1);
+      // 2. Upsert standard profile details
+      const [existingProfile] = await tx
+        .select({ id: profiles.id, skills: profiles.skills })
+        .from(profiles)
+        .where(eq(profiles.userId, user.id))
+        .limit(1);
 
-    if (existingProfile.length > 0) {
-      await db
-        .update(profiles)
-        .set({
+      const updatedSkills = Array.from(
+        new Set([...(existingProfile?.skills || []), tradeCategory]),
+      );
+
+      if (existingProfile) {
+        await tx
+          .update(profiles)
+          .set({
+            bio,
+            city: lga,
+            state: "Lagos",
+            skills: updatedSkills,
+            updatedAt: new Date(),
+          })
+          .where(eq(profiles.userId, user.id));
+      } else {
+        await tx.insert(profiles).values({
+          userId: user.id,
           bio,
-          city: 'Lagos',
-          state: 'Lagos',
-          location: `${lga}, Lagos`,
-          isTasker: true,
-          skills: [tradeCategory],
-          servicesOffered: [tradeCategory],
-          updatedAt: new Date(),
-        })
-        .where(eq(profiles.userId, user.id));
-    } else {
-      await db.insert(profiles).values({
-        userId: user.id,
-        bio,
-        city: 'Lagos',
-        state: 'Lagos',
-        location: `${lga}, Lagos`,
-        isTasker: true,
-        isCustomer: true,
-        skills: [tradeCategory],
-        servicesOffered: [tradeCategory],
-      });
-    }
+          city: lga,
+          state: "Lagos",
+          skills: updatedSkills,
+        });
+      }
 
-    // 3. Upsert tasker profile
-    const existingTaskerProfile = await db
-      .select()
-      .from(taskerProfiles)
-      .where(eq(taskerProfiles.userId, user.id))
-      .limit(1);
+      // 3. Upsert tasker profile (Preserves existing isVerified status or defaults to false)
+      const [existingTaskerProfile] = await tx
+        .select({ id: taskerProfiles.id, isVerified: taskerProfiles.isVerified })
+        .from(taskerProfiles)
+        .where(eq(taskerProfiles.userId, user.id))
+        .limit(1);
 
-    if (existingTaskerProfile.length > 0) {
-      await db
-        .update(taskerProfiles)
-        .set({
+      if (existingTaskerProfile) {
+        await tx
+          .update(taskerProfiles)
+          .set({
+            headline,
+            yearsExperience,
+            isVerified: existingTaskerProfile.isVerified ?? false,
+            updatedAt: new Date(),
+          })
+          .where(eq(taskerProfiles.userId, user.id));
+      } else {
+        await tx.insert(taskerProfiles).values({
+          userId: user.id,
           headline,
-          categories: [tradeCategory],
           yearsExperience,
-          isVerified: true,
-          verificationLevel: 'nin_bvn_verified',
-          availability: 'available',
-          updatedAt: new Date(),
-        })
-        .where(eq(taskerProfiles.userId, user.id));
-    } else {
-      await db.insert(taskerProfiles).values({
-        userId: user.id,
-        headline,
-        categories: [tradeCategory],
-        yearsExperience,
-        isVerified: true,
-        verificationLevel: 'nin_bvn_verified',
-        availability: 'available',
-      });
-    }
+          isVerified: false,
+        });
+      }
 
-    // 4. Upsert NIN verification record
-    const existingNinVerif = await db
-      .select()
-      .from(userVerifications)
-      .where(
-        and(
-          eq(userVerifications.userId, user.id),
-          eq(userVerifications.documentType, 'NIN')
+      // 4. Upsert NIN verification record with status = "pending" for Admin review
+      const [existingNinVerif] = await tx
+        .select({ id: userVerifications.id })
+        .from(userVerifications)
+        .where(
+          and(
+            eq(userVerifications.userId, user.id),
+            eq(userVerifications.documentType, "NIN"),
+          ),
         )
-      )
-      .limit(1);
+        .limit(1);
 
-    if (existingNinVerif.length > 0) {
-      await db
-        .update(userVerifications)
-        .set({
+      if (existingNinVerif) {
+        await tx
+          .update(userVerifications)
+          .set({
+            documentNumber: ninNumber,
+            documentUrl: avatarUrl,
+            status: "pending",
+            rejectionReason: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(userVerifications.id, existingNinVerif.id));
+      } else {
+        await tx.insert(userVerifications).values({
+          userId: user.id,
+          type: "identity",
+          documentType: "NIN",
           documentNumber: ninNumber,
           documentUrl: avatarUrl,
-          status: 'approved',
-          updatedAt: new Date(),
-        })
-        .where(eq(userVerifications.id, existingNinVerif[0].id));
-    } else {
-      await db.insert(userVerifications).values({
-        userId: user.id,
-        type: 'identity',
-        documentType: 'NIN',
-        documentNumber: ninNumber,
-        documentUrl: avatarUrl,
-        status: 'approved',
-      });
-    }
+          status: "pending",
+        });
+      }
 
-    // 5. Upsert BVN & Settlement Bank verification record
-    const bankMetadata = JSON.stringify({
-      bankName,
-      accountNumber,
-      accountName,
-      verifiedAt: new Date().toISOString(),
+      // 5. Upsert Settlement Bank Account record
+      const bankMetadata = JSON.stringify({
+        bankName,
+        accountNumber,
+        accountName,
+        submittedAt: new Date().toISOString(),
+      });
+
+      const [existingBankVerif] = await tx
+        .select({ id: userVerifications.id })
+        .from(userVerifications)
+        .where(
+          and(
+            eq(userVerifications.userId, user.id),
+            eq(userVerifications.documentType, "BANK_ACCOUNT"),
+          ),
+        )
+        .limit(1);
+
+      if (existingBankVerif) {
+        await tx
+          .update(userVerifications)
+          .set({
+            documentNumber: accountNumber,
+            metadata: bankMetadata,
+            status: "pending",
+            rejectionReason: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(userVerifications.id, existingBankVerif.id));
+      } else {
+        await tx.insert(userVerifications).values({
+          userId: user.id,
+          type: "identity",
+          documentType: "BANK_ACCOUNT",
+          documentNumber: accountNumber,
+          metadata: bankMetadata,
+          status: "pending",
+        });
+      }
     });
 
-    const existingBvnVerif = await db
-      .select()
-      .from(userVerifications)
-      .where(
-        and(
-          eq(userVerifications.userId, user.id),
-          eq(userVerifications.documentType, 'BVN')
-        )
-      )
-      .limit(1);
+    // Revalidate paths
+    revalidatePath(`/taskers/${user.id}`);
+    revalidatePath(`/tasker/${user.id}`);
+    revalidatePath("/profile");
+    revalidatePath("/profile/verification");
+    revalidatePath("/tasker/dashboard");
+    revalidatePath("/dashboard");
 
-    if (existingBvnVerif.length > 0) {
-      await db
-        .update(userVerifications)
-        .set({
-          documentNumber: bvnNumber,
-          metadata: bankMetadata,
-          status: 'approved',
-          updatedAt: new Date(),
-        })
-        .where(eq(userVerifications.id, existingBvnVerif[0].id));
-    } else {
-      await db.insert(userVerifications).values({
-        userId: user.id,
-        type: 'identity',
-        documentType: 'BVN',
-        documentNumber: bvnNumber,
-        metadata: bankMetadata,
-        status: 'approved',
-      });
-    }
-
-    revalidatePath('/tasker/dashboard');
-    revalidatePath('/dashboard');
-    revalidatePath('/profile');
-
-    return { success: true };
+    return {
+      success: true,
+      message:
+        "Verification details submitted! Our compliance team will review your NIN & settlement account within 24-48 hours.",
+    };
   } catch (error: unknown) {
+    console.error("Verification action error:", error);
     const message =
       error instanceof Error
         ? error.message
-        : 'An error occurred during verification.';
+        : "An unexpected error occurred while saving your verification details.";
     return { error: message };
   }
 }

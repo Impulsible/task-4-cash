@@ -47,7 +47,7 @@ function formatNairaDisplay(num: number): string {
 const PITCH_STARTERS = [
   "⚡ Available to start immediately upon acceptance",
   "🔧 Fully equipped with all professional tools required",
-  "⭐ Certified artisan with 4+ years of verified industry experience",
+  "⭐ Certified tasker with 4+ years of verified industry experience",
   "📍 Located close to the project area for fast delivery",
 ];
 
@@ -65,10 +65,12 @@ export function MakeOfferForm({
   const [isPending, startTransition] = useTransition();
 
   const [amountStr, setAmountStr] = useState<string>(
-    initialAmount && initialAmount > 0 ? initialAmount.toLocaleString("en-NG") : ""
+    initialAmount && initialAmount > 0
+      ? initialAmount.toLocaleString("en-NG")
+      : "",
   );
   const [estimatedDays, setEstimatedDays] = useState<string>(
-    initialDays.replace(/[^0-9]/g, "") || "1"
+    initialDays.replace(/[^0-9]/g, "") || "1",
   );
   const [coverLetter, setCoverLetter] = useState<string>(initialPitch);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -78,9 +80,12 @@ export function MakeOfferForm({
   const platformFee = Math.round(numericAmount * 0.1); // 10% platform escrow fee
   const taskerTakeHome = Math.max(0, numericAmount - platformFee);
 
-  const minNum = typeof budgetMin === "number" ? budgetMin : Number(budgetMin) || 0;
-  const maxNum = typeof budgetMax === "number" ? budgetMax : Number(budgetMax) || 0;
-  const midNum = minNum > 0 && maxNum > minNum ? Math.round((minNum + maxNum) / 2) : 0;
+  const minNum =
+    typeof budgetMin === "number" ? budgetMin : Number(budgetMin) || 0;
+  const maxNum =
+    typeof budgetMax === "number" ? budgetMax : Number(budgetMax) || 0;
+  const midNum =
+    minNum > 0 && maxNum > minNum ? Math.round((minNum + maxNum) / 2) : 0;
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/[^\d]/g, "");
@@ -118,7 +123,7 @@ export function MakeOfferForm({
 
     if (coverLetter.trim().length < 10) {
       setErrorMsg(
-        "Please write at least 10 characters explaining how you will complete this task."
+        "Please write at least 10 characters explaining how you will complete this task.",
       );
       return;
     }
@@ -139,7 +144,7 @@ export function MakeOfferForm({
             result.message ||
               (isUpdate
                 ? "Your proposal has been updated! Refreshing..."
-                : "Your proposal has been submitted! Redirecting to task...")
+                : "Your proposal has been submitted! Redirecting to task..."),
           );
           setTimeout(() => {
             router.push(`/tasks/${taskId}?offerSubmitted=true`);
@@ -194,7 +199,8 @@ export function MakeOfferForm({
             htmlFor="offer-amount"
             className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
           >
-            Your Total Proposed Price (NGN) <span className="text-rose-500">*</span>
+            Your Total Proposed Price (NGN){" "}
+            <span className="text-rose-500">*</span>
           </label>
           <div className="relative">
             <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 font-black text-slate-400 text-lg sm:text-xl">
@@ -313,7 +319,8 @@ export function MakeOfferForm({
             htmlFor="estimated-days"
             className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
           >
-            How fast can you finish this errand? <span className="text-rose-500">*</span>
+            How fast can you finish this errand?{" "}
+            <span className="text-rose-500">*</span>
           </label>
           <select
             id="estimated-days"
@@ -360,7 +367,8 @@ export function MakeOfferForm({
             htmlFor="cover-letter"
             className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5"
           >
-            Cover Note & Experience Summary <span className="text-rose-500">*</span>
+            Cover Note & Experience Summary{" "}
+            <span className="text-rose-500">*</span>
           </label>
           <textarea
             id="cover-letter"
@@ -415,7 +423,9 @@ export function MakeOfferForm({
             {isPending ? (
               <>
                 <Loader2 className="h-5 w-5 animate-spin" />
-                <span>{isUpdate ? "Updating Proposal..." : "Submitting Proposal..."}</span>
+                <span>
+                  {isUpdate ? "Updating Proposal..." : "Submitting Proposal..."}
+                </span>
               </>
             ) : (
               <>
@@ -432,7 +442,10 @@ export function MakeOfferForm({
         <div className="rounded-xl border border-emerald-100 dark:border-emerald-950 bg-emerald-50/60 dark:bg-emerald-950/20 p-4 text-xs text-emerald-900 dark:text-emerald-300 flex items-start gap-3">
           <ShieldCheck className="w-4 h-4 text-[#087F5B] dark:text-emerald-400 shrink-0 mt-0.5" />
           <p className="text-emerald-800/90 dark:text-emerald-400/90 leading-relaxed">
-            <strong>Errands.ng Escrow Shield:</strong> When the client accepts your proposal, their funds are locked in secure escrow before you start. Once you deliver and the client confirms, payout transfers to your verified bank account.
+            <strong>Errands.ng Escrow Shield:</strong> When the client accepts
+            your proposal, their funds are locked in secure escrow before you
+            start. Once you deliver and the client confirms, payout transfers to
+            your verified bank account.
           </p>
         </div>
       </div>

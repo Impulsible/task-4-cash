@@ -251,7 +251,10 @@ export function CreateTaskForm({
   const [customLga, setCustomLga] = React.useState("");
 
   // Timeline / Date States
-  const todayStr = React.useMemo(() => new Date().toISOString().split("T")[0], []);
+  const todayStr = React.useMemo(
+    () => new Date().toISOString().split("T")[0],
+    [],
+  );
   const [dateType, setDateType] = React.useState<
     "today" | "tomorrow" | "within_week" | "specific" | "flexible"
   >("today");
@@ -348,7 +351,10 @@ export function CreateTaskForm({
   };
 
   // Computes the actual ISO date string depending on user selection
-  const resolveComputedDueDate = (): { date: string | null; isUrgent: boolean } => {
+  const resolveComputedDueDate = (): {
+    date: string | null;
+    isUrgent: boolean;
+  } => {
     const now = new Date();
     if (dateType === "today") {
       return { date: now.toISOString().split("T")[0], isUrgent: true };
@@ -362,7 +368,10 @@ export function CreateTaskForm({
       return { date: nextWeek.toISOString().split("T")[0], isUrgent: false };
     }
     if (dateType === "specific") {
-      return { date: specificDate || null, isUrgent: specificDate === todayStr };
+      return {
+        date: specificDate || null,
+        isUrgent: specificDate === todayStr,
+      };
     }
     return { date: null, isUrgent: false };
   };
@@ -381,12 +390,13 @@ export function CreateTaskForm({
 
     if (!description || description.trim().length < 25) {
       errors.description =
-        "Please provide more details (at least 25 characters) to help artisans quote accurately.";
+        "Please provide more details (at least 25 characters) to help taskers quote accurately.";
     }
 
     if (locationType === "on_site") {
       if (!stateName || stateName.trim() === "") {
-        errors.state = "Please select the state where this task will take place.";
+        errors.state =
+          "Please select the state where this task will take place.";
       }
 
       const isCustomRequired =
@@ -437,8 +447,7 @@ export function CreateTaskForm({
       return;
     }
 
-    const isCustomLga =
-      lga.startsWith("Other") || availableAreas.length === 0;
+    const isCustomLga = lga.startsWith("Other") || availableAreas.length === 0;
     const resolvedLga = isCustomLga ? customLga.trim() : lga.trim();
 
     const formData = new FormData();
@@ -706,7 +715,7 @@ export function CreateTaskForm({
               </span>
             </label>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Tasks with photos receive 3x more quotes from verified artisans.
+              Tasks with photos receive 3x more quotes from verified taskers.
             </p>
           </div>
           <span className="text-[11px] font-bold text-slate-400 shrink-0">
@@ -801,7 +810,8 @@ export function CreateTaskForm({
       {/* 4. Compulsory Safe Location (LGA + State Only) */}
       <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-navy-800 min-w-0">
         <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white">
-          Where will this task take place? <span className="text-rose-500">*</span>
+          Where will this task take place?{" "}
+          <span className="text-rose-500">*</span>
         </label>
         <div className="grid grid-cols-2 gap-3">
           <button
@@ -945,11 +955,14 @@ export function CreateTaskForm({
             <div className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs">
               <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-600" />
               <span>
-                <strong>Privacy Guaranteed:</strong> For user safety, only your general area (
+                <strong>Privacy Guaranteed:</strong> For user safety, only your
+                general area (
                 <strong>
-                  {lga.startsWith("Other") && customLga ? customLga : lga}, {stateName}
+                  {lga.startsWith("Other") && customLga ? customLga : lga},{" "}
+                  {stateName}
                 </strong>
-                ) is displayed to taskers. Street addresses are never made public.
+                ) is displayed to taskers. Street addresses are never made
+                public.
               </span>
             </div>
           </div>
@@ -1095,7 +1108,11 @@ export function CreateTaskForm({
             {[
               { id: "anytime", label: "Anytime", icon: Clock },
               { id: "morning", label: "Morning (8am - 12pm)", icon: Sun },
-              { id: "afternoon", label: "Afternoon (12pm - 5pm)", icon: Sunset },
+              {
+                id: "afternoon",
+                label: "Afternoon (12pm - 5pm)",
+                icon: Sunset,
+              },
               { id: "evening", label: "Evening (5pm - 8pm)", icon: Moon },
             ].map((t) => {
               const Icon = t.icon;
@@ -1196,7 +1213,7 @@ export function CreateTaskForm({
               </p>
             ) : (
               <p className="mt-1 text-[11px] text-slate-400">
-                Artisans can counter-offer with their quotes
+                taskers can counter-offer with their quotes
               </p>
             )}
           </div>

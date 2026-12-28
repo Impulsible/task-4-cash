@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -15,12 +14,12 @@ import {
 import { eq } from "drizzle-orm";
 import { ProfileEditor } from "@/components/profile/profile-editor";
 import { NinVerificationCard } from "@/components/tasker/nin-verification-modal";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "My Profile & Verification | Task4Cash Lagos",
   description:
-    "Manage your Lagos profile details, compulsory profile picture, NIN verification, and artisan trade skills.",
+    "Manage your Lagos profile details, compulsory profile picture, NIN verification, and tasker trade skills.",
 };
 
 async function ProfileContent() {
@@ -59,11 +58,8 @@ async function ProfileContent() {
   const isNinVerified = verifications.some(
     (v) => v.documentType === "NIN" && v.status === "approved",
   );
-  const isBvnVerified = verifications.some(
-    (v) => v.documentType === "BVN" && v.status === "approved",
-  );
   const isTaskerVerified = Boolean(
-    taskerProf?.isVerified || (isNinVerified && isBvnVerified),
+    taskerProf?.isVerified || isNinVerified,
   );
 
   return (
@@ -84,10 +80,9 @@ async function ProfileContent() {
         }}
         taskerProfile={taskerProf || null}
         isNinVerified={isNinVerified}
-        isBvnVerified={isBvnVerified}
       />
 
-      {/* NIN & BVN Verification Section Anchor */}
+      {/* NIN Verification Section Anchor */}
       <section id="verification" className="pt-2 sm:pt-4 scroll-mt-20">
         <NinVerificationCard
           user={{
@@ -154,10 +149,11 @@ export default function ProfilePage() {
 
           <div className="space-y-1">
             <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-              Profile & Account Verification
+              Profile &amp; Account Verification
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-              Manage your personal headshot, Lagos trade credentials, and official government NIN verification.
+              Manage your personal headshot, Lagos trade credentials, and
+              official government NIN verification.
             </p>
           </div>
         </div>

@@ -1,33 +1,36 @@
-'use client';
+"use client";
 
-import { useState, useEffect } from 'react';
-import Image from 'next/image';
-import { Task4CashLogo } from '@/components/brand/task-4-cash-logo';
+import { useState, useEffect } from "react";
+import Image from "next/image";
+import { Task4CashLogo } from "@/components/brand/task-4-cash-logo";
 
 const SLIDES = [
   {
     id: 1,
-    image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=1600&q=85',
-    alt: 'Verified Technical & HVAC Services in Lagos',
+    image:
+      "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=1600&q=85",
+    alt: "Verified Technical & HVAC Services in Lagos",
     statement:
-      '100% ESCROW-SECURED TASK PAYMENTS. FUNDS REMAIN SAFELY LOCKED IN VAULT ESCROW UNTIL YOU INSPECT AND APPROVE THE COMPLETED JOB.',
-    category: 'FINANCIAL INTEGRITY & ZERO UPFRONT RISK',
+      "100% ESCROW-SECURED TASK PAYMENTS. FUNDS REMAIN SAFELY LOCKED IN VAULT ESCROW UNTIL YOU INSPECT AND APPROVE THE COMPLETED JOB.",
+    category: "FINANCIAL INTEGRITY & ZERO UPFRONT RISK",
   },
   {
     id: 2,
-    image: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=1600&q=85',
-    alt: 'Verified Electrical & Solar Installations in Lagos',
+    image:
+      "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=1600&q=85",
+    alt: "Verified Electrical & Solar Installations in Lagos",
     statement:
-      'GOVERNMENT-ISSUED NIN AND BVN IDENTITY VERIFICATION REQUIRED FOR EVERY PROFESSIONAL BEFORE ON-SITE OR REMOTE TASK ACCESS.',
-    category: 'SAFETY & TRUST COMPLIANCE',
+      "GOVERNMENT-ISSUED NIN AND BVN IDENTITY VERIFICATION REQUIRED FOR EVERY PROFESSIONAL BEFORE ON-SITE OR REMOTE TASK ACCESS.",
+    category: "SAFETY & TRUST COMPLIANCE",
   },
   {
     id: 3,
-    image: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=1600&q=85',
-    alt: 'Lagos Urban Commerce and On-Demand Services',
+    image:
+      "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=1600&q=85",
+    alt: "Lagos Urban Commerce and On-Demand Services",
     statement:
-      'INSTANT DOUBLE-ENTRY LEDGER SETTLEMENTS AND DIRECT PAYOUTS TO ALL NIGERIAN COMMERCIAL BANKS THE MOMENT WORK IS CONFIRMED.',
-    category: 'SAME-DAY SETTLEMENT GUARANTEE',
+      "INSTANT DOUBLE-ENTRY LEDGER SETTLEMENTS AND DIRECT PAYOUTS TO ALL NIGERIAN COMMERCIAL BANKS THE MOMENT WORK IS CONFIRMED.",
+    category: "SAME-DAY SETTLEMENT GUARANTEE",
   },
 ];
 
@@ -49,7 +52,9 @@ export function AuthCarousel() {
         <div
           key={slide.id}
           className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
-            index === current ? 'opacity-100 z-0' : 'opacity-0 -z-10 pointer-events-none'
+            index === current
+              ? "opacity-100 z-0"
+              : "opacity-0 -z-10 pointer-events-none"
           }`}
         >
           <Image
@@ -79,9 +84,14 @@ export function AuthCarousel() {
       <div className="relative z-20 my-auto text-center space-y-6 max-w-lg mx-auto px-4">
         {/* Brand Vector Emblem (showText={false} prevents duplicate text) */}
         <div className="inline-flex items-center gap-3 justify-center">
-          <Task4CashLogo size={42} showText={false} variant="monochrome-white" />
+          <Task4CashLogo
+            size={42}
+            showText={false}
+            variant="monochrome-white"
+          />
           <span className="text-2xl font-black font-heading tracking-tight text-white uppercase">
-            TASK <span className="text-amber-400">4</span> CASH<span className="text-emerald-400">.</span>
+            TASK <span className="text-amber-400">4</span> CASH
+            <span className="text-emerald-400">.</span>
           </span>
         </div>
 
@@ -106,8 +116,8 @@ export function AuthCarousel() {
               onClick={() => setCurrent(idx)}
               className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
                 idx === current
-                  ? 'w-12 bg-white'
-                  : 'w-8 bg-white/30 hover:bg-white/60'
+                  ? "w-12 bg-white"
+                  : "w-8 bg-white/30 hover:bg-white/60"
               }`}
               aria-label={`Go to slide ${idx + 1}`}
             />

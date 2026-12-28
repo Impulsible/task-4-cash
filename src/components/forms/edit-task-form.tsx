@@ -150,7 +150,9 @@ const POPULAR_AREAS_BY_STATE: Record<string, string[]> = {
 };
 
 function isVideoUrl(url: string): boolean {
-  return /\.(mp4|webm|ogg|mov|m4v)($|\?)/i.test(url) || url.startsWith("data:video/");
+  return (
+    /\.(mp4|webm|ogg|mov|m4v)($|\?)/i.test(url) || url.startsWith("data:video/")
+  );
 }
 
 function cleanBudgetNumber(val: unknown): string {
@@ -162,7 +164,9 @@ function normalizeStateName(rawState?: string | null): string {
   if (!rawState || rawState.toLowerCase() === "remote") return "Lagos";
   const cleaned = rawState.replace(/\bstate\b/gi, "").trim();
   const found = NIGERIA_STATES.find(
-    (s) => s.toLowerCase() === cleaned.toLowerCase() || s.toLowerCase() === rawState.toLowerCase()
+    (s) =>
+      s.toLowerCase() === cleaned.toLowerCase() ||
+      s.toLowerCase() === rawState.toLowerCase(),
   );
   return found || cleaned || "Lagos";
 }
@@ -188,10 +192,11 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
   const rawBudgetMin = task.budgetMin ?? task.budget_min ?? "";
   const rawBudgetMax = task.budgetMax ?? task.budget_max ?? "";
 
-  const resolvedLocType =
-    (task.locationType || task.location_type || "").toLowerCase().includes("remote")
-      ? "remote"
-      : "on_site";
+  const resolvedLocType = (task.locationType || task.location_type || "")
+    .toLowerCase()
+    .includes("remote")
+    ? "remote"
+    : "on_site";
 
   const rawState = normalizeStateName(task.state);
   const rawLgaOrCity = (task.lga || task.city || "Ikeja").trim();
@@ -204,20 +209,24 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
   const [title, setTitle] = useState(task.title || "");
   const [categoryId, setCategoryId] = useState(resolvedCategoryId);
   const [description, setDescription] = useState(task.description || "");
-  const [pricingType, setPricingType] = useState<"fixed" | "range">(resolvedPricingType);
+  const [pricingType, setPricingType] = useState<"fixed" | "range">(
+    resolvedPricingType,
+  );
 
   const [budget, setBudget] = useState(cleanBudgetNumber(rawBudget));
   const [budgetMin, setBudgetMin] = useState(cleanBudgetNumber(rawBudgetMin));
   const [budgetMax, setBudgetMax] = useState(cleanBudgetNumber(rawBudgetMax));
 
-  const [locationType, setLocationType] = useState<"on_site" | "remote">(resolvedLocType);
+  const [locationType, setLocationType] = useState<"on_site" | "remote">(
+    resolvedLocType,
+  );
   const [state, setState] = useState(rawState);
   const [lga, setLga] = useState(
     isPresetArea
       ? rawLgaOrCity
       : rawState === "Lagos"
-      ? "Other Lagos Area"
-      : "Other Area"
+        ? "Other Lagos Area"
+        : "Other Area",
   );
   const [customLga, setCustomLga] = useState(isPresetArea ? "" : rawLgaOrCity);
 
@@ -228,7 +237,8 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
     ? new Date(rawInitialDate).toISOString().split("T")[0]
     : "";
 
-  const computeInitialPreset = (): "today" | "tomorrow" | "within_week" | "specific" | "flexible" => {
+  const computeInitialPreset = ():
+    "today" | "tomorrow" | "within_week" | "specific" | "flexible" => {
     if (initialIsUrgent) return "today";
     if (!initialDateStr) return "flexible";
 
@@ -243,13 +253,15 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
     return "specific";
   };
 
-  const [datePreset, setDatePreset] = useState<"today" | "tomorrow" | "within_week" | "specific" | "flexible">(
-    computeInitialPreset()
-  );
+  const [datePreset, setDatePreset] = useState<
+    "today" | "tomorrow" | "within_week" | "specific" | "flexible"
+  >(computeInitialPreset());
   const [customDate, setCustomDate] = useState<string>(initialDateStr);
 
   // 4. Media
-  const initialMedia = (task.mediaUrls || task.media_urls || []).filter(Boolean);
+  const initialMedia = (task.mediaUrls || task.media_urls || []).filter(
+    Boolean,
+  );
   const [existingMedia, setExistingMedia] = useState<string[]>(initialMedia);
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [filePreviews, setFilePreviews] = useState<string[]>([]);
@@ -305,7 +317,8 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
     if (!e.target.files) return;
 
     const files = Array.from(e.target.files);
-    const totalMediaCount = existingMedia.length + newFiles.length + files.length;
+    const totalMediaCount =
+      existingMedia.length + newFiles.length + files.length;
 
     if (totalMediaCount > 5) {
       setErrors((prev) => ({
@@ -335,7 +348,7 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
     setNewFiles((prev) => [...prev, ...files]);
 
     const newPreviews = files.map((file) =>
-      file.type.startsWith("image/") ? URL.createObjectURL(file) : "VIDEO"
+      file.type.startsWith("image/") ? URL.createObjectURL(file) : "VIDEO",
     );
     setFilePreviews((prev) => [...prev, ...newPreviews]);
   };
@@ -398,7 +411,8 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
     }
 
     if (datePreset === "specific" && !customDate) {
-      errs.dueDate = "Please select a specific date or choose a preset timeline.";
+      errs.dueDate =
+        "Please select a specific date or choose a preset timeline.";
     }
 
     setErrors(errs);
@@ -412,12 +426,16 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
 
     const isValid = validate();
     if (!isValid) {
-      setServerError("Please resolve the highlighted errors below before saving your changes.");
+      setServerError(
+        "Please resolve the highlighted errors below before saving your changes.",
+      );
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
 
-    const resolvedLga = isOtherAreaSelected ? customLga.trim() || "City Center" : lga.trim();
+    const resolvedLga = isOtherAreaSelected
+      ? customLga.trim() || "City Center"
+      : lga.trim();
 
     // Calculate Due Date and Urgency
     let calculatedDueDate: string | null = null;
@@ -464,8 +482,14 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
         }
 
         // Standardized Postgres Enum Alignment
-        formData.append("locationType", locationType === "on_site" ? "physical" : "remote");
-        formData.append("taskType", locationType === "on_site" ? "physical" : "remote");
+        formData.append(
+          "locationType",
+          locationType === "on_site" ? "physical" : "remote",
+        );
+        formData.append(
+          "taskType",
+          locationType === "on_site" ? "physical" : "remote",
+        );
 
         // Prevent Duplicate Location Names (e.g. "Lagos, Lagos State")
         if (locationType === "on_site") {
@@ -498,7 +522,8 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
         const res = await updateTaskAction(task.id, formData);
 
         if (res?.error || !res?.success) {
-          const errMessage = res?.error || "Failed to update task. Please try again.";
+          const errMessage =
+            res?.error || "Failed to update task. Please try again.";
           setServerError(errMessage);
           window.scrollTo({ top: 0, behavior: "smooth" });
         } else {
@@ -509,7 +534,10 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
           }, 1200);
         }
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : "An unexpected network error occurred.";
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "An unexpected network error occurred.";
         setServerError(msg);
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
@@ -529,7 +557,9 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
           router.refresh();
         }
       } catch (err: unknown) {
-        setModalError(err instanceof Error ? err.message : "Failed to cancel task.");
+        setModalError(
+          err instanceof Error ? err.message : "Failed to cancel task.",
+        );
       }
     });
   };
@@ -547,7 +577,9 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
           router.refresh();
         }
       } catch (err: unknown) {
-        setModalError(err instanceof Error ? err.message : "Failed to delete task.");
+        setModalError(
+          err instanceof Error ? err.message : "Failed to delete task.",
+        );
       }
     });
   };
@@ -558,7 +590,10 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
     <div className="space-y-8 max-w-4xl mx-auto">
       {/* Breadcrumb Navigation Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+        <nav
+          aria-label="Breadcrumb"
+          className="flex items-center gap-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400"
+        >
           <Link
             href="/dashboard"
             className="flex items-center gap-1.5 hover:text-emerald-600 dark:hover:text-emerald-400 font-medium transition-colors"
@@ -574,7 +609,9 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
             {task.title || "Task"}
           </Link>
           <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-          <span className="font-semibold text-slate-900 dark:text-white">Edit Task</span>
+          <span className="font-semibold text-slate-900 dark:text-white">
+            Edit Task
+          </span>
         </nav>
 
         <Link
@@ -591,7 +628,9 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
         <div className="flex items-start gap-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 p-4 text-xs sm:text-sm text-rose-800 dark:text-rose-200 shadow-sm animate-in fade-in">
           <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" />
           <div className="min-w-0">
-            <strong className="font-bold block mb-0.5">Please check your form:</strong>
+            <strong className="font-bold block mb-0.5">
+              Please check your form:
+            </strong>
             <span className="wrap-break-word">{serverError}</span>
           </div>
         </div>
@@ -742,7 +781,9 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                 Amount (₦) <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₦</span>
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">
+                  ₦
+                </span>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -774,7 +815,9 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                   Minimum (₦) <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₦</span>
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">
+                    ₦
+                  </span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -805,7 +848,9 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                   Maximum (₦) <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₦</span>
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">
+                    ₦
+                  </span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -959,7 +1004,8 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
               <div className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs">
                 <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-600" />
                 <span>
-                  <strong>Privacy Protected:</strong> Artisans only see your general area (
+                  <strong>Privacy Protected:</strong> taskers only see your
+                  general area (
                   <strong>
                     {isOtherAreaSelected ? customLga || lga : lga}, {state}
                   </strong>
@@ -974,9 +1020,12 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
         <div className="space-y-4 pt-2">
           <div className="flex items-center justify-between">
             <label className="block text-sm font-semibold text-slate-900 dark:text-white">
-              When do you need this done? <span className="text-rose-500">*</span>
+              When do you need this done?{" "}
+              <span className="text-rose-500">*</span>
             </label>
-            <span className="text-xs text-slate-400 font-medium">Select urgency or calendar date</span>
+            <span className="text-xs text-slate-400 font-medium">
+              Select urgency or calendar date
+            </span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
@@ -992,7 +1041,9 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                   : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300"
               }`}
             >
-              <Zap className={`w-4 h-4 ${datePreset === "today" ? "text-rose-600" : "text-amber-500"}`} />
+              <Zap
+                className={`w-4 h-4 ${datePreset === "today" ? "text-rose-600" : "text-amber-500"}`}
+              />
               <span>⚡ Today (Urgent)</span>
             </button>
 
@@ -1107,7 +1158,9 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                 {isVideoUrl(url) ? (
                   <div className="flex flex-col items-center justify-center p-2 text-center text-slate-400">
                     <FileVideo className="w-8 h-8 text-emerald-500 mb-1" />
-                    <span className="text-[10px] font-bold uppercase">Video</span>
+                    <span className="text-[10px] font-bold uppercase">
+                      Video
+                    </span>
                   </div>
                 ) : (
                   <Image
@@ -1211,7 +1264,8 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
               Task Management & Danger Zone
             </h3>
             <p className="text-xs text-rose-700/80 dark:text-rose-400/80 mt-0.5">
-              Before a bid is accepted, you can cancel this task or permanently remove it.
+              Before a bid is accepted, you can cancel this task or permanently
+              remove it.
             </p>
           </div>
 
@@ -1256,7 +1310,8 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
               </h3>
             </div>
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              This will change the task status to <strong>Cancelled</strong> and close it to any further bids.
+              This will change the task status to <strong>Cancelled</strong> and
+              close it to any further bids.
             </p>
             {modalError && (
               <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-center gap-2">
@@ -1279,8 +1334,12 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
                 disabled={isCancelling}
                 className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
               >
-                {isCancelling && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{isCancelling ? "Cancelling..." : "Yes, Cancel Task"}</span>
+                {isCancelling && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                )}
+                <span>
+                  {isCancelling ? "Cancelling..." : "Yes, Cancel Task"}
+                </span>
               </button>
             </div>
           </div>
@@ -1298,7 +1357,8 @@ export function EditTaskForm({ task, categories }: EditTaskFormProps) {
               </h3>
             </div>
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              This action cannot be undone. All task details, media attachments, and existing bids will be permanently erased.
+              This action cannot be undone. All task details, media attachments,
+              and existing bids will be permanently erased.
             </p>
             {modalError && (
               <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-center gap-2">

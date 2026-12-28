@@ -28,7 +28,8 @@ export function NotificationsClientView({
 }: {
   initialNotifications: DBNotification[];
 }) {
-  const [items, setItems] = React.useState<DBNotification[]>(initialNotifications);
+  const [items, setItems] =
+    React.useState<DBNotification[]>(initialNotifications);
   const [activeTab, setActiveTab] = React.useState<"all" | "unread">("all");
   const [isPending, startTransition] = React.useTransition();
 
@@ -41,7 +42,7 @@ export function NotificationsClientView({
 
   const handleMarkAsRead = (id: string) => {
     setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, isRead: true } : item))
+      prev.map((item) => (item.id === id ? { ...item, isRead: true } : item)),
     );
     startTransition(async () => {
       await markNotificationAsRead(id);
@@ -73,15 +74,23 @@ export function NotificationsClientView({
     switch (type.toLowerCase()) {
       case "quote":
       case "offer":
-        return <Briefcase className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />;
+        return (
+          <Briefcase className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+        );
       case "escrow":
-        return <ShieldCheck className="w-5 h-5 text-blue-600 dark:text-blue-400" />;
+        return (
+          <ShieldCheck className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+        );
       case "payout":
       case "payment":
-        return <Wallet className="w-5 h-5 text-purple-600 dark:text-purple-400" />;
+        return (
+          <Wallet className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+        );
       case "task":
       case "completion":
-        return <CheckCircle2 className="w-5 h-5 text-amber-600 dark:text-amber-400" />;
+        return (
+          <CheckCircle2 className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+        );
       default:
         return <Bell className="w-5 h-5 text-slate-600 dark:text-slate-400" />;
     }
@@ -117,7 +126,8 @@ export function NotificationsClientView({
             )}
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Real-time updates for artisan quotes, task proposals, and escrow payouts.
+            Real-time updates for tasker quotes, task proposals, and escrow
+            payouts.
           </p>
         </div>
 
@@ -186,27 +196,32 @@ export function NotificationsClientView({
               No notifications yet
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs mx-auto">
-              When artisans submit bids or clients fund escrow, you will be notified immediately.
+              When taskers submit bids or clients fund escrow, you will be
+              notified immediately.
             </p>
           </div>
         ) : (
           filteredItems.map((item) => {
             const isQuote = item.type === "quote" || item.type === "offer";
-            
-            // Safe string extraction with fallback checks
-            const artisanName: string | null =
-              typeof item.artisanName === "string" && item.artisanName.trim().length > 0
-                ? item.artisanName
-                : typeof item.metadata?.artisanName === "string" && item.metadata.artisanName.trim().length > 0
-                ? item.metadata.artisanName
-                : null;
 
-            const artisanImage: string | null =
-              typeof item.artisanImage === "string" && item.artisanImage.trim().length > 0
-                ? item.artisanImage
-                : typeof item.metadata?.artisanImage === "string" && item.metadata.artisanImage.trim().length > 0
-                ? item.metadata.artisanImage
-                : null;
+            // Safe string extraction with fallback checks
+            const taskerName: string | null =
+              typeof item.taskerName === "string" &&
+              item.taskerName.trim().length > 0
+                ? item.taskerName
+                : typeof item.metadata?.taskerName === "string" &&
+                    item.metadata.taskerName.trim().length > 0
+                  ? item.metadata.taskerName
+                  : null;
+
+            const taskerImage: string | null =
+              typeof item.taskerImage === "string" &&
+              item.taskerImage.trim().length > 0
+                ? item.taskerImage
+                : typeof item.metadata?.taskerImage === "string" &&
+                    item.metadata.taskerImage.trim().length > 0
+                  ? item.metadata.taskerImage
+                  : null;
 
             return (
               <div
@@ -218,13 +233,13 @@ export function NotificationsClientView({
                 }`}
               >
                 <div className="flex items-start gap-3.5 min-w-0">
-                  {/* Icon or Artisan Image */}
+                  {/* Icon or tasker Image */}
                   <div className="relative shrink-0 mt-0.5">
-                    {isQuote && artisanImage ? (
+                    {isQuote && taskerImage ? (
                       <div className="w-10 h-10 rounded-xl overflow-hidden ring-2 ring-emerald-500/20">
                         <Image
-                          src={artisanImage}
-                          alt={artisanName || "Artisan"}
+                          src={taskerImage}
+                          alt={taskerName || "tasker"}
                           width={40}
                           height={40}
                           className="object-cover w-full h-full"
@@ -245,10 +260,10 @@ export function NotificationsClientView({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      {artisanName && isQuote && (
+                      {taskerName && isQuote && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
                           <User className="w-3 h-3" />
-                          <span>Artisan: {artisanName}</span>
+                          <span>tasker: {taskerName}</span>
                         </span>
                       )}
 
@@ -275,7 +290,9 @@ export function NotificationsClientView({
                           href={item.link}
                           className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 transition-colors"
                         >
-                          <span>{isQuote ? "Review Proposal" : "View Details"}</span>
+                          <span>
+                            {isQuote ? "Review Proposal" : "View Details"}
+                          </span>
                           <ExternalLink className="w-3 h-3" />
                         </Link>
                       )}

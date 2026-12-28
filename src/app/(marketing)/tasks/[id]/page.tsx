@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { db } from "@/db";
 import { users, categories } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { format } from "date-fns";
 import {
   MapPin,
@@ -22,15 +22,19 @@ import {
   LayoutDashboard,
   Clock,
   ShieldAlert,
+  CreditCard,
+  PhoneCall,
 } from "lucide-react";
 import { TaskCard } from "@/components/shared/task-card";
 import { TaskMediaGallery } from "@/components/tasks/task-media-gallery";
+import { ClientTrustBadge } from "@/components/clients/client-trust-badge";
+import { getClientTrustProfile } from "@/lib/clients/trust";
 import { getCurrentUser } from "@/lib/auth/session";
 
 export const instant = false;
 
 const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function toNaira(amount: number | string | null | undefined): number {
   if (amount == null) return 0;
@@ -137,7 +141,8 @@ function resolveDisplayLocation(
 
   const cleanLga = lga && lga.trim() ? formatToTitleCase(lga.trim()) : null;
   const cleanCity = city && city.trim() ? formatToTitleCase(city.trim()) : null;
-  const cleanState = state && state.trim() ? formatToTitleCase(state.trim()) : null;
+  const cleanState =
+    state && state.trim() ? formatToTitleCase(state.trim()) : null;
 
   if (cleanLga && cleanState) {
     if (cleanLga.toLowerCase() === cleanState.toLowerCase()) {
@@ -168,17 +173,17 @@ function resolveDisplayLocation(
   return "Nigeria";
 }
 
-/**
- * Universal media parser that recursively handles all PostgreSQL array string formats,
- * JSON arrays, nested arrays, base64 strings, and various object formats.
- */
 function parseMediaUrls(media: unknown): string[] {
   if (!media) return [];
 
   const cleanSingleUrl = (str: string): string => {
     if (!str || typeof str !== "string") return "";
     let s = str.trim();
-    s = s.replace(/\\"/g, '"').replace(/\\'/g, "'").replace(/\\\//g, "/").trim();
+    s = s
+      .replace(/\\"/g, '"')
+      .replace(/\\'/g, "'")
+      .replace(/\\\//g, "/")
+      .trim();
     while (
       (s.startsWith('"') && s.endsWith('"')) ||
       (s.startsWith("'") && s.endsWith("'")) ||
@@ -188,7 +193,11 @@ function parseMediaUrls(media: unknown): string[] {
     }
     s = s.replace(/^\\+/, "").replace(/\\+$/, "").trim();
     s = s.replace(/&amp;/g, "&");
-    if (/^(res\.cloudinary\.com|cloudinary\.com|images\.unsplash\.com|s3\.|.*\.amazonaws\.com|utfs\.io)/i.test(s)) {
+    if (
+      /^(res\.cloudinary\.com|cloudinary\.com|images\.unsplash\.com|s3\.|.*\.amazonaws\.com|utfs\.io)/i.test(
+        s,
+      )
+    ) {
       s = `https://${s}`;
     }
     return s;
@@ -216,9 +225,23 @@ function parseMediaUrls(media: unknown): string[] {
   const extractUrlFromObject = (obj: Record<string, unknown>): string[] => {
     if (!obj || typeof obj !== "object") return [];
     const directKeys = [
-      "url", "secure_url", "secureUrl", "imageUrl", "image_url",
-      "src", "publicUrl", "public_url", "fileUrl", "file_url",
-      "link", "path", "location", "Location", "image", "uri", "preview"
+      "url",
+      "secure_url",
+      "secureUrl",
+      "imageUrl",
+      "image_url",
+      "src",
+      "publicUrl",
+      "public_url",
+      "fileUrl",
+      "file_url",
+      "link",
+      "path",
+      "location",
+      "Location",
+      "image",
+      "uri",
+      "preview",
     ];
     for (const key of directKeys) {
       const val = obj[key];
@@ -237,7 +260,6 @@ function parseMediaUrls(media: unknown): string[] {
 
   const urls: string[] = [];
 
-  // 1. Array format
   if (Array.isArray(media)) {
     for (const item of media) {
       if (!item) continue;
@@ -247,13 +269,11 @@ function parseMediaUrls(media: unknown): string[] {
     return Array.from(new Set(urls.filter((u) => !isInvalid(u))));
   }
 
-  // 2. Object format
   if (typeof media === "object" && media !== null) {
     const extracted = extractUrlFromObject(media as Record<string, unknown>);
     return extracted.filter((u) => !isInvalid(u));
   }
 
-  // 3. String format
   if (typeof media === "string") {
     let trimmed = media.trim();
     if (isInvalid(trimmed)) return [];
@@ -269,23 +289,24 @@ function parseMediaUrls(media: unknown): string[] {
 
     if (isInvalid(trimmed)) return [];
 
-    // JSON format: array or object
     if (
       (trimmed.startsWith("[") && trimmed.endsWith("]")) ||
       (trimmed.startsWith("{") && trimmed.endsWith("}"))
     ) {
       try {
         const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed) || (typeof parsed === "object" && parsed !== null)) {
+        if (
+          Array.isArray(parsed) ||
+          (typeof parsed === "object" && parsed !== null)
+        ) {
           const res = parseMediaUrls(parsed);
           if (res.length > 0) return res;
         }
       } catch {
-        // Not valid JSON, proceed to PostgreSQL array syntax
+        // Fallback
       }
     }
 
-    // PostgreSQL string array format: '{"url1", "url2"}'
     if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
       const inner = trimmed.slice(1, -1).trim();
       if (!inner) return [];
@@ -325,8 +346,10 @@ function parseMediaUrls(media: unknown): string[] {
       return Array.from(new Set(urls.filter((u) => !isInvalid(u))));
     }
 
-    // Base64 Data URL format: 'data:image/...;base64,...'
-    if (trimmed.startsWith("data:image/") || trimmed.startsWith("data:video/")) {
+    if (
+      trimmed.startsWith("data:image/") ||
+      trimmed.startsWith("data:video/")
+    ) {
       if (trimmed.includes(",data:")) {
         return trimmed
           .split(/,(?=data:)/g)
@@ -336,18 +359,22 @@ function parseMediaUrls(media: unknown): string[] {
       return [cleanSingleUrl(trimmed)];
     }
 
-    // Newline-separated list of URLs
     if (trimmed.includes("\n") || trimmed.includes("\r")) {
-      const lines = trimmed.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
+      const lines = trimmed
+        .split(/[\r\n]+/)
+        .map((l) => l.trim())
+        .filter(Boolean);
       for (const line of lines) {
         urls.push(...parseMediaUrls(line));
       }
       return Array.from(new Set(urls.filter((u) => !isInvalid(u))));
     }
 
-    // Comma-separated list of URLs
     if (trimmed.includes(",")) {
-      const parts = trimmed.split(",").map((s) => cleanSingleUrl(s)).filter(Boolean);
+      const parts = trimmed
+        .split(",")
+        .map((s) => cleanSingleUrl(s))
+        .filter(Boolean);
       for (const p of parts) {
         urls.push(...parseMediaUrls(p));
       }
@@ -374,6 +401,45 @@ function extractRows(result: unknown): Record<string, unknown>[] {
   return [];
 }
 
+function extractPosterIdFromRow(r: Record<string, unknown>): string | null {
+  const val =
+    r.customer_id ??
+    r.customerId ??
+    r.client_id ??
+    r.clientId ??
+    r.user_id ??
+    r.userId ??
+    r.creator_id ??
+    r.creatorId ??
+    r.created_by ??
+    r.createdBy ??
+    r.poster_id ??
+    r.posterId ??
+    r.posted_by ??
+    r.postedBy ??
+    r.owner_id ??
+    r.ownerId ??
+    r.author_id ??
+    r.authorId ??
+    null;
+  return typeof val === "string" && val.trim() ? val.trim() : null;
+}
+
+const isGenericPlaceholder = (name: string | null | undefined): boolean => {
+  if (!name) return true;
+  const s = name.trim().toLowerCase();
+  return (
+    s === "" ||
+    s === "client" ||
+    s === "customer" ||
+    s === "user" ||
+    s === "verified client" ||
+    s === "verified customer" ||
+    s === "verified member" ||
+    s === "anonymous"
+  );
+};
+
 async function getTaskDetails(id: string) {
   if (!id || !UUID_REGEX.test(id)) {
     return null;
@@ -384,7 +450,7 @@ async function getTaskDetails(id: string) {
 
     try {
       const taskResult = await db.execute(
-        sql`SELECT * FROM tasks WHERE id = ${id} LIMIT 1`
+        sql`SELECT * FROM tasks WHERE id = ${id} LIMIT 1`,
       );
       const taskRows = extractRows(taskResult);
       if (taskRows.length > 0) {
@@ -399,7 +465,6 @@ async function getTaskDetails(id: string) {
       return null;
     }
 
-    // Gather all potential media columns across schemas
     const rawMediaSources = [
       raw.media_urls,
       raw.mediaUrls,
@@ -411,11 +476,35 @@ async function getTaskDetails(id: string) {
     ];
     const parsedMedia = parseMediaUrls(rawMediaSources);
 
+    const resolvedCustomerId = extractPosterIdFromRow(raw);
+
+    const directPosterName = (raw.customer_name ??
+      raw.customerName ??
+      raw.client_name ??
+      raw.clientName ??
+      raw.creator_name ??
+      raw.creatorName ??
+      raw.poster_name ??
+      raw.posterName ??
+      raw.user_name ??
+      raw.userName ??
+      null) as string | null;
+
+    const directPosterAvatar = (raw.customer_image ??
+      raw.customerImage ??
+      raw.customer_avatar ??
+      raw.client_image ??
+      raw.clientImage ??
+      raw.client_avatar ??
+      raw.creator_image ??
+      raw.creatorImage ??
+      raw.poster_image ??
+      raw.user_image ??
+      null) as string | null;
+
     const task = {
       id: String(raw.id),
-      customerId: (raw.customer_id ?? raw.customerId ?? raw.user_id ?? null) as
-        | string
-        | null,
+      customerId: resolvedCustomerId,
       categoryId: (raw.category_id ?? raw.categoryId ?? null) as string | null,
       title: String(raw.title || ""),
       description: String(raw.description || ""),
@@ -464,8 +553,8 @@ async function getTaskDetails(id: string) {
           : new Date(),
     };
 
-    let customerName = "Verified Customer";
-    let customerAvatar: string | null = null;
+    let customerName: string | null = null;
+    let customerAvatar: string | null = directPosterAvatar;
     let customerCreatedAt: Date = task.createdAt;
     let customerLga: string | null = null;
     let customerCity: string | null = null;
@@ -480,6 +569,7 @@ async function getTaskDetails(id: string) {
             email: users.email,
             image: users.image,
             createdAt: users.createdAt,
+            rawUser: sql<Record<string, unknown> | null>`to_jsonb(users)`,
           })
           .from(users)
           .where(eq(users.id, task.customerId))
@@ -487,39 +577,98 @@ async function getTaskDetails(id: string) {
 
         if (userRow) {
           customerCreatedAt = userRow.createdAt;
-          if (userRow.name && userRow.name.trim()) {
-            customerName = userRow.name.trim();
-          } else if (userRow.email) {
-            const rawUsername = userRow.email.split("@")[0];
-            customerName = rawUsername
-              .replace(/[._-]/g, " ")
-              .replace(/\b\w/g, (c) => c.toUpperCase());
+
+          const rawU =
+            userRow.rawUser && typeof userRow.rawUser === "object"
+              ? userRow.rawUser
+              : {};
+          const fName = String(rawU.first_name || rawU.firstName || "").trim();
+          const lName = String(rawU.last_name || rawU.lastName || "").trim();
+          const full = String(rawU.full_name || rawU.fullName || "").trim();
+          const dName = String(
+            rawU.display_name || rawU.displayName || "",
+          ).trim();
+          const combined = [fName, lName].filter(Boolean).join(" ");
+
+          let resolved = userRow.name?.trim() || full || combined || dName;
+
+          if (isGenericPlaceholder(resolved) && userRow.email) {
+            const emailPrefix = userRow.email
+              .split("@")[0]
+              .replace(/[._-]+/g, " ")
+              .trim();
+            if (!isGenericPlaceholder(emailPrefix)) {
+              resolved = formatToTitleCase(emailPrefix);
+            }
           }
-          if (
-            userRow.image &&
-            typeof userRow.image === "string" &&
-            userRow.image.trim().length > 0
-          ) {
-            customerAvatar = userRow.image.trim();
+
+          if (resolved && !isGenericPlaceholder(resolved)) {
+            customerName = resolved;
+          }
+
+          const rawAvatar =
+            userRow.image?.trim() ||
+            String(
+              rawU.avatar_url || rawU.avatarUrl || rawU.avatar || "",
+            ).trim() ||
+            null;
+
+          if (rawAvatar) {
+            customerAvatar = rawAvatar;
           }
         }
 
         try {
           const profileResult = await db.execute(
-            sql`SELECT lga, city, state FROM profiles WHERE user_id = ${task.customerId} LIMIT 1`
+            sql`SELECT to_jsonb(profiles) as data FROM profiles WHERE user_id = ${task.customerId} OR id = ${task.customerId} LIMIT 1`,
           );
           const profileRows = extractRows(profileResult);
           if (profileRows.length > 0) {
-            const prof = profileRows[0];
-            if (prof.lga) customerLga = prof.lga as string;
-            if (prof.city) customerCity = prof.city as string;
-            if (prof.state) customerState = prof.state as string;
+            const prof = (profileRows[0].data || {}) as Record<string, unknown>;
+            if (prof.lga) customerLga = String(prof.lga);
+            if (prof.city) customerCity = String(prof.city);
+            if (prof.state) customerState = String(prof.state);
+
+            if (!customerName || isGenericPlaceholder(customerName)) {
+              const pfName = String(
+                prof.first_name || prof.firstName || "",
+              ).trim();
+              const plName = String(
+                prof.last_name || prof.lastName || "",
+              ).trim();
+              const pFull = String(
+                prof.full_name || prof.fullName || prof.name || "",
+              ).trim();
+              const pCombined = [pfName, plName].filter(Boolean).join(" ");
+              const candidate = pFull || pCombined;
+              if (candidate && !isGenericPlaceholder(candidate)) {
+                customerName = candidate;
+              }
+            }
+
+            if (!customerAvatar) {
+              const pImg = String(
+                prof.avatar_url ||
+                  prof.avatarUrl ||
+                  prof.image ||
+                  prof.avatar ||
+                  "",
+              ).trim();
+              if (pImg) customerAvatar = pImg;
+            }
           }
-        } catch {}
+        } catch {
+          // Non-fatal profile lookup error
+        }
       } catch (err) {
-        console.warn("Non-fatal user fetch error:", err);
+        console.warn("Non-fatal user fetch error in task detail:", err);
       }
     }
+
+    const finalCustomerName =
+      customerName ||
+      (!isGenericPlaceholder(directPosterName) ? directPosterName : null) ||
+      "Client Member";
 
     let category: {
       id: string;
@@ -552,14 +701,14 @@ async function getTaskDetails(id: string) {
     let offersCount = 0;
     try {
       const countResult = await db.execute(
-        sql`SELECT count(*)::int as count FROM task_applications WHERE task_id = ${id}`
+        sql`SELECT count(*)::int as count FROM task_applications WHERE task_id = ${id}`,
       );
       const rows = extractRows(countResult) as { count?: number }[];
       offersCount = Number(rows[0]?.count ?? 0);
     } catch {
       try {
         const fallbackCount = await db.execute(
-          sql`SELECT count(*)::int as count FROM applications WHERE task_id = ${id}`
+          sql`SELECT count(*)::int as count FROM applications WHERE task_id = ${id}`,
         );
         const rows = extractRows(fallbackCount) as { count?: number }[];
         offersCount = Number(rows[0]?.count ?? 0);
@@ -572,7 +721,7 @@ async function getTaskDetails(id: string) {
       ...task,
       customer: {
         id: task.customerId,
-        fullName: customerName,
+        fullName: finalCustomerName,
         avatarUrl: customerAvatar,
         createdAt: customerCreatedAt,
         lga: customerLga,
@@ -620,7 +769,14 @@ async function TaskDetailContent({
   }
 
   const currentUser = await getCurrentUser();
-  const isOwner = Boolean(currentUser?.id && currentUser.id === task.customerId);
+  const isOwner = Boolean(
+    currentUser?.id && task.customerId && currentUser.id === task.customerId,
+  );
+
+  // Fetch real progressive trust profile for this task's client
+  const clientTrust = task.customerId
+    ? await getClientTrustProfile(task.customerId)
+    : null;
 
   let relatedTasks: Array<{
     id: string;
@@ -637,19 +793,162 @@ async function TaskDetailContent({
     createdAt: Date;
     categoryName: string | null;
     categorySlug: string | null;
+    creatorName: string;
+    creatorImage: string | null;
+    creatorIsVerified: boolean;
+    customer: {
+      id: string | null;
+      name: string;
+      fullName: string;
+      avatarUrl: string | null;
+      image: string | null;
+    };
   }> = [];
 
   if (task.categoryId && UUID_REGEX.test(task.categoryId)) {
     try {
       const relRowsRaw = await db.execute(
-        sql`SELECT * FROM tasks
-            WHERE category_id = ${task.categoryId}
-              AND id != ${task.id}
+        sql`SELECT * FROM tasks 
+            WHERE category_id = ${task.categoryId} 
+              AND id != ${task.id} 
               AND (status IS NULL OR status::text = 'open' OR status::text = 'OPEN')
-            ORDER BY created_at DESC
-            LIMIT 4`
+            ORDER BY created_at DESC 
+            LIMIT 4`,
       );
       const rows = extractRows(relRowsRaw);
+
+      // Collect all poster IDs to batch-resolve names and avatars
+      const relPosterIds = Array.from(
+        new Set(
+          rows
+            .map((r) => extractPosterIdFromRow(r))
+            .filter((pid): pid is string => Boolean(pid && UUID_REGEX.test(pid))),
+        ),
+      );
+
+      const relUserMap = new Map<
+        string,
+        { name: string; image: string | null; isVerified: boolean }
+      >();
+
+      if (relPosterIds.length > 0) {
+        try {
+          const foundUsers = await db
+            .select({
+              id: users.id,
+              name: users.name,
+              email: users.email,
+              image: users.image,
+              rawUser: sql<Record<string, unknown> | null>`to_jsonb(users)`,
+            })
+            .from(users)
+            .where(inArray(users.id, relPosterIds));
+
+          for (const u of foundUsers) {
+            const rawU =
+              u.rawUser && typeof u.rawUser === "object" ? u.rawUser : {};
+            const fName = String(rawU.first_name || rawU.firstName || "").trim();
+            const lName = String(rawU.last_name || rawU.lastName || "").trim();
+            const full = String(rawU.full_name || rawU.fullName || "").trim();
+            const dName = String(
+              rawU.display_name || rawU.displayName || "",
+            ).trim();
+            const combined = [fName, lName].filter(Boolean).join(" ");
+
+            let resolvedName = u.name?.trim() || full || combined || dName;
+
+            if (isGenericPlaceholder(resolvedName) && u.email) {
+              const emailPrefix = u.email
+                .split("@")[0]
+                .replace(/[._-]+/g, " ")
+                .trim();
+              if (!isGenericPlaceholder(emailPrefix)) {
+                resolvedName = formatToTitleCase(emailPrefix);
+              }
+            }
+
+            const avatar =
+              u.image?.trim() ||
+              String(
+                rawU.avatar_url || rawU.avatarUrl || rawU.avatar || "",
+              ).trim() ||
+              null;
+
+            if (resolvedName && !isGenericPlaceholder(resolvedName)) {
+              relUserMap.set(u.id, {
+                name: resolvedName,
+                image: avatar,
+                isVerified: false,
+              });
+            }
+          }
+        } catch (err) {
+          console.warn("Non-fatal user lookup error in related tasks:", err);
+        }
+
+        // Query profiles to enrich names, avatars, and verification badges
+        try {
+          const profResults = await db.execute(
+            sql`SELECT to_jsonb(profiles) as data FROM profiles WHERE user_id = ANY(${relPosterIds}::uuid[]) OR id = ANY(${relPosterIds}::uuid[])`,
+          );
+          const profRows = extractRows(profResults);
+          for (const pr of profRows) {
+            const prof = (pr.data || {}) as Record<string, unknown>;
+            const uid = String(prof.user_id || prof.userId || prof.id || "");
+            if (!uid) continue;
+
+            const pfName = String(prof.first_name || prof.firstName || "").trim();
+            const plName = String(prof.last_name || prof.lastName || "").trim();
+            const pFull = String(
+              prof.full_name || prof.fullName || prof.name || "",
+            ).trim();
+            const pCombined = [pfName, plName].filter(Boolean).join(" ");
+            const candidate = pFull || pCombined;
+
+            const pImg = String(
+              prof.avatar_url ||
+                prof.avatarUrl ||
+                prof.image ||
+                prof.avatar ||
+                "",
+            ).trim();
+
+            const isVerified = Boolean(
+              prof.is_verified ||
+                prof.isVerified ||
+                prof.id_verified ||
+                prof.idVerified,
+            );
+
+            const existing = relUserMap.get(uid);
+            if (!existing) {
+              if (candidate && !isGenericPlaceholder(candidate)) {
+                relUserMap.set(uid, {
+                  name: candidate,
+                  image: pImg || null,
+                  isVerified,
+                });
+              }
+            } else {
+              if (
+                isGenericPlaceholder(existing.name) &&
+                candidate &&
+                !isGenericPlaceholder(candidate)
+              ) {
+                existing.name = candidate;
+              }
+              if (!existing.image && pImg) {
+                existing.image = pImg;
+              }
+              if (isVerified) {
+                existing.isVerified = true;
+              }
+            }
+          }
+        } catch {
+          // Non-fatal profile lookup error
+        }
+      }
 
       relatedTasks = rows.map((r) => {
         const rawRelMedia = [
@@ -667,14 +966,49 @@ async function TaskDetailContent({
         const relLga = (r.lga ?? r.suburb ?? r.area ?? null) as string | null;
         const relCity = (r.city ?? null) as string | null;
         const relState = (r.state ?? null) as string | null;
-        const relLocType = (r.location_type ?? r.locationType ?? null) as string | null;
+        const relLocType = (r.location_type ?? r.locationType ?? null) as
+          | string
+          | null;
 
         const resolvedCardLocation = resolveDisplayLocation(
           relLga,
           relCity,
           relState,
-          relLocType
+          relLocType,
         );
+
+        const posterId = extractPosterIdFromRow(r);
+        const directPosterName = (r.customer_name ??
+          r.customerName ??
+          r.client_name ??
+          r.clientName ??
+          r.creator_name ??
+          r.creatorName ??
+          r.poster_name ??
+          r.posterName ??
+          r.user_name ??
+          r.userName ??
+          null) as string | null;
+
+        const directPosterImage = (r.customer_image ??
+          r.customerImage ??
+          r.customer_avatar ??
+          r.client_image ??
+          r.clientImage ??
+          r.client_avatar ??
+          r.creator_image ??
+          r.creatorImage ??
+          r.poster_image ??
+          r.user_image ??
+          null) as string | null;
+
+        const userInfo = posterId ? relUserMap.get(posterId) : null;
+        const creatorName =
+          userInfo?.name ||
+          (!isGenericPlaceholder(directPosterName) ? directPosterName : null) ||
+          "Client Member";
+        const creatorImage = userInfo?.image || directPosterImage || null;
+        const creatorIsVerified = userInfo?.isVerified ?? false;
 
         return {
           id: String(r.id),
@@ -707,6 +1041,16 @@ async function TaskDetailContent({
             : new Date(),
           categoryName: task.category?.name ?? null,
           categorySlug: task.category?.slug ?? null,
+          creatorName,
+          creatorImage,
+          creatorIsVerified,
+          customer: {
+            id: posterId,
+            name: creatorName,
+            fullName: creatorName,
+            avatarUrl: creatorImage,
+            image: creatorImage,
+          },
         };
       });
     } catch {
@@ -731,7 +1075,7 @@ async function TaskDetailContent({
     task.lga,
     task.city,
     task.state,
-    task.locationType
+    task.locationType,
   );
 
   const now = new Date();
@@ -810,6 +1154,7 @@ async function TaskDetailContent({
                 {task.title}
               </h1>
 
+              {/* Client Header Info with Dynamic Verification Badge */}
               <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-600 dark:border-navy-800 dark:text-slate-300">
                 <div className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-emerald-100 font-bold text-xs text-emerald-800 shadow-2xs dark:border-navy-700 dark:bg-emerald-950 dark:text-emerald-300">
                   {task.customer.avatarUrl ? (
@@ -820,16 +1165,23 @@ async function TaskDetailContent({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <span>{task.customer.fullName.charAt(0).toUpperCase()}</span>
+                    <span>
+                      {(task.customer.fullName || "M").charAt(0).toUpperCase()}
+                    </span>
                   )}
                 </div>
                 <span>Posted by</span>
                 <span className="font-bold text-slate-900 dark:text-white">
                   {task.customer.fullName}
                 </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Verified Client
-                </span>
+
+                <ClientTrustBadge
+                  trustTier={clientTrust?.trustTier ?? "new"}
+                  totalTasksPosted={clientTrust?.totalTasksPosted}
+                  totalSpentNgn={clientTrust?.totalSpentNgn}
+                  size="sm"
+                  showStats={false}
+                />
               </div>
             </div>
 
@@ -862,7 +1214,8 @@ async function TaskDetailContent({
                   <span>Pipeline</span>
                 </div>
                 <p className="mt-1 text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                  {task.offersCount} {task.offersCount === 1 ? "Offer" : "Offers"}
+                  {task.offersCount}{" "}
+                  {task.offersCount === 1 ? "Offer" : "Offers"}
                 </p>
               </div>
 
@@ -899,7 +1252,6 @@ async function TaskDetailContent({
                 </div>
               )}
 
-              {/* Render Attached Customer Media (Photos & Videos) */}
               {task.mediaUrls && task.mediaUrls.length > 0 && (
                 <div className="border-t border-slate-100 pt-4 dark:border-navy-800">
                   <TaskMediaGallery mediaUrls={task.mediaUrls} />
@@ -939,12 +1291,39 @@ async function TaskDetailContent({
                         mediaUrls={relTask.mediaUrls}
                         images={relTask.mediaUrls}
                         categoryName={relTask.categoryName}
+                        creatorName={relTask.creatorName}
+                        creatorImage={relTask.creatorImage}
+                        creatorIsVerified={relTask.creatorIsVerified}
+                        client={{
+                          id: relTask.customer.id ?? undefined,
+                          name: relTask.creatorName,
+                          fullName: relTask.creatorName,
+                          image: relTask.creatorImage ?? undefined,
+                          avatarUrl: relTask.creatorImage ?? undefined,
+                          isVerified: relTask.creatorIsVerified,
+                        }}
+                        Client={{
+                          name: relTask.creatorName,
+                          fullName: relTask.creatorName,
+                          image: relTask.creatorImage ?? undefined,
+                        }}
+                        customer={relTask.customer}
                         task={{
                           id: relTask.id,
                           title: relTask.title,
                           description: relTask.description,
                           mediaUrls: relTask.mediaUrls,
                           images: relTask.mediaUrls,
+                          client: {
+                            name: relTask.creatorName,
+                            fullName: relTask.creatorName,
+                            image: relTask.creatorImage ?? undefined,
+                            avatarUrl: relTask.creatorImage ?? undefined,
+                            isVerified: relTask.creatorIsVerified,
+                          },
+                          creatorName: relTask.creatorName,
+                          creatorImage: relTask.creatorImage,
+                          customer: relTask.customer,
                         }}
                       />
                     </div>
@@ -955,9 +1334,10 @@ async function TaskDetailContent({
           </div>
 
           <aside className="space-y-4 lg:col-span-4 lg:sticky lg:top-16">
+            {/* Client Budget Card */}
             <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Customer Budget
+                Client Budget
               </span>
 
               <div className="mt-1.5">
@@ -986,7 +1366,7 @@ async function TaskDetailContent({
                       className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-800 transition-all hover:bg-slate-100 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-200 cursor-pointer"
                     >
                       <LayoutDashboard className="h-3.5 w-3.5" />
-                      Customer Dashboard
+                      Client Dashboard
                     </Link>
                   </div>
                 ) : (
@@ -1006,12 +1386,13 @@ async function TaskDetailContent({
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200/80 bg-white p-4.5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
+            {/* About the Client Card */}
+            <div className="rounded-xl border border-slate-200/80 bg-white p-4.5 shadow-xs dark:border-navy-800 dark:bg-navy-900 space-y-3">
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 About the Client
               </h3>
 
-              <div className="mt-3 flex items-center gap-3">
+              <div className="flex items-center gap-3">
                 <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-emerald-100 font-bold text-base text-emerald-800 shadow-2xs dark:border-navy-700 dark:bg-emerald-950 dark:text-emerald-200">
                   {task.customer.avatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -1021,39 +1402,80 @@ async function TaskDetailContent({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <span>{task.customer.fullName.charAt(0).toUpperCase()}</span>
+                    <span>
+                      {(task.customer.fullName || "M").charAt(0).toUpperCase()}
+                    </span>
                   )}
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1">
-                    <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                      {task.customer.fullName}
-                    </p>
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                  </div>
+                  <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                    {task.customer.fullName}
+                  </p>
                   <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                     Member since {format(safeMemberDate, "MMMM yyyy")}
                   </p>
                 </div>
               </div>
 
-              <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-xs dark:border-navy-800">
+              {/* Dynamic Trust Badge with stats */}
+              <div className="pt-0.5">
+                <ClientTrustBadge
+                  trustTier={clientTrust?.trustTier ?? "new"}
+                  totalTasksPosted={clientTrust?.totalTasksPosted}
+                  totalSpentNgn={clientTrust?.totalSpentNgn}
+                  size="md"
+                  showStats={true}
+                />
+              </div>
+
+              {/* Breakdown Checklist */}
+              <div className="space-y-2 border-t border-slate-100 pt-3 text-xs dark:border-navy-800">
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                  <span className="font-medium">Identity Verification</span>
-                  <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                    Verified
+                  <span className="font-medium flex items-center gap-1.5">
+                    <CreditCard className="w-3.5 h-3.5 text-slate-400" />
+                    Escrow Funding
                   </span>
+                  {clientTrust?.isPaymentVerified ? (
+                    <span className="font-bold text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1 text-[11px]">
+                      <CheckCircle2 className="w-3 h-3" /> Funded Tasks
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-medium text-slate-500">
+                      Funded on Offer
+                    </span>
+                  )}
                 </div>
+
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                  <span className="font-medium">Location</span>
-                  <span className="font-bold text-slate-900 capitalize dark:text-white">
+                  <span className="font-medium flex items-center gap-1.5">
+                    <PhoneCall className="w-3.5 h-3.5 text-slate-400" />
+                    Phone Contact
+                  </span>
+                  {clientTrust?.isPhoneVerified ? (
+                    <span className="font-bold text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1 text-[11px]">
+                      <CheckCircle2 className="w-3 h-3" /> Verified
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-medium text-slate-500">
+                      Not Added
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                  <span className="font-medium flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                    Location
+                  </span>
+                  <span className="font-bold text-slate-900 capitalize dark:text-white truncate max-w-35 text-right text-[11px]">
                     {clientLocationLabel}
                   </span>
                 </div>
               </div>
             </div>
 
+            {/* Escrow Reassurance Shield */}
             <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs space-y-1 text-xs dark:border-navy-800 dark:bg-navy-900">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
                 <ShieldAlert className="h-3.5 w-3.5 text-amber-500" />
@@ -1061,7 +1483,7 @@ async function TaskDetailContent({
               </div>
               <p className="leading-relaxed text-[11px] font-medium text-slate-600 dark:text-slate-300">
                 Never accept off-platform payments or cash before job completion. 
-                Task funds are securely held in escrow until you verify the work.
+                Task funds are securely held in Paystack escrow until you verify the work.
               </p>
             </div>
           </aside>

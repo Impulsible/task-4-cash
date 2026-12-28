@@ -138,7 +138,7 @@ export async function createBidAction(formData: FormData): Promise<BidActionResu
     const task = toRows(taskRes)[0];
     if (!task) return { success: false, error: "This task no longer exists." };
     if (task.status !== "open") return { success: false, error: "This task is no longer accepting quotes." };
-    if (String(task.customer_id) === user.id) {
+    if (String(task.Client_id) === user.id) {
       return { success: false, error: "You cannot quote on your own task." };
     }
 
@@ -189,7 +189,7 @@ export async function createBidAction(formData: FormData): Promise<BidActionResu
     );
 
     revalidatePath(`/tasks/${taskId}`);
-    return { success: true, bidId, offerId: bidId, message: "Your quote has been sent to the customer!" };
+    return { success: true, bidId, offerId: bidId, message: "Your quote has been sent to the Client!" };
   } catch (err: unknown) {
     console.error("[createBidAction Error]:", err);
     const msg = err instanceof Error ? err.message : "Failed to submit quote.";

@@ -1,14 +1,21 @@
-/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
 import * as React from "react";
 
-export function CurrentYear({ fallback = 2025 }: { fallback?: number }) {
-  const [year, setYear] = React.useState<number>(fallback);
+function subscribe() {
+  return () => {};
+}
 
-  React.useEffect(() => {
-    setYear(new Date().getFullYear());
-  }, []);
+function getClientYear() {
+  return new Date().getFullYear();
+}
+
+export function CurrentYear({ fallback = 2026 }: { fallback?: number }) {
+  const year = React.useSyncExternalStore(
+    subscribe,
+    getClientYear,
+    () => fallback
+  );
 
   return <span suppressHydrationWarning>{year}</span>;
 }

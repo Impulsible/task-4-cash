@@ -1,29 +1,92 @@
-﻿import { Suspense } from 'react';
-import { notFound, redirect } from 'next/navigation';
-import Link from 'next/link';
-import { db } from '@/db';
-import { tasks, applications, users, profiles } from '@/db/schema';
-import { eq } from 'drizzle-orm';
-import { getCurrentUser } from '@/lib/auth/session';
-import { ApplicantCard } from '@/components/shared/applicant-card';
-import { ArrowLeft, Users } from 'lucide-react';
+﻿import { Suspense } from "react";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { eq, desc, sql } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  tasks,
+  applications,
+  profiles,
+  taskerProfiles,
+  users,
+} from "@/db/schema";
+import { getCurrentUser } from "@/lib/auth/session";
+import {
+  ApplicantCard,
+  type ApplicantData,
+} from "@/components/shared/applicant-card";
+import { Badge } from "@/components/ui/badge";
+import {
+  ArrowLeft,
+  Calendar,
+  Clock,
+  MapPin,
+  Users,
+  ShieldCheck,
+  CheckCircle2,
+} from "lucide-react";
 
-export const metadata = {
-  title: 'Task Applicants — Task 4 Cash',
-  description: 'Review artisan quotes and proposals for your task.',
-};
+interface ApplicantsPageProps {
+  params: Promise<{ id: string }>;
+}
 
-async function getTaskAndApplicants(taskId: string, customerId: string) {
+function formatTaskBudget(minVal: string | null, maxVal: string | null) {
+  const min = minVal ? Number(minVal) : null;
+  const max = maxVal ? Number(maxVal) : null;
+
+  if (min && max) {
+    if (min === max) return `₦${min.toLocaleString()}`;
+    return `₦${min.toLocaleString()} - ₦${max.toLocaleString()}`;
+  }
+  if (min) return `₦${min.toLocaleString()}`;
+  if (max) return `₦${max.toLocaleString()}`;
+  return "Negotiable";
+}
+
+function ApplicantsSkeleton() {
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 animate-pulse space-y-6">
+      <div className="h-4 w-32 rounded bg-slate-200 dark:bg-slate-800" />
+      <div className="h-40 rounded-xl bg-slate-200 dark:bg-slate-800" />
+      <div className="h-12 rounded-lg bg-slate-200 dark:bg-slate-800" />
+      <div className="space-y-4 pt-4">
+        <div className="h-6 w-48 rounded bg-slate-200 dark:bg-slate-800" />
+        <div className="h-32 rounded-xl bg-slate-200 dark:bg-slate-800" />
+        <div className="h-32 rounded-xl bg-slate-200 dark:bg-slate-800" />
+      </div>
+    </div>
+  );
+}
+
+async function ApplicantsContent({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id: taskId } = await params;
+  const user = await getCurrentUser();
+
+  if (!user) {
+    redirect(
+      `/login?callbackUrl=${encodeURIComponent(`/my-tasks/${taskId}/applicants`)}`,
+    );
+  }
+
   const [task] = await db
     .select()
     .from(tasks)
     .where(eq(tasks.id, taskId))
     .limit(1);
 
-  if (!task || task.customerId !== customerId) {
-    return null;
+  if (!task) {
+    notFound();
   }
 
+  if (task.customerId !== user.id) {
+    redirect("/dashboard");
+  }
+
+  // 1. Fetch real applicant data joining users, profiles, and taskerProfiles
   const rawApplicants = await db
     .select({
       id: applications.id,
@@ -31,135 +94,256 @@ async function getTaskAndApplicants(taskId: string, customerId: string) {
       taskerId: applications.taskerId,
       proposedPrice: applications.proposedPrice,
       currency: applications.currency,
-      estimatedDuration: applications.estimatedDuration,
       proposal: applications.proposal,
+      estimatedDuration: applications.estimatedDuration,
       status: applications.status,
       createdAt: applications.createdAt,
-      taskerName: users.name,
-      taskerImage: users.image,
-      taskerCompletedTasks: profiles.completedTasksCount,
+      // User data
+      taskerName: sql<string>`coalesce(${users.name}, 'Tasker')`,
+      taskerAvatar: users.image,
+      // Profile data
+      taskerCity: profiles.city,
+      taskerState: profiles.state,
+      taskerBio: profiles.bio,
+      skills: profiles.skills,
+      averageRating: profiles.averageRating,
+      totalReviews: profiles.totalReviews,
+      completedTasksCount: profiles.completedTasksCount,
+      // Tasker Profile data
+      headline: taskerProfiles.headline,
+      hourlyRate: taskerProfiles.hourlyRate,
+      isVerified: taskerProfiles.isVerified,
     })
     .from(applications)
     .leftJoin(users, eq(applications.taskerId, users.id))
     .leftJoin(profiles, eq(applications.taskerId, profiles.userId))
-    .where(eq(applications.taskId, taskId));
+    .leftJoin(taskerProfiles, eq(applications.taskerId, taskerProfiles.userId))
+    .where(eq(applications.taskId, taskId))
+    .orderBy(desc(applications.createdAt));
 
-  const applicantsList = rawApplicants.map((a) => ({
-    id: a.id,
-    taskId: a.taskId,
-    taskerId: a.taskerId,
-    proposedPrice: a.proposedPrice,
-    currency: a.currency ?? 'NGN',
-    proposal: a.proposal ?? '',
-    estimatedDuration: a.estimatedDuration,
-    status: a.status,
-    createdAt: a.createdAt,
-    taskerName: a.taskerName ?? 'Verified Artisan',
-    taskerRating: '5.0',
-    taskerTotalReviews: 0,
-    taskerCompletedTasks: a.taskerCompletedTasks ?? 0,
-    taskerSkills: null,
+  // 2. Map dynamically without hardcoded ratings or fake flags
+  const applicants: ApplicantData[] = rawApplicants.map((app) => ({
+    id: app.id,
+    taskId: app.taskId,
+    taskerId: app.taskerId,
+    taskerName: app.taskerName || "Tasker",
+    taskerImage: app.taskerAvatar,
+    proposedPrice: Number(app.proposedPrice) || 0,
+    currency: app.currency || "NGN",
+    proposal: app.proposal,
+    estimatedDuration: app.estimatedDuration,
+    status: app.status as ApplicantData["status"],
+    createdAt: app.createdAt,
+    tasker: {
+      userId: app.taskerId,
+      name: app.taskerName || "Tasker",
+      avatarUrl: app.taskerAvatar,
+      city: app.taskerCity,
+      state: app.taskerState || "Lagos",
+      lga: app.taskerCity,
+      bio: app.taskerBio,
+      headline: app.headline,
+      hourlyRate: app.hourlyRate ? Number(app.hourlyRate) : null,
+      averageRating:
+        app.averageRating != null ? Number(app.averageRating) : null,
+      totalReviews: app.totalReviews != null ? Number(app.totalReviews) : 0,
+      completedTasksCount:
+        app.completedTasksCount != null ? Number(app.completedTasksCount) : 0,
+      isVerified: Boolean(app.isVerified), // Only true if Admin verified
+      skills: app.skills || [],
+    },
   }));
 
-  return { task, applicantsList };
-}
+  const pendingApplicants = applicants.filter((a) => a.status === "pending");
+  const acceptedApplicant = applicants.find((a) => a.status === "accepted");
+  const otherApplicants = applicants.filter(
+    (a) => a.status !== "pending" && a.status !== "accepted",
+  );
 
-async function TaskApplicantsContent({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const user = await getCurrentUser();
-  if (!user || !user.id) {
-    redirect('/login?redirect=/dashboard');
-  }
-
-  const { id } = await params;
-  const result = await getTaskAndApplicants(id, user.id);
-
-  if (!result) {
-    notFound();
-  }
-
-  const { task, applicantsList } = result;
-
-  const normalizedTask = {
-    id: task.id,
-    title: task.title,
-    description: task.description,
-    status: task.status,
-    budgetMin: task.budgetMin ? Number(task.budgetMin) : null,
-    budgetMax: task.budgetMax ? Number(task.budgetMax) : null,
-    currency: 'NGN',
-  };
+  const budgetDisplay = formatTaskBudget(task.budgetMin, task.budgetMax);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-6 flex items-center justify-between">
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
+      {/* Breadcrumb Navigation */}
+      <nav aria-label="Breadcrumb" className="mb-4">
+        <Link
+          href={`/my-tasks/${taskId}`}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 transition-colors"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to task details
+        </Link>
+      </nav>
+
+      {/* Task Summary Banner */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs mb-8">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <Badge
+                variant="outline"
+                className="capitalize text-xs font-medium"
+              >
+                {(task.categoryId || "General Task").replace(/_/g, " ")}
+              </Badge>
+              <Badge
+                variant={
+                  task.status === "assigned"
+                    ? "default"
+                    : task.status === "open"
+                      ? "secondary"
+                      : "outline"
+                }
+                className="capitalize text-xs"
+              >
+                {task.status.replace(/_/g, " ")}
+              </Badge>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              {task.title}
+            </h1>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 border-t border-slate-100 dark:border-slate-800 pt-3 md:border-t-0 md:pt-0">
+            <div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Budget
+              </p>
+              <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                {budgetDisplay}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 dark:border-slate-800 pt-3 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-1.5">
+            <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>
+              {task.locationType === "online"
+                ? "Remote / Online"
+                : `${task.lga ? `${task.lga}, ` : ""}${task.state || "Nigeria"}`}
+            </span>
+          </div>
+          {task.dueDate && (
+            <div className="flex items-center gap-1.5">
+              <Calendar className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>
+                Due:{" "}
+                {new Date(task.dueDate).toLocaleDateString("en-NG", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })}
+              </span>
+            </div>
+          )}
+          <div className="flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>
+              Posted:{" "}
+              {new Date(task.createdAt).toLocaleDateString("en-NG", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Escrow Guarantee Pill */}
+      <div className="mb-6 flex items-center gap-3 rounded-lg border border-emerald-500/20 bg-emerald-50 dark:bg-emerald-950/40 p-3.5 text-xs text-slate-800 dark:text-slate-200">
+        <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
         <div>
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to Dashboard</span>
-          </Link>
-          <h1 className="mt-2 font-heading text-2xl font-bold text-slate-900 dark:text-white">
-            Applicants for: {task.title}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            {applicantsList.length}{' '}
-            {applicantsList.length === 1 ? 'artisan has' : 'artisans have'} applied
-            for this task.
-          </p>
+          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+            Escrow Protection:
+          </span>{" "}
+          When you accept a quote, your funds are secured in escrow until you
+          verify the completed task. The tasker does not receive payment
+          upfront.
         </div>
       </div>
 
-      {applicantsList.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-navy-800 dark:bg-navy-900">
-          <Users className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600" />
-          <p className="mt-3 text-base font-semibold text-slate-700 dark:text-slate-200">
-            No applications received yet
-          </p>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Verified Lagos artisans will appear here once they submit their quotes.
-          </p>
+      {/* Applicants Section */}
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Users className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+              Tasker Offers ({applicants.length})
+            </h2>
+          </div>
         </div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {applicantsList.map((a) => (
-            <ApplicantCard key={a.id} application={a} task={normalizedTask} />
-          ))}
-        </div>
-      )}
+
+        {/* Accepted / Assigned Tasker Banner */}
+        {acceptedApplicant && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="h-4 w-4" />
+              <span>Accepted Quote</span>
+            </div>
+            <ApplicantCard
+              applicant={acceptedApplicant}
+              taskTitle={task.title}
+            />
+          </div>
+        )}
+
+        {/* Pending Applicants */}
+        {pendingApplicants.length > 0 ? (
+          <div className="space-y-4">
+            {pendingApplicants.map((applicant) => (
+              <ApplicantCard
+                key={applicant.id}
+                applicant={applicant}
+                taskTitle={task.title}
+              />
+            ))}
+          </div>
+        ) : (
+          !acceptedApplicant && (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 py-12 px-4 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 mb-3">
+                <Users className="h-6 w-6" />
+              </div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                No active proposals yet
+              </h3>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-sm">
+                Verified taskers are reviewing your task. You will be notified
+                as soon as proposals and quotes are submitted.
+              </p>
+            </div>
+          )
+        )}
+
+        {/* Other / Rejected / Withdrawn Applicants */}
+        {otherApplicants.length > 0 && (
+          <div className="pt-6 border-t border-slate-200 dark:border-slate-800">
+            <h3 className="text-xs font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-3">
+              Declined or Inactive Offers ({otherApplicants.length})
+            </h3>
+            <div className="space-y-3 opacity-75">
+              {otherApplicants.map((applicant) => (
+                <ApplicantCard
+                  key={applicant.id}
+                  applicant={applicant}
+                  taskTitle={task.title}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-function TaskApplicantsSkeleton() {
+export default function ApplicantsPage({ params }: ApplicantsPageProps) {
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-6">
-        <div className="h-4 w-28 animate-pulse rounded bg-slate-200 dark:bg-navy-800" />
-        <div className="mt-3 h-8 w-1/2 animate-pulse rounded bg-slate-200 dark:bg-navy-800" />
-        <div className="mt-2 h-4 w-1/3 animate-pulse rounded bg-slate-100 dark:bg-navy-800/60" />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="h-44 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs animate-pulse dark:border-navy-800 dark:bg-navy-900" />
-        <div className="h-44 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs animate-pulse dark:border-navy-800 dark:bg-navy-900" />
-      </div>
-    </div>
-  );
-}
-
-export default function TaskApplicantsPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  return (
-    <Suspense fallback={<TaskApplicantsSkeleton />}>
-      <TaskApplicantsContent params={params} />
+    <Suspense fallback={<ApplicantsSkeleton />}>
+      <ApplicantsContent params={params} />
     </Suspense>
   );
 }

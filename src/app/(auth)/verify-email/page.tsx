@@ -24,7 +24,9 @@ function VerifyEmailContent() {
   const userId = searchParams.get("userId");
   const sent = searchParams.get("sent");
 
-  const [status, setStatus] = useState<"idle" | "verifying" | "success" | "error">("idle");
+  const [status, setStatus] = useState<
+    "idle" | "verifying" | "success" | "error"
+  >("idle");
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -38,10 +40,16 @@ function VerifyEmailContent() {
     verifyEmailAction(formData).then((result) => {
       if (result.success) {
         setStatus("success");
-        setMessage(result.message || "Your email address has been verified successfully.");
+        setMessage(
+          result.message ||
+            "Your email address has been verified successfully.",
+        );
       } else {
         setStatus("error");
-        setMessage(result.error || "Unable to verify email address. The link may have expired.");
+        setMessage(
+          result.error ||
+            "Unable to verify email address. The link may have expired.",
+        );
       }
     });
   }, [token, userId]);
@@ -63,7 +71,9 @@ function VerifyEmailContent() {
           Check your inbox
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-navy-600 dark:text-navy-400">
-          We have sent a verification link to your email address. Please click the link to activate your account and start posting or accepting tasks.
+          We have sent a verification link to your email address. Please click
+          the link to activate your account and start posting or accepting
+          tasks.
         </p>
 
         <div className="mt-8 space-y-3">
@@ -91,7 +101,8 @@ function VerifyEmailContent() {
           Verifying your email...
         </h1>
         <p className="mt-2 text-sm text-navy-600 dark:text-navy-400">
-          Please wait while we validate your activation token with the Task 4 Cash security vault.
+          Please wait while we validate your activation token with the Task 4
+          Cash security vault.
         </p>
       </div>
     );
@@ -109,7 +120,8 @@ function VerifyEmailContent() {
           Email Verified!
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-navy-600 dark:text-navy-400">
-          {message} Your account is fully active and protected by the Task 4 Cash Escrow Vault.
+          {message} Your account is fully active and protected by the Task 4
+          Cash Escrow Vault.
         </p>
 
         <div className="mt-8">

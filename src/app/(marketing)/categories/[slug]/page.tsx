@@ -1,14 +1,14 @@
-﻿import { Suspense } from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
-import { notFound } from 'next/navigation';
-import { cacheLife, cacheTag } from 'next/cache';
-import type { Metadata } from 'next';
-import { db } from '@/db';
-import { categories, tasks } from '@/db/schema';
-import { eq, and, desc } from 'drizzle-orm';
-import { formatMoney } from '@/lib/payments/money';
-import { getCategoryConfig } from '@/config/marketplace-catalog';
+﻿import { Suspense } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { notFound } from "next/navigation";
+import { cacheLife, cacheTag } from "next/cache";
+import type { Metadata } from "next";
+import { db } from "@/db";
+import { categories, tasks } from "@/db/schema";
+import { eq, and, desc } from "drizzle-orm";
+import { formatMoney } from "@/lib/payments/money";
+import { getCategoryConfig } from "@/config/marketplace-catalog";
 import {
   ShieldCheck,
   ShieldAlert,
@@ -21,22 +21,22 @@ import {
   Zap,
   FolderOpen,
   HelpCircle,
-} from 'lucide-react';
+} from "lucide-react";
 
 /* ─── Canonical Lagos Categories Fallback & Static Params ─── */
 const CANONICAL_CATEGORY_SLUGS = [
-  'home-cleaning',
-  'ac-repair-installation',
-  'electrical-wiring',
-  'plumbing-drainage',
-  'generator-repair-solar',
-  'carpentry-furniture',
-  'painting-masonry',
-  'dispatch-errands',
-  'laundry-dry-cleaning',
-  'moving-relocation',
-  'auto-mechanic-towing',
-  'tech-cctv-installation',
+  "home-cleaning",
+  "ac-repair-installation",
+  "electrical-wiring",
+  "plumbing-drainage",
+  "generator-repair-solar",
+  "carpentry-furniture",
+  "painting-masonry",
+  "dispatch-errands",
+  "laundry-dry-cleaning",
+  "moving-relocation",
+  "auto-mechanic-towing",
+  "tech-cctv-installation",
 ] as const;
 
 interface CategoryFallback {
@@ -46,76 +46,76 @@ interface CategoryFallback {
 }
 
 const CANONICAL_CATEGORIES: Record<string, CategoryFallback> = {
-  'home-cleaning': {
-    name: 'Home & Office Cleaning',
+  "home-cleaning": {
+    name: "Home & Office Cleaning",
     description:
-      'Deep residential cleaning, post-construction cleanup, fumigation, and weekly office janitorial services across Lagos.',
+      "Deep residential cleaning, post-construction cleanup, fumigation, and weekly office janitorial services across Lagos.",
     isHighRisk: false,
   },
-  'ac-repair-installation': {
-    name: 'AC Repair & Servicing',
+  "ac-repair-installation": {
+    name: "AC Repair & Servicing",
     description:
-      'Inverter AC diagnostics, refrigerant gas refilling, split unit installation, and routine maintenance.',
+      "Inverter AC diagnostics, refrigerant gas refilling, split unit installation, and routine maintenance.",
     isHighRisk: true,
   },
-  'electrical-wiring': {
-    name: 'Electrical & Inverter Wiring',
+  "electrical-wiring": {
+    name: "Electrical & Inverter Wiring",
     description:
-      'Certified residential rewiring, distribution board repairs, changeover switch setup, and solar inverter integration.',
+      "Certified residential rewiring, distribution board repairs, changeover switch setup, and solar inverter integration.",
     isHighRisk: true,
   },
-  'plumbing-drainage': {
-    name: 'Plumbing & Water Systems',
+  "plumbing-drainage": {
+    name: "Plumbing & Water Systems",
     description:
-      'Water pump installation, overhead tank piping, leak detection, drainage clearing, and bathroom fixture fitting.',
+      "Water pump installation, overhead tank piping, leak detection, drainage clearing, and bathroom fixture fitting.",
     isHighRisk: true,
   },
-  'generator-repair-solar': {
-    name: 'Generator & Solar Maintenance',
+  "generator-repair-solar": {
+    name: "Generator & Solar Maintenance",
     description:
-      'Diesel and petrol generator overhauling, soundproof servicing, solar panel array mounting, and battery bank maintenance.',
+      "Diesel and petrol generator overhauling, soundproof servicing, solar panel array mounting, and battery bank maintenance.",
     isHighRisk: true,
   },
-  'carpentry-furniture': {
-    name: 'Carpentry & Woodwork',
+  "carpentry-furniture": {
+    name: "Carpentry & Woodwork",
     description:
-      'Custom kitchen cabinets, wardrobe construction, door hanging, wooden bed repairs, and bespoke Lagos woodwork.',
+      "Custom kitchen cabinets, wardrobe construction, door hanging, wooden bed repairs, and bespoke Lagos woodwork.",
     isHighRisk: false,
   },
-  'painting-masonry': {
-    name: 'Painting & POP Ceiling',
+  "painting-masonry": {
+    name: "Painting & POP Ceiling",
     description:
-      'Interior and exterior wall painting, screeding, POP ceiling casting, tile laying, and masonry restoration.',
+      "Interior and exterior wall painting, screeding, POP ceiling casting, tile laying, and masonry restoration.",
     isHighRisk: false,
   },
-  'dispatch-errands': {
-    name: 'Dispatch Riders & Errands',
+  "dispatch-errands": {
+    name: "Dispatch Riders & Errands",
     description:
-      'Same-day parcel delivery, grocery market sourcing, document drops, and logistics across Island and Mainland.',
+      "Same-day parcel delivery, grocery market sourcing, document drops, and logistics across Island and Mainland.",
     isHighRisk: false,
   },
-  'laundry-dry-cleaning': {
-    name: 'Laundry & Dry Cleaning',
+  "laundry-dry-cleaning": {
+    name: "Laundry & Dry Cleaning",
     description:
-      'Wash, dry, press, stain removal, and bulk linen laundry with scheduled doorstep pickup and drop-off.',
+      "Wash, dry, press, stain removal, and bulk linen laundry with scheduled doorstep pickup and drop-off.",
     isHighRisk: false,
   },
-  'moving-relocation': {
-    name: 'Relocation & Heavy Lifting',
+  "moving-relocation": {
+    name: "Relocation & Heavy Lifting",
     description:
-      'Apartment moving, office relocation, furniture dismantling, loading vans, and careful packing assistance.',
+      "Apartment moving, office relocation, furniture dismantling, loading vans, and careful packing assistance.",
     isHighRisk: false,
   },
-  'auto-mechanic-towing': {
-    name: 'Auto Mechanic & Towing',
+  "auto-mechanic-towing": {
+    name: "Auto Mechanic & Towing",
     description:
-      'Mobile engine diagnostics, brake replacement, electrical troubleshooting, and emergency breakdown towing in Lagos.',
+      "Mobile engine diagnostics, brake replacement, electrical troubleshooting, and emergency breakdown towing in Lagos.",
     isHighRisk: true,
   },
-  'tech-cctv-installation': {
-    name: 'Tech & CCTV Installation',
+  "tech-cctv-installation": {
+    name: "Tech & CCTV Installation",
     description:
-      'Smart security camera mounting, Starlink/Wi-Fi router setup, TV wall mounting, and biometric access control.',
+      "Smart security camera mounting, Starlink/Wi-Fi router setup, TV wall mounting, and biometric access control.",
     isHighRisk: true,
   },
 };
@@ -126,15 +126,15 @@ const CANONICAL_CATEGORIES: Record<string, CategoryFallback> = {
 function formatTaskBudget(
   minVal?: string | number | null,
   maxVal?: string | number | null,
-  currency = 'NGN'
+  currency = "NGN",
 ): string {
-  const min = minVal != null && minVal !== '' ? Number(minVal) : null;
-  const max = maxVal != null && maxVal !== '' ? Number(maxVal) : null;
+  const min = minVal != null && minVal !== "" ? Number(minVal) : null;
+  const max = maxVal != null && maxVal !== "" ? Number(maxVal) : null;
 
   const validMin = min != null && !Number.isNaN(min) ? min : null;
   const validMax = max != null && !Number.isNaN(max) ? max : null;
 
-  if (validMin == null && validMax == null) return 'Open to quotes';
+  if (validMin == null && validMax == null) return "Open to quotes";
 
   if (validMin != null && validMax != null) {
     if (validMin === validMax || validMax <= validMin) {
@@ -145,7 +145,7 @@ function formatTaskBudget(
 
   if (validMin != null) return `From ${formatMoney(validMin, currency)}`;
   if (validMax != null) return `Up to ${formatMoney(validMax, currency)}`;
-  return 'Open to quotes';
+  return "Open to quotes";
 }
 
 /* ─── Static Prerender Generation ─── */
@@ -162,7 +162,10 @@ export async function generateStaticParams() {
       }));
     }
   } catch (error) {
-    console.warn('[STATIC_PARAMS] DB not ready during build; using canonical slugs:', error);
+    console.warn(
+      "[STATIC_PARAMS] DB not ready during build; using canonical slugs:",
+      error,
+    );
   }
 
   return CANONICAL_CATEGORY_SLUGS.map((slug) => ({ slug }));
@@ -170,9 +173,9 @@ export async function generateStaticParams() {
 
 /* ─── Cached Database Queries ─── */
 async function getCategoryBySlug(slug: string) {
-  'use cache';
-  cacheLife('hours');
-  cacheTag('categories', `category-${slug}`);
+  "use cache";
+  cacheLife("hours");
+  cacheTag("categories", `category-${slug}`);
 
   try {
     const [category] = await db
@@ -190,7 +193,10 @@ async function getCategoryBySlug(slug: string) {
 
     if (category) return category;
   } catch (error) {
-    console.error(`[DATABASE_ERROR] Failed to fetch category "${slug}":`, error);
+    console.error(
+      `[DATABASE_ERROR] Failed to fetch category "${slug}":`,
+      error,
+    );
   }
 
   // Graceful fallback to canonical definition during seeding or initial cold-start
@@ -210,9 +216,9 @@ async function getCategoryBySlug(slug: string) {
 }
 
 async function getOpenTasksForCategory(categoryId: string) {
-  'use cache';
-  cacheLife('minutes');
-  cacheTag('tasks', `category-tasks-${categoryId}`);
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("tasks", `category-tasks-${categoryId}`);
 
   try {
     return await db
@@ -227,11 +233,14 @@ async function getOpenTasksForCategory(categoryId: string) {
         createdAt: tasks.createdAt,
       })
       .from(tasks)
-      .where(and(eq(tasks.categoryId, categoryId), eq(tasks.status, 'open')))
+      .where(and(eq(tasks.categoryId, categoryId), eq(tasks.status, "open")))
       .orderBy(desc(tasks.createdAt))
       .limit(24);
   } catch (error) {
-    console.error(`[DATABASE_ERROR] Failed to fetch tasks for category "${categoryId}":`, error);
+    console.error(
+      `[DATABASE_ERROR] Failed to fetch tasks for category "${categoryId}":`,
+      error,
+    );
     return [];
   }
 }
@@ -247,8 +256,9 @@ export async function generateMetadata({
 
   if (!category) {
     return {
-      title: 'Category Not Found | Task 4 Cash Lagos',
-      description: 'The requested service category is currently unavailable on Task 4 Cash.',
+      title: "Category Not Found | Task 4 Cash Lagos",
+      description:
+        "The requested service category is currently unavailable on Task 4 Cash.",
     };
   }
 
@@ -258,7 +268,7 @@ export async function generateMetadata({
     title: `${category.name} Services & Tasks in Lagos | Task 4 Cash`,
     description:
       category.description ||
-      `Find vetted artisans and taskers for ${category.name.toLowerCase()} in Lagos. Compare transparent offers with 100% escrow payment protection.`,
+      `Find vetted taskers and taskers for ${category.name.toLowerCase()} in Lagos. Compare transparent offers with 100% escrow payment protection.`,
     openGraph: {
       title: `${category.name} Tasks in Lagos — Task 4 Cash`,
       description:
@@ -272,8 +282,8 @@ export async function generateMetadata({
           alt: category.name,
         },
       ],
-      type: 'website',
-      locale: 'en_NG',
+      type: "website",
+      locale: "en_NG",
     },
     alternates: {
       canonical: `/categories/${category.slug}`,
@@ -304,7 +314,10 @@ async function CategoryContent({
   return (
     <div className="space-y-10">
       {/* ── Breadcrumbs ── */}
-      <nav aria-label="Breadcrumb" className="text-xs font-medium text-slate-500">
+      <nav
+        aria-label="Breadcrumb"
+        className="text-xs font-medium text-slate-500"
+      >
         <ol className="flex items-center space-x-1.5 sm:space-x-2">
           <li>
             <Link href="/" className="hover:text-brand-600 transition-colors">
@@ -315,14 +328,20 @@ async function CategoryContent({
             <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
           </li>
           <li>
-            <Link href="/categories" className="hover:text-brand-600 transition-colors">
+            <Link
+              href="/categories"
+              className="hover:text-brand-600 transition-colors"
+            >
               Categories
             </Link>
           </li>
           <li>
             <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
           </li>
-          <li className="font-semibold text-navy-950 truncate max-w-40 sm:max-w-none" aria-current="page">
+          <li
+            className="font-semibold text-navy-950 truncate max-w-40 sm:max-w-none"
+            aria-current="page"
+          >
             {category.name}
           </li>
         </ol>
@@ -379,7 +398,7 @@ async function CategoryContent({
                 href="/register?role=tasker"
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur-xs transition hover:bg-white/20 active:scale-[0.98]"
               >
-                <span>Earn as a {catalog.shortName || 'Tasker'}</span>
+                <span>Earn as a {catalog.shortName || "Tasker"}</span>
               </Link>
             </div>
           </div>
@@ -416,8 +435,10 @@ async function CategoryContent({
                 Regulated Trade Category (Safety Enforcement)
               </p>
               <p className="text-xs leading-relaxed text-amber-900">
-                Work in <strong>{category.name}</strong> involves specialized tools, structural fixtures, or high-voltage circuits.
-                Task 4 Cash requires taskers to upload verified trade certificates or government-accredited licenses before submitting offers.
+                Work in <strong>{category.name}</strong> involves specialized
+                tools, structural fixtures, or high-voltage circuits. Task 4
+                Cash requires taskers to upload verified trade certificates or
+                government-accredited licenses before submitting offers.
               </p>
             </div>
           </div>
@@ -451,7 +472,8 @@ async function CategoryContent({
                 No open tasks in {category.name} right now
               </h3>
               <p className="mx-auto mt-2 max-w-sm text-xs text-slate-500 leading-relaxed sm:text-sm">
-                Need something done? Be the first to request a quote. Verified Lagos taskers are ready to submit competitive offers.
+                Need something done? Be the first to request a quote. Verified
+                Lagos taskers are ready to submit competitive offers.
               </p>
 
               <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -476,8 +498,12 @@ async function CategoryContent({
             /* ── Task Cards Grid (Mobile-First) ── */
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {openTasks.map((task) => {
-                const budgetDisplay = formatTaskBudget(task.budgetMin, task.budgetMax, 'NGN');
-                const taskTypeBadge = task.city ? 'On-site' : 'Remote';
+                const budgetDisplay = formatTaskBudget(
+                  task.budgetMin,
+                  task.budgetMax,
+                  "NGN",
+                );
+                const taskTypeBadge = task.city ? "On-site" : "Remote";
 
                 return (
                   <article
@@ -489,7 +515,7 @@ async function CategoryContent({
                       <div className="flex items-center justify-between text-xs text-slate-500">
                         <span className="inline-flex items-center gap-1 font-medium capitalize text-slate-600">
                           <MapPin className="h-3.5 w-3.5 text-brand-600" />
-                          <span>{task.city || 'Lagos'}</span>
+                          <span>{task.city || "Lagos"}</span>
                         </span>
                         <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600">
                           {taskTypeBadge}
@@ -497,7 +523,10 @@ async function CategoryContent({
                       </div>
 
                       {/* Title */}
-                      <Link href={`/tasks/${task.id}`} className="block mt-2.5 focus:outline-none">
+                      <Link
+                        href={`/tasks/${task.id}`}
+                        className="block mt-2.5 focus:outline-none"
+                      >
                         <h3 className="font-heading text-base font-bold text-navy-950 line-clamp-2 transition-colors group-hover:text-brand-600">
                           {task.title}
                         </h3>
@@ -513,7 +542,7 @@ async function CategoryContent({
                     <div className="mt-5 border-t border-slate-100 pt-3.5 flex items-center justify-between">
                       <div>
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          Client Budget
+                          Customer Budget
                         </span>
                         <p className="font-heading text-sm font-extrabold text-navy-950 tabular-nums">
                           {budgetDisplay}
@@ -547,9 +576,12 @@ async function CategoryContent({
               <div className="flex items-start gap-2.5">
                 <Lock className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" />
                 <div>
-                  <p className="font-bold text-navy-950">100% Escrow Protection</p>
+                  <p className="font-bold text-navy-950">
+                    100% Escrow Protection
+                  </p>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Your deposit is held safely in escrow and released only after you verify task completion.
+                    Your deposit is held safely in escrow and released only
+                    after you verify task completion.
                   </p>
                 </div>
               </div>
@@ -559,7 +591,8 @@ async function CategoryContent({
                 <div>
                   <p className="font-bold text-navy-950">Verified Identities</p>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Taskers undergo national identity (NIN) and telephone verification checks.
+                    Taskers undergo national identity (NIN) and telephone
+                    verification checks.
                   </p>
                 </div>
               </div>
@@ -567,9 +600,12 @@ async function CategoryContent({
               <div className="flex items-start gap-2.5">
                 <MapPin className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" />
                 <div>
-                  <p className="font-bold text-navy-950">Lagos Metro Coverage</p>
+                  <p className="font-bold text-navy-950">
+                    Lagos Metro Coverage
+                  </p>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Direct access to local taskers across Lekki, Ikeja, Victoria Island, Yaba, Surulere, and Ajah.
+                    Direct access to local taskers across Lekki, Ikeja, Victoria
+                    Island, Yaba, Surulere, and Ajah.
                   </p>
                 </div>
               </div>
@@ -593,7 +629,8 @@ async function CategoryContent({
               <span>Questions about this service?</span>
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed">
-              Not sure how to price your task? Check our transparent Lagos pricing guide or contact our support team.
+              Not sure how to price your task? Check our transparent Lagos
+              pricing guide or contact our support team.
             </p>
             <Link
               href="/categories"
@@ -624,7 +661,10 @@ function CategorySkeleton() {
           <div className="h-6 w-40 rounded bg-slate-200" />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-44 rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+              <div
+                key={i}
+                className="h-44 rounded-2xl border border-slate-200 bg-white p-5 space-y-3"
+              >
                 <div className="h-3 w-1/3 rounded bg-slate-200" />
                 <div className="h-4 w-3/4 rounded bg-slate-200" />
                 <div className="h-3 w-full rounded bg-slate-100" />

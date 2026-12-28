@@ -1,28 +1,64 @@
-﻿import Link from 'next/link';
-import Image from 'next/image';
-import { cacheLife, cacheTag } from 'next/cache';
-import { db } from '@/db';
-import { categories, tasks } from '@/db/schema';
-import { eq, desc, asc } from 'drizzle-orm';
-import { formatMoney } from '@/lib/payments/money';
-import { getCategoryConfig } from '@/config/marketplace-catalog';
-import { HeroCarousel } from '@/components/marketing/hero-carousel';
+﻿import Link from "next/link";
+import Image from "next/image";
+import { cacheLife, cacheTag } from "next/cache";
+import { db } from "@/db";
+import { categories, tasks } from "@/db/schema";
+import { eq, desc, asc } from "drizzle-orm";
+import { formatMoney } from "@/lib/payments/money";
+import { getCategoryConfig } from "@/config/marketplace-catalog";
+import { HeroCarousel } from "@/components/marketing/hero-carousel";
 import {
   MapPin,
   ArrowRight,
   ArrowUpRight,
   PlusCircle,
   Briefcase,
-} from 'lucide-react';
+} from "lucide-react";
 
 // Fallback canonical Lagos categories for instant prerendering and fast first paint
 const DEFAULT_HOMEPAGE_CATEGORIES = [
-  { id: 'cat-cleaning', name: 'Home & Office Cleaning', slug: 'home-cleaning', description: 'Deep cleaning, move-in sanitization, and regular maid service across Lagos.' },
-  { id: 'cat-electrical', name: 'Electrical & AC Repairs', slug: 'electrical-ac', description: 'Inverter setups, generator maintenance, and certified air conditioner servicing.' },
-  { id: 'cat-dispatch', name: 'Dispatch & Errands', slug: 'dispatch-errands', description: 'Same-day express delivery, document dispatch, and market shopping in Lagos.' },
-  { id: 'cat-plumbing', name: 'Plumbing & Water Systems', slug: 'plumbing-water', description: 'Borehole installations, pump maintenance, pipe leak fixes, and sanitary fittings.' },
-  { id: 'cat-carpentry', name: 'Carpentry & Furniture', slug: 'carpentry-furniture', description: 'Custom wardrobe fittings, kitchen cabinet building, and office desk repairs.' },
-  { id: 'cat-painting', name: 'Painting & POP Design', slug: 'painting-pop', description: 'Interior/exterior wall painting, POP ceiling design, and screeding specialists.' },
+  {
+    id: "cat-cleaning",
+    name: "Home & Office Cleaning",
+    slug: "home-cleaning",
+    description:
+      "Deep cleaning, move-in sanitization, and regular maid service across Lagos.",
+  },
+  {
+    id: "cat-electrical",
+    name: "Electrical & AC Repairs",
+    slug: "electrical-ac",
+    description:
+      "Inverter setups, generator maintenance, and certified air conditioner servicing.",
+  },
+  {
+    id: "cat-dispatch",
+    name: "Dispatch & Errands",
+    slug: "dispatch-errands",
+    description:
+      "Same-day express delivery, document dispatch, and market shopping in Lagos.",
+  },
+  {
+    id: "cat-plumbing",
+    name: "Plumbing & Water Systems",
+    slug: "plumbing-water",
+    description:
+      "Borehole installations, pump maintenance, pipe leak fixes, and sanitary fittings.",
+  },
+  {
+    id: "cat-carpentry",
+    name: "Carpentry & Furniture",
+    slug: "carpentry-furniture",
+    description:
+      "Custom wardrobe fittings, kitchen cabinet building, and office desk repairs.",
+  },
+  {
+    id: "cat-painting",
+    name: "Painting & POP Design",
+    slug: "painting-pop",
+    description:
+      "Interior/exterior wall painting, POP ceiling design, and screeding specialists.",
+  },
 ];
 
 /**
@@ -31,15 +67,15 @@ const DEFAULT_HOMEPAGE_CATEGORIES = [
 function formatTaskBudget(
   minVal?: string | number | null,
   maxVal?: string | number | null,
-  currency = 'NGN'
+  currency = "NGN",
 ): string {
-  const min = minVal != null && minVal !== '' ? Number(minVal) : null;
-  const max = maxVal != null && maxVal !== '' ? Number(maxVal) : null;
+  const min = minVal != null && minVal !== "" ? Number(minVal) : null;
+  const max = maxVal != null && maxVal !== "" ? Number(maxVal) : null;
 
   const validMin = min != null && !Number.isNaN(min) ? min : null;
   const validMax = max != null && !Number.isNaN(max) ? max : null;
 
-  if (validMin == null && validMax == null) return 'Open to offers';
+  if (validMin == null && validMax == null) return "Open to offers";
 
   if (validMin != null && validMax != null) {
     if (validMin === validMax || validMax <= validMin) {
@@ -50,13 +86,13 @@ function formatTaskBudget(
 
   if (validMin != null) return `From ${formatMoney(validMin, currency)}`;
   if (validMax != null) return `Up to ${formatMoney(validMax, currency)}`;
-  return 'Open to offers';
+  return "Open to offers";
 }
 
 async function getHomepageCategories() {
-  'use cache';
-  cacheLife('hours');
-  cacheTag('homepage', 'categories');
+  "use cache";
+  cacheLife("hours");
+  cacheTag("homepage", "categories");
 
   try {
     if (!db) return DEFAULT_HOMEPAGE_CATEGORIES;
@@ -83,9 +119,9 @@ async function getHomepageCategories() {
 }
 
 async function getRecentOpenTasks() {
-  'use cache';
-  cacheLife('minutes');
-  cacheTag('homepage', 'tasks');
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("homepage", "tasks");
 
   try {
     if (!db) return [];
@@ -101,7 +137,7 @@ async function getRecentOpenTasks() {
         createdAt: tasks.createdAt,
       })
       .from(tasks)
-      .where(eq(tasks.status, 'open'))
+      .where(eq(tasks.status, "open"))
       .orderBy(desc(tasks.createdAt))
       .limit(4);
 
@@ -163,7 +199,8 @@ export default async function HomePage() {
               Popular Services in Lagos
             </h2>
             <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-              Connect with vetted artisans for home maintenance, logistics, generator care, and custom crafts.
+              Connect with vetted taskers for home maintenance, logistics,
+              generator care, and custom crafts.
             </p>
           </div>
           <Link
@@ -213,7 +250,7 @@ export default async function HomePage() {
                   {config?.startingPriceDisplay && (
                     <div className="absolute bottom-3 left-4">
                       <span className="text-[11px] font-medium text-slate-300">
-                        Typical starting from{' '}
+                        Typical starting from{" "}
                         <span className="font-heading text-base font-extrabold text-white">
                           {config.startingPriceDisplay}
                         </span>
@@ -230,21 +267,24 @@ export default async function HomePage() {
                     <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-600">
                       {cat.description ||
                         config?.description ||
-                        `Hire background-checked artisans and taskers for ${cat.name.toLowerCase()} in Lagos.`}
+                        `Hire background-checked taskers and taskers for ${cat.name.toLowerCase()} in Lagos.`}
                     </p>
 
-                    {config?.popularSubServices && config.popularSubServices.length > 0 && (
-                      <div className="mt-4 flex flex-wrap gap-1.5">
-                        {config.popularSubServices.slice(0, 3).map((sub, i) => (
-                          <span
-                            key={i}
-                            className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700"
-                          >
-                            {sub}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                    {config?.popularSubServices &&
+                      config.popularSubServices.length > 0 && (
+                        <div className="mt-4 flex flex-wrap gap-1.5">
+                          {config.popularSubServices
+                            .slice(0, 3)
+                            .map((sub, i) => (
+                              <span
+                                key={i}
+                                className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700"
+                              >
+                                {sub}
+                              </span>
+                            ))}
+                        </div>
+                      )}
                   </div>
 
                   <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-xs font-bold text-brand group-hover:text-emerald-800">
@@ -275,9 +315,12 @@ export default async function HomePage() {
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand font-heading text-lg font-black text-white">
                 1
               </div>
-              <h3 className="mt-5 font-heading text-lg font-bold text-navy">Post your task</h3>
+              <h3 className="mt-5 font-heading text-lg font-bold text-navy">
+                Post your task
+              </h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                Describe what you need done, your location in Lagos, and your budget. Posting is 100% free.
+                Describe what you need done, your location in Lagos, and your
+                budget. Posting is 100% free.
               </p>
             </div>
 
@@ -285,9 +328,12 @@ export default async function HomePage() {
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand font-heading text-lg font-black text-white">
                 2
               </div>
-              <h3 className="mt-5 font-heading text-lg font-bold text-navy">Compare and hire</h3>
+              <h3 className="mt-5 font-heading text-lg font-bold text-navy">
+                Compare and hire
+              </h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                Review verified tasker credentials, ratings, and quotes. Select the best match for your needs.
+                Review verified tasker credentials, ratings, and quotes. Select
+                the best match for your needs.
               </p>
             </div>
 
@@ -295,9 +341,12 @@ export default async function HomePage() {
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand font-heading text-lg font-black text-white">
                 3
               </div>
-              <h3 className="mt-5 font-heading text-lg font-bold text-navy">Confirm and pay</h3>
+              <h3 className="mt-5 font-heading text-lg font-bold text-navy">
+                Confirm and pay
+              </h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                Funds are held in escrow and only released to the tasker when you inspect and approve the work.
+                Funds are held in escrow and only released to the tasker when
+                you inspect and approve the work.
               </p>
             </div>
           </div>
@@ -331,7 +380,8 @@ export default async function HomePage() {
                 No open tasks right now
               </h3>
               <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
-                Be the first to post an open task in Lagos, or join as a tasker to get notified as work arrives.
+                Be the first to post an open task in Lagos, or join as a tasker
+                to get notified as work arrives.
               </p>
               <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
                 <Link
@@ -352,8 +402,12 @@ export default async function HomePage() {
           ) : (
             <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {openTasks.map((task) => {
-                const budgetFormatted = formatTaskBudget(task.budgetMin, task.budgetMax, 'NGN');
-                const taskTypeLabel = task.city ? 'On-site' : 'Remote';
+                const budgetFormatted = formatTaskBudget(
+                  task.budgetMin,
+                  task.budgetMax,
+                  "NGN",
+                );
+                const taskTypeLabel = task.city ? "On-site" : "Remote";
 
                 return (
                   <Link
@@ -365,7 +419,7 @@ export default async function HomePage() {
                       <div className="flex items-center justify-between text-xs text-slate-400">
                         <span className="inline-flex items-center gap-1 font-medium capitalize">
                           <MapPin className="h-3.5 w-3.5 text-brand" />
-                          {task.city || 'Lagos'}
+                          {task.city || "Lagos"}
                         </span>
                         <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
                           {taskTypeLabel}
@@ -422,7 +476,8 @@ export default async function HomePage() {
                 Get reliable help for your home or business.
               </h3>
               <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-300">
-                Post any errand, repair, cleaning, or professional gig. Receive offers and pick the best person for the job.
+                Post any errand, repair, cleaning, or professional gig. Receive
+                offers and pick the best person for the job.
               </p>
             </div>
             <div className="relative z-10 mt-8">
@@ -440,7 +495,7 @@ export default async function HomePage() {
           <div className="relative flex min-h-90 flex-col justify-between overflow-hidden rounded-3xl bg-slate-900 p-8 text-white shadow-xl sm:p-10">
             <Image
               src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=800&q=80"
-              alt="Skilled professional artisan in Nigeria"
+              alt="Skilled professional tasker in Nigeria"
               fill
               className="object-cover opacity-20"
               sizes="(max-width: 768px) 100vw, 50vw"
@@ -453,7 +508,8 @@ export default async function HomePage() {
                 Have a trade, skill, or vehicle?
               </h3>
               <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-300">
-                Find flexible earning opportunities across Lagos matching your expertise. Set your own rates and receive direct bank payouts.
+                Find flexible earning opportunities across Lagos matching your
+                expertise. Set your own rates and receive direct bank payouts.
               </p>
             </div>
             <div className="relative z-10 mt-8">

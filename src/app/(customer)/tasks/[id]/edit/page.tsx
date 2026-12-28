@@ -28,10 +28,18 @@ export interface CategoryOption {
 
 const DEFAULT_CATEGORIES: CategoryOption[] = [
   { id: "cat_ac_repair", name: "HVAC & AC Repairs", slug: "ac-repairs" },
-  { id: "cat_generator", name: "Generator Servicing & Electrician", slug: "generators" },
+  {
+    id: "cat_generator",
+    name: "Generator Servicing & Electrician",
+    slug: "generators",
+  },
   { id: "cat_plumbing", name: "Plumbing & Borehole Repairs", slug: "plumbing" },
   { id: "cat_cleaning", name: "House & Deep Cleaning", slug: "cleaning" },
-  { id: "cat_carpentry", name: "Carpentry & Furniture Assembly", slug: "carpentry" },
+  {
+    id: "cat_carpentry",
+    name: "Carpentry & Furniture Assembly",
+    slug: "carpentry",
+  },
   { id: "cat_moving", name: "Moving & Logistics", slug: "moving" },
   { id: "cat_tech", name: "IT, Tech & Remote Services", slug: "tech" },
 ];
@@ -54,7 +62,7 @@ async function getTaskForEdit(taskId: string) {
 
   try {
     const result = await db.execute(
-      sql`SELECT * FROM tasks WHERE id = ${taskId} LIMIT 1`
+      sql`SELECT * FROM tasks WHERE id = ${taskId} LIMIT 1`,
     );
     const rows = extractRows(result);
     const r = rows[0];
@@ -85,7 +93,8 @@ async function getTaskForEdit(taskId: string) {
           : r.budgetMax != null
             ? String(r.budgetMax)
             : null,
-      locationType: (r.location_type ?? r.locationType ?? "in_person") as string | null,
+      locationType: (r.location_type ?? r.locationType ?? "in_person") as
+        string | null,
       state: (r.state ?? null) as string | null,
       city: (r.city ?? null) as string | null,
       lga: (r.lga ?? null) as string | null,
@@ -145,10 +154,16 @@ async function EditTaskLoader({ params }: EditTaskPageProps) {
         <div className="w-12 h-12 rounded-2xl bg-amber-100 flex items-center justify-center mx-auto text-amber-700">
           <AlertCircle className="w-6 h-6" />
         </div>
-        <h2 className="text-xl font-heading font-black text-navy-950">Task Locked for Edits</h2>
+        <h2 className="text-xl font-heading font-black text-navy-950">
+          Task Locked for Edits
+        </h2>
         <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
-          This task is currently <span className="font-bold uppercase text-amber-800">[{existingTask.status.replace("_", " ")}]</span>. 
-          To protect escrow agreements and active bids, tasks cannot be modified once an artisan has been assigned or work has begun.
+          This task is currently{" "}
+          <span className="font-bold uppercase text-amber-800">
+            [{existingTask.status.replace("_", " ")}]
+          </span>
+          . To protect escrow agreements and active bids, tasks cannot be
+          modified once an tasker has been assigned or work has begun.
         </p>
         <div className="pt-2">
           <Link
@@ -167,7 +182,7 @@ async function EditTaskLoader({ params }: EditTaskPageProps) {
   let categoryList: CategoryOption[] = [];
   try {
     const catResult = await db.execute(
-      sql`SELECT id, name, slug FROM categories LIMIT 30`
+      sql`SELECT id, name, slug FROM categories LIMIT 30`,
     );
     const catRows = extractRows(catResult);
     if (catRows.length > 0) {
@@ -181,7 +196,8 @@ async function EditTaskLoader({ params }: EditTaskPageProps) {
     console.warn("[EditTaskPage] Fallback to default categories:", err);
   }
 
-  const finalCategories = categoryList.length > 0 ? categoryList : DEFAULT_CATEGORIES;
+  const finalCategories =
+    categoryList.length > 0 ? categoryList : DEFAULT_CATEGORIES;
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -206,7 +222,8 @@ async function EditTaskLoader({ params }: EditTaskPageProps) {
           Edit Task Details
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 font-medium">
-          Update the task scope, location, or budget. Taskers reviewing your task will see the updated information instantly.
+          Update the task scope, location, or budget. Taskers reviewing your
+          task will see the updated information instantly.
         </p>
       </div>
 
@@ -222,7 +239,9 @@ export default function EditTaskPage({ params }: EditTaskPageProps) {
       fallback={
         <div className="max-w-3xl mx-auto py-20 flex flex-col items-center justify-center space-y-3">
           <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
-          <p className="text-xs font-bold text-slate-500">Loading task editor...</p>
+          <p className="text-xs font-bold text-slate-500">
+            Loading task editor...
+          </p>
         </div>
       }
     >

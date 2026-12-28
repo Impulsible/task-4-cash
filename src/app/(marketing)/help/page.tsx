@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Help Centre & Support Hub | Task 4 Cash Lagos",
     description:
-      "Comprehensive knowledge base and operational support for customers and verified taskers in Lagos, Nigeria.",
+      "Comprehensive knowledge base and operational support for Customers and verified taskers in Lagos, Nigeria.",
   },
 };
 

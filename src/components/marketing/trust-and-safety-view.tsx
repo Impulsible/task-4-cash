@@ -54,7 +54,7 @@ const VERIFICATION_PILLARS = [
     step: "04",
     title: "High-Risk Trade Qualification Audits",
     description:
-      "Artisans in high-risk categories (Solar/Inverters, AC Repair, Electrical wiring, Plumbing) undergo trade certification checks before job dispatch.",
+      "taskers in high-risk categories (Solar/Inverters, AC Repair, Electrical wiring, Plumbing) undergo trade certification checks before job dispatch.",
     icon: FileCheck,
     badge: "Skill Screening",
   },
@@ -107,7 +107,9 @@ const SAFETY_FAQS = [
 ];
 
 export function TrustAndSafetyView() {
-  const [openAccordion, setOpenAccordion] = React.useState<Record<string, boolean>>({
+  const [openAccordion, setOpenAccordion] = React.useState<
+    Record<string, boolean>
+  >({
     "escrow-protection-guarantee": true,
   });
 
@@ -134,7 +136,9 @@ export function TrustAndSafetyView() {
             Safety, Security & Trust in Every Lagos District
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base text-navy-200 sm:text-lg">
-            How Task 4 Cash eliminates informal trade risk through multi-tier identity vetting, 100% Escrow Vault protection, and dedicated Lagos dispute resolution.
+            How Task 4 Cash eliminates informal trade risk through multi-tier
+            identity vetting, 100% Escrow Vault protection, and dedicated Lagos
+            dispute resolution.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
@@ -167,7 +171,8 @@ export function TrustAndSafetyView() {
             Our 4-Tier Verification Architecture
           </h2>
           <p className="mx-auto mt-2 max-w-2xl text-sm text-navy-600 dark:text-navy-400">
-            No anonymous accounts. Every service professional is vetted against federal databases before taking jobs in Lagos.
+            No anonymous accounts. Every service professional is vetted against
+            federal databases before taking jobs in Lagos.
           </p>
         </div>
 
@@ -226,7 +231,10 @@ export function TrustAndSafetyView() {
               </h2>
 
               <p className="text-sm leading-relaxed text-navy-700 dark:text-navy-300">
-                In informal Lagos commerce, customers fear poor-quality work after paying upfront, while artisans worry about not getting paid after completing tedious tasks. The Task 4 Cash Escrow Vault eliminates both risks.
+                In informal Lagos commerce, Clients fear poor-quality work after
+                paying upfront, while taskers worry about not getting paid after
+                completing tedious tasks. The Task 4 Cash Escrow Vault
+                eliminates both risks.
               </p>
 
               <div className="space-y-4">
@@ -235,9 +243,13 @@ export function TrustAndSafetyView() {
                     1
                   </div>
                   <div>
-                    <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">Customer Funds Escrow</h4>
+                    <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">
+                      Client Funds Escrow
+                    </h4>
                     <p className="mt-0.5 text-xs text-navy-600 dark:text-navy-400">
-                      Agreed task budget is deposited and secured in an immutable ledger. Tasker sees guaranteed funds before traveling.
+                      Agreed task budget is deposited and secured in an
+                      immutable ledger. Tasker sees guaranteed funds before
+                      traveling.
                     </p>
                   </div>
                 </div>
@@ -247,9 +259,12 @@ export function TrustAndSafetyView() {
                     2
                   </div>
                   <div>
-                    <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">Work Execution & Check-in</h4>
+                    <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">
+                      Work Execution & Check-in
+                    </h4>
                     <p className="mt-0.5 text-xs text-navy-600 dark:text-navy-400">
-                      Tasker arrives on site, performs the job according to specifications, and uploads photo evidence.
+                      Tasker arrives on site, performs the job according to
+                      specifications, and uploads photo evidence.
                     </p>
                   </div>
                 </div>
@@ -259,9 +274,12 @@ export function TrustAndSafetyView() {
                     3
                   </div>
                   <div>
-                    <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">Inspection & Instant Settlement</h4>
+                    <h4 className="font-heading text-xs font-bold text-navy-950 dark:text-white">
+                      Inspection & Instant Settlement
+                    </h4>
                     <p className="mt-0.5 text-xs text-navy-600 dark:text-navy-400">
-                      Customer enters their release authorization code. Payout arrives in the tasker’s bank account in under 5 minutes.
+                      Client enters their release authorization code. Payout
+                      arrives in the tasker’s bank account in under 5 minutes.
                     </p>
                   </div>
                 </div>
@@ -274,7 +292,9 @@ export function TrustAndSafetyView() {
                 <div className="flex items-center justify-between border-b border-white/10 pb-4">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="h-5 w-5 text-gold-400" />
-                    <span className="font-heading text-sm font-bold">Escrow Guarantee Ledger</span>
+                    <span className="font-heading text-sm font-bold">
+                      Escrow Guarantee Ledger
+                    </span>
                   </div>
                   <span className="rounded-full bg-brand-500/20 px-2.5 py-0.5 font-mono text-[11px] font-bold text-brand-300">
                     LIVE
@@ -290,17 +310,22 @@ export function TrustAndSafetyView() {
                       Locked & Protected (No Direct Withdrawals)
                     </p>
                     <p className="mt-1 text-xs text-navy-300">
-                      Protected under CBN-compliant automated payment trust rails.
+                      Protected under CBN-compliant automated payment trust
+                      rails.
                     </p>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 text-xs">
                     <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                      <span className="block text-[10px] text-navy-400">Payout Speed</span>
+                      <span className="block text-[10px] text-navy-400">
+                        Payout Speed
+                      </span>
                       <strong className="text-white">Sub-5 Minutes</strong>
                     </div>
                     <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                      <span className="block text-[10px] text-navy-400">Dispute SLA</span>
+                      <span className="block text-[10px] text-navy-400">
+                        Dispute SLA
+                      </span>
                       <strong className="text-white">24–48 Hours</strong>
                     </div>
                   </div>
@@ -311,7 +336,9 @@ export function TrustAndSafetyView() {
                       <span>Zero-Loss Guarantee for Incomplete Work</span>
                     </div>
                     <p className="mt-1 text-[11px] text-navy-200">
-                      If an assigned tasker fails to appear or cannot complete the agreed task scope, 100% of the vaulted balance is refunded to your account.
+                      If an assigned tasker fails to appear or cannot complete
+                      the agreed task scope, 100% of the vaulted balance is
+                      refunded to your account.
                     </p>
                   </div>
                 </div>
@@ -332,7 +359,8 @@ export function TrustAndSafetyView() {
             On-Site Safety & Security Measures
           </h2>
           <p className="mx-auto mt-2 max-w-2xl text-sm text-navy-600 dark:text-navy-400">
-            Advanced features designed to keep your premises and personal information secure throughout every booking.
+            Advanced features designed to keep your premises and personal
+            information secure throughout every booking.
           </p>
         </div>
 
@@ -370,7 +398,8 @@ export function TrustAndSafetyView() {
             Frequently Asked Safety Questions
           </h2>
           <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-            Detailed answers regarding escrow security, dispute claims, and worker vetting.
+            Detailed answers regarding escrow security, dispute claims, and
+            worker vetting.
           </p>
 
           <div className="mt-6 space-y-3">
@@ -383,7 +412,7 @@ export function TrustAndSafetyView() {
                     "overflow-hidden rounded-2xl border transition-all duration-200",
                     isOpen
                       ? "border-brand-500/30 bg-cream/40 dark:border-brand-400/30 dark:bg-navy-950/40"
-                      : "border-navy-800/8 bg-white hover:border-navy-800/20 dark:border-navy-800 dark:bg-navy-900"
+                      : "border-navy-800/8 bg-white hover:border-navy-800/20 dark:border-navy-800 dark:bg-navy-900",
                   )}
                 >
                   <button
@@ -394,7 +423,8 @@ export function TrustAndSafetyView() {
                     <ChevronDown
                       className={cn(
                         "h-4 w-4 shrink-0 text-navy-400 transition-transform duration-200",
-                        isOpen && "rotate-180 text-brand-600 dark:text-brand-400"
+                        isOpen &&
+                          "rotate-180 text-brand-600 dark:text-brand-400",
                       )}
                     />
                   </button>
@@ -471,7 +501,8 @@ export function TrustAndSafetyView() {
                 Ready to experience secure tasking?
               </h3>
               <p className="mt-1 max-w-xl text-sm text-navy-200">
-                Post your task in minutes or join our roster of verified Lagos artisans.
+                Post your task in minutes or join our roster of verified Lagos
+                taskers.
               </p>
             </div>
 

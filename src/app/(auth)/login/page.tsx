@@ -5,7 +5,7 @@ import { LoginForm } from "@/components/forms/login-form";
 export const metadata: Metadata = {
   title: "Sign In | Task 4 Cash",
   description:
-    "Sign in to your Task 4 Cash account to hire artisans or accept tasks with escrow security.",
+    "Sign in to your Task 4 Cash account to hire taskers or accept tasks with escrow security.",
 };
 
 export default function LoginPage() {

@@ -10,7 +10,6 @@ import {
   Award,
   ArrowRight,
   Clock,
-  Briefcase,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -51,7 +50,7 @@ export function TaskerCard({
   bio,
   skills = [],
   city,
-  state = "Lagos",
+  state = "Nigeria",
   lga,
   location,
   yearsExperience,
@@ -89,7 +88,7 @@ export function TaskerCard({
     ? `${numExp} ${numExp === 1 ? "yr" : "yrs"} exp`
     : null;
 
-  // 3. Dynamic 1:1 Whole Naira Pricing (Zero kobo multiplication or division)
+  // 3. Dynamic 1:1 Whole Naira Pricing (Starting Fee representation)
   const rawRate = startingRate ?? hourlyRate;
   const numericRate =
     typeof rawRate === "number" && !isNaN(rawRate) && rawRate > 0
@@ -100,20 +99,20 @@ export function TaskerCard({
         ? Number(rawRate)
         : null;
 
-  // 4. Safe Location Formatting: Displays LGA and State only (Masks private street addresses)
+  // 4. Safe Location Formatting: Displays LGA/City and State (Masks private street addresses)
   const locationText = React.useMemo(() => {
-    if (lga && state) return `${lga}, ${state}`;
-    if (city && state) return `${city}, ${state}`;
+    if (lga && state && state !== "Nigeria") return `${lga}, ${state}`;
+    if (city && state && state !== "Nigeria") return `${city}, ${state}`;
     if (location) return location.replace(/,\s*Nigeria$/i, "").trim();
-    if (lga) return `${lga}, Lagos`;
-    if (city) return `${city}, Lagos`;
-    if (state) return `${state}, Nigeria`;
-    return "Lagos, Nigeria";
+    if (lga) return `${lga}, Nigeria`;
+    if (city) return `${city}, Nigeria`;
+    if (state) return state;
+    return "Nigeria";
   }, [lga, city, state, location]);
 
   // 5. Fallback user initials generator
   const initials = React.useMemo(() => {
-    if (!name) return "T";
+    if (!name) return "TK";
     const parts = name.trim().split(" ");
     if (parts.length >= 2) {
       return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
@@ -124,7 +123,7 @@ export function TaskerCard({
   return (
     <div
       className={cn(
-        "group relative flex flex-col justify-between rounded-2xl border border-navy-800/10 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-brand-500/40 hover:shadow-lg dark:border-navy-800 dark:bg-navy-900",
+        "group relative flex flex-col justify-between rounded-3xl border border-navy-800/10 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-brand-500/40 hover:shadow-lg dark:border-navy-800 dark:bg-navy-900",
         className,
       )}
     >
@@ -155,7 +154,7 @@ export function TaskerCard({
               </span>
             ) : (
               <span
-                title="Verification Pending Review"
+                title="Identity Verification Pending Review"
                 className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-white ring-2 ring-white dark:ring-navy-900"
               >
                 <Clock className="h-3 w-3" />
@@ -183,8 +182,8 @@ export function TaskerCard({
             <p className="truncate text-xs font-medium text-navy-600 dark:text-navy-400">
               {headline ||
                 (isVerified
-                  ? "Verified Lagos Artisan & Tasker"
-                  : "Lagos Artisan & Trade Specialist")}
+                  ? "Verified Trade Professional"
+                  : "Tasker & Trade Specialist")}
             </p>
 
             {/* Dynamic Metadata Row: Rating + Years of Experience + Safe Location */}
@@ -217,7 +216,7 @@ export function TaskerCard({
                 </>
               )}
 
-              {/* Safe Location (LGA, State) */}
+              {/* Safe Location (LGA/City, State) */}
               <div className="flex items-center gap-1 text-navy-500 dark:text-navy-400">
                 <MapPin className="h-3.5 w-3.5 shrink-0 text-navy-400" />
                 <span className="truncate">{locationText}</span>
@@ -253,30 +252,27 @@ export function TaskerCard({
         )}
       </div>
 
-      {/* Footer: Dynamic Starting Rate vs. Quote on Request */}
+      {/* Footer: Dynamic Starting Rate vs. Custom Quote */}
       <div className="mt-5 border-t border-navy-800/10 pt-4 dark:border-navy-800/60">
         <div className="flex items-center justify-between gap-2">
           <div>
             {numericRate ? (
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-navy-400 dark:text-navy-500">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-navy-400 dark:text-navy-500">
                   Starting Rate
                 </span>
                 <p className="font-heading text-sm font-extrabold text-brand-600 dark:text-brand-400">
-                  ₦{numericRate.toLocaleString()}
-                  <span className="text-[10px] font-normal text-navy-500 dark:text-navy-400">
-                    /hr
-                  </span>
+                  From ₦{numericRate.toLocaleString()}
                 </p>
               </div>
             ) : (
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-navy-400 dark:text-navy-500">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-navy-400 dark:text-navy-500">
                   Pricing
                 </span>
-                <div>
+                <div className="mt-0.5">
                   <span className="inline-flex items-center rounded-lg bg-navy-100/80 px-2.5 py-1 text-xs font-bold text-navy-800 dark:bg-navy-800 dark:text-navy-200">
-                    Quote on Request
+                    Custom Quote
                   </span>
                 </div>
               </div>
@@ -285,7 +281,7 @@ export function TaskerCard({
 
           <Link
             href={`/taskers/${profileId}`}
-            className="inline-flex items-center gap-1 rounded-xl bg-navy-900 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-600 group-hover:bg-brand-600 dark:bg-navy-800 dark:hover:bg-brand-600"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-navy-900 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-all hover:bg-brand-600 group-hover:bg-brand-600 dark:bg-navy-800 dark:hover:bg-brand-600"
           >
             <span>View Profile</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -296,6 +292,5 @@ export function TaskerCard({
   );
 }
 
-// Aliases for full backward compatibility across all existing pages
 export { TaskerCard as TaskCard, type TaskerCardProps as TaskCardProps };
 export default TaskerCard;

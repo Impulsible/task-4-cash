@@ -25,7 +25,7 @@ function base64url(input: string | Buffer): string {
 function createSignedJwt(
   payload: Record<string, unknown>,
   secret: string,
-  expiresInSeconds: number = 7 * 24 * 60 * 60
+  expiresInSeconds: number = 7 * 24 * 60 * 60,
 ): string {
   const header = { alg: "HS256", typ: "JWT" };
   const now = Math.floor(Date.now() / 1000);
@@ -37,7 +37,7 @@ function createSignedJwt(
       ...payload,
       iat: now,
       exp,
-    })
+    }),
   );
 
   const dataToSign = `${encodedHeader}.${encodedPayload}`;
@@ -105,13 +105,13 @@ export async function POST(req: NextRequest) {
           formData.get("email") ||
           formData.get("phone") ||
           formData.get("identifier") ||
-          ""
+          "",
       ).trim();
       password = String(formData.get("password") || "").trim();
     } else {
       return NextResponse.json(
         { success: false, message: "Unsupported Content-Type header." },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
           success: false,
           message: "Please enter your email/phone number and password.",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -137,8 +137,8 @@ export async function POST(req: NextRequest) {
           ilike(users.email, cleanIdentifier),
           sql`lower(${users.email}) = ${cleanIdentifier}`,
           eq(users.phone, emailOrPhone),
-          ...phoneVariants.map((variant) => eq(users.phone, variant))
-        )
+          ...phoneVariants.map((variant) => eq(users.phone, variant)),
+        ),
       )
       .limit(1);
 
@@ -148,9 +148,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          message: "No account found with this email or phone number. Please check your credentials.",
+          message:
+            "No account found with this email or phone number. Please check your credentials.",
         },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -166,9 +167,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          message: "This account was created via social login. Please sign in with Google.",
+          message:
+            "This account was created via social login. Please sign in with Google.",
         },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -178,9 +180,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          message: "Incorrect password. Please check your credentials and try again.",
+          message:
+            "Incorrect password. Please check your credentials and try again.",
         },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -192,7 +195,7 @@ export async function POST(req: NextRequest) {
       .limit(1);
 
     const isTasker = taskerRecord.length > 0;
-    const role = isTasker ? "tasker" : "customer";
+    const role = isTasker ? "tasker" : "Customer";
     const redirectUrl = isTasker ? "/tasker/dashboard" : "/dashboard";
     const isVerified = Boolean(user.emailVerified || user.phoneVerified);
 
@@ -207,7 +210,11 @@ export async function POST(req: NextRequest) {
       isTasker: isTasker,
     };
 
-    const token = createSignedJwt(sessionPayload, SESSION_SECRET, 7 * 24 * 60 * 60);
+    const token = createSignedJwt(
+      sessionPayload,
+      SESSION_SECRET,
+      7 * 24 * 60 * 60,
+    );
 
     // 5. Build response and set synchronized session cookies
     const response = NextResponse.json(
@@ -227,7 +234,7 @@ export async function POST(req: NextRequest) {
         redirectUrl: redirectUrl,
         token: token,
       },
-      { status: 200 }
+      { status: 200 },
     );
 
     const isProduction = process.env.NODE_ENV === "production";
@@ -252,7 +259,7 @@ export async function POST(req: NextRequest) {
     response.cookies.set("session", token, authCookieOptions);
     response.cookies.set("auth_token", token, authCookieOptions);
 
-    // Set role cookie for client-side mode switching
+    // Set role cookie for Customer-side mode switching
     response.cookies.set("task4cash_role", role, {
       httpOnly: false,
       secure: isProduction,
@@ -269,7 +276,7 @@ export async function POST(req: NextRequest) {
         success: false,
         message: "An unexpected error occurred during login. Please try again.",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

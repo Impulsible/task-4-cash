@@ -27,40 +27,48 @@ const HERO_SLIDES = [
   {
     id: "cleaning",
     title: "Home & Office Cleaning",
-    subtitle: "Deep sanitization, post-construction cleanup & fumigation across Lekki, Ikeja & VI.",
+    subtitle:
+      "Deep sanitization, post-construction cleanup & fumigation across Lekki, Ikeja & VI.",
     badge: "Domestic Services",
     icon: Sparkle,
-    image: "https://images.unsplash.com/photo-1581578731548-c64695cc6952?q=80&w=1600&auto=format&fit=crop",
+    image:
+      "https://images.unsplash.com/photo-1581578731548-c64695cc6952?q=80&w=1600&auto=format&fit=crop",
     categorySlug: "home-cleaning",
     accentColor: "from-emerald-500/20 to-brand-500/20",
   },
   {
     id: "electrical",
     title: "AC, Solar & Electrical Repair",
-    subtitle: "Certified technicians for inverter wiring, split AC refilling & generator overhauls.",
+    subtitle:
+      "Certified technicians for inverter wiring, split AC refilling & generator overhauls.",
     badge: "Skilled Trades",
     icon: Zap,
-    image: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?q=80&w=1600&auto=format&fit=crop",
+    image:
+      "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?q=80&w=1600&auto=format&fit=crop",
     categorySlug: "electrical-wiring",
     accentColor: "from-amber-500/20 to-gold-500/20",
   },
   {
     id: "dispatch",
     title: "Dispatch Riders & Errands",
-    subtitle: "Same-day package delivery, grocery sourcing & logistics across Island and Mainland.",
+    subtitle:
+      "Same-day package delivery, grocery sourcing & logistics across Island and Mainland.",
     badge: "Logistics & Delivery",
     icon: Truck,
-    image: "https://images.unsplash.com/photo-1526367790999-0150786686a2?q=80&w=1600&auto=format&fit=crop",
+    image:
+      "https://images.unsplash.com/photo-1526367790999-0150786686a2?q=80&w=1600&auto=format&fit=crop",
     categorySlug: "dispatch-errands",
     accentColor: "from-blue-500/20 to-indigo-500/20",
   },
   {
     id: "carpentry",
     title: "Carpentry & POP Ceiling",
-    subtitle: "Custom kitchen cabinets, wardrobe repairs, POP casting & bespoke woodwork.",
-    badge: "Artisans & Woodwork",
+    subtitle:
+      "Custom kitchen cabinets, wardrobe repairs, POP casting & bespoke woodwork.",
+    badge: "taskers & Woodwork",
     icon: Wrench,
-    image: "https://images.unsplash.com/photo-1538688525198-9b88f6f53126?q=80&w=1600&auto=format&fit=crop",
+    image:
+      "https://images.unsplash.com/photo-1538688525198-9b88f6f53126?q=80&w=1600&auto=format&fit=crop",
     categorySlug: "carpentry-furniture",
     accentColor: "from-orange-500/20 to-amber-500/20",
   },
@@ -100,7 +108,9 @@ export function HeroSection() {
   };
 
   const handlePrev = () => {
-    setCurrentSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
+    setCurrentSlide(
+      (prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length,
+    );
   };
 
   const handleSearch = (e: React.FormEvent) => {
@@ -130,7 +140,9 @@ export function HeroSection() {
               key={slide.id}
               className={cn(
                 "absolute inset-0 transition-opacity duration-1000 ease-in-out",
-                isActive ? "opacity-100 scale-100" : "opacity-0 scale-105 pointer-events-none"
+                isActive
+                  ? "opacity-100 scale-100"
+                  : "opacity-0 scale-105 pointer-events-none",
               )}
             >
               <Image
@@ -152,11 +164,12 @@ export function HeroSection() {
 
       {/* ── Main Content Canvas ── */}
       <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center">
-        
         {/* Dynamic Service Slide Badge */}
         <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 text-xs font-bold text-emerald-300 shadow-xs backdrop-blur-md animate-in fade-in duration-300">
           <ShieldCheck className="h-4 w-4 text-emerald-400" />
-          <span>Verified Task Marketplace in Lagos &bull; {activeSlideData.badge}</span>
+          <span>
+            Verified Task Marketplace in Lagos &bull; {activeSlideData.badge}
+          </span>
         </div>
 
         {/* Main Headline */}
@@ -261,11 +274,18 @@ export function HeroSection() {
                     "flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-all duration-200",
                     isActive
                       ? "bg-white text-navy-950 shadow-xs"
-                      : "bg-white/10 text-slate-300 hover:bg-white/20"
+                      : "bg-white/10 text-slate-300 hover:bg-white/20",
                   )}
                 >
-                  <Icon className={cn("h-3 w-3", isActive ? "text-brand-600" : "text-slate-400")} />
-                  <span className="hidden sm:inline">{slide.title.split(" ")[0]}</span>
+                  <Icon
+                    className={cn(
+                      "h-3 w-3",
+                      isActive ? "text-brand-600" : "text-slate-400",
+                    )}
+                  />
+                  <span className="hidden sm:inline">
+                    {slide.title.split(" ")[0]}
+                  </span>
                 </button>
               );
             })}

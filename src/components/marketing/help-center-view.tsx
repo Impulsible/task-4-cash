@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 
 interface HelpTopic {
   id: string;
-  category: "customers" | "taskers" | "payments" | "safety";
+  category: "Clients" | "taskers" | "payments" | "safety";
   title: string;
   description: string;
   link?: string;
@@ -38,8 +38,8 @@ const HELP_CATEGORIES = [
     label: "All Topics",
   },
   {
-    id: "customers",
-    label: "For Customers",
+    id: "Clients",
+    label: "For Clients",
     icon: Users2,
   },
   {
@@ -60,34 +60,38 @@ const HELP_CATEGORIES = [
 ];
 
 const HELP_TOPICS: HelpTopic[] = [
-  // Customers
+  // Clients
   {
     id: "post-a-task-guide",
-    category: "customers",
+    category: "Clients",
     title: "How to post your first task on Task 4 Cash",
-    description: "Step-by-step walkthrough on setting your Naira budget, task specifications, and required location in Lagos.",
+    description:
+      "Step-by-step walkthrough on setting your Naira budget, task specifications, and required location in Lagos.",
     link: "/how-it-works",
     badge: "Guide",
   },
   {
     id: "compare-taskers",
-    category: "customers",
+    category: "Clients",
     title: "Evaluating offers & reviewing tasker credentials",
-    description: "How to compare quotes, check verified NIN/BVN badges, inspect past customer reviews, and pick the best trade pro.",
+    description:
+      "How to compare quotes, check verified NIN/BVN badges, inspect past Client reviews, and pick the best trade pro.",
     link: "/tasks",
   },
   {
     id: "releasing-funds",
-    category: "customers",
+    category: "Clients",
     title: "Inspecting completed work and releasing escrow funds",
-    description: "What to verify on-site before issuing the digital release authorization to the tasker's bank account.",
+    description:
+      "What to verify on-site before issuing the digital release authorization to the tasker's bank account.",
     link: "/faqs",
   },
   {
     id: "cancel-task-refund",
-    category: "customers",
+    category: "Clients",
     title: "Task cancellation and instant escrow refund policy",
-    description: "How automated 100% refunds work before tasker commencement or when mutual cancellations occur.",
+    description:
+      "How automated 100% refunds work before tasker commencement or when mutual cancellations occur.",
     link: "/faqs",
   },
 
@@ -96,7 +100,8 @@ const HELP_TOPICS: HelpTopic[] = [
     id: "tasker-verification-steps",
     category: "taskers",
     title: "Completing your NIN, BVN, and trade verification",
-    description: "Everything required to unlock the Verified Tasker badge and receive high-value job alerts across Lagos.",
+    description:
+      "Everything required to unlock the Verified Tasker badge and receive high-value job alerts across Lagos.",
     link: "/become-a-tasker",
     badge: "Important",
   },
@@ -104,21 +109,24 @@ const HELP_TOPICS: HelpTopic[] = [
     id: "bidding-and-quotes",
     category: "taskers",
     title: "Submitting competitive quotes and counter-offers",
-    description: "How to calculate your labor, transport, and procurement costs to submit compelling proposals to customers.",
+    description:
+      "How to calculate your labor, transport, and procurement costs to submit compelling proposals to Clients.",
     link: "/tasks",
   },
   {
     id: "bank-payouts-speed",
     category: "taskers",
     title: "Receiving your earnings: Sub-5 minute bank settlements",
-    description: "How our automated NIBSS/Paystack payout infrastructure routes guaranteed funds directly to your Nigerian bank account.",
+    description:
+      "How our automated NIBSS/Paystack payout infrastructure routes guaranteed funds directly to your Nigerian bank account.",
     link: "/become-a-tasker",
   },
   {
     id: "building-reputation",
     category: "taskers",
     title: "Building your reputation and earning top-rated tier status",
-    description: "Tips on on-time arrivals, professional communication in Lagos traffic, and earning 5-star customer ratings.",
+    description:
+      "Tips on on-time arrivals, professional communication in Lagos traffic, and earning 5-star Client ratings.",
     link: "/faqs",
   },
 
@@ -127,7 +135,8 @@ const HELP_TOPICS: HelpTopic[] = [
     id: "how-escrow-protects",
     category: "payments",
     title: "How the Task 4 Cash Escrow Vault protects your money",
-    description: "Why upfront funds are locked in an immutable vault until the customer confirms satisfactory completion.",
+    description:
+      "Why upfront funds are locked in an immutable vault until the Client confirms satisfactory completion.",
     link: "/how-it-works",
     badge: "Security",
   },
@@ -135,14 +144,16 @@ const HELP_TOPICS: HelpTopic[] = [
     id: "supported-payment-channels",
     category: "payments",
     title: "Supported payment options in Nigeria",
-    description: "Cards, Nigerian bank transfers, USSD, OPay, Moniepoint, PalmPay, and corporate billing methods.",
+    description:
+      "Cards, Nigerian bank transfers, USSD, OPay, Moniepoint, PalmPay, and corporate billing methods.",
     link: "/faqs",
   },
   {
     id: "procurement-and-materials",
     category: "payments",
     title: "Handling material purchases and spare part receipts",
-    description: "Best practices for purchasing replacement parts with client pre-approval and receipt uploads.",
+    description:
+      "Best practices for purchasing replacement parts with client pre-approval and receipt uploads.",
     link: "/faqs",
   },
 
@@ -150,8 +161,9 @@ const HELP_TOPICS: HelpTopic[] = [
   {
     id: "lagos-safety-checklist",
     category: "safety",
-    title: "On-site safety protocols for customers and taskers",
-    description: "Guidelines for home services, GPS tracking check-ins, and verifying identity before granting entry.",
+    title: "On-site safety protocols for Clients and taskers",
+    description:
+      "Guidelines for home services, GPS tracking check-ins, and verifying identity before granting entry.",
     link: "/faqs",
     badge: "Safety",
   },
@@ -159,14 +171,16 @@ const HELP_TOPICS: HelpTopic[] = [
     id: "raise-a-dispute",
     category: "safety",
     title: "How to raise a Dispute Flag and freeze escrow funds",
-    description: "What to do if work is incomplete or substandard. Learn about our 24–48 hour Lagos Resolution Desk SLA.",
+    description:
+      "What to do if work is incomplete or substandard. Learn about our 24–48 hour Lagos Resolution Desk SLA.",
     link: "/contact",
   },
   {
     id: "reporting-bad-behavior",
     category: "safety",
     title: "Reporting safety violations or platform circumvention",
-    description: "How our safety team handles harassment, fraud attempts, or requests to transact outside the escrow vault.",
+    description:
+      "How our safety team handles harassment, fraud attempts, or requests to transact outside the escrow vault.",
     link: "/contact",
   },
 ];
@@ -185,19 +199,21 @@ const COMMON_QUICK_ANSWERS = [
   {
     id: "qa-3",
     q: "What happens if a dispute occurs?",
-    a: "Clicking 'Report Issue' freezes the escrow balance immediately. Our Lagos Resolution Desk examines photos, chat transcripts, and the agreed scope to issue an equitable payout or full customer refund within 24 to 48 hours.",
+    a: "Clicking 'Report Issue' freezes the escrow balance immediately. Our Lagos Resolution Desk examines photos, chat transcripts, and the agreed scope to issue an equitable payout or full Client refund within 24 to 48 hours.",
   },
   {
     id: "qa-4",
     q: "How fast do taskers get paid after task completion?",
-    a: "Immediately. Once the customer enters the release code or clicks 'Approve Work', our automated settlement pipeline transfers the net funds directly to the tasker's commercial bank account via NIBSS in under 5 minutes.",
+    a: "Immediately. Once the Client enters the release code or clicks 'Approve Work', our automated settlement pipeline transfers the net funds directly to the tasker's commercial bank account via NIBSS in under 5 minutes.",
   },
 ];
 
 export function HelpCenterView() {
   const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
   const [searchQuery, setSearchQuery] = React.useState<string>("");
-  const [openAccordion, setOpenAccordion] = React.useState<Record<string, boolean>>({
+  const [openAccordion, setOpenAccordion] = React.useState<
+    Record<string, boolean>
+  >({
     "qa-1": true,
   });
 
@@ -239,7 +255,8 @@ export function HelpCenterView() {
             How can we support you?
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base text-navy-200 sm:text-lg">
-            Explore step-by-step guides, payment security protocols, tasker playbooks, and resolution support for Lagos.
+            Explore step-by-step guides, payment security protocols, tasker
+            playbooks, and resolution support for Lagos.
           </p>
 
           {/* Search Bar */}
@@ -280,7 +297,7 @@ export function HelpCenterView() {
                   "shrink-0 rounded-xl px-4.5 py-2.5 text-xs font-bold transition-all sm:text-sm",
                   isSelected
                     ? "bg-navy-900 text-white shadow-xs dark:bg-brand-600"
-                    : "border border-navy-800/10 bg-white text-navy-700 hover:bg-navy-50 hover:text-navy-950 dark:border-navy-800 dark:bg-navy-900 dark:text-navy-300 dark:hover:text-white"
+                    : "border border-navy-800/10 bg-white text-navy-700 hover:bg-navy-50 hover:text-navy-950 dark:border-navy-800 dark:bg-navy-900 dark:text-navy-300 dark:hover:text-white",
                 )}
               >
                 {cat.label}
@@ -330,7 +347,8 @@ export function HelpCenterView() {
                 No matching articles found
               </h3>
               <p className="mt-1 text-sm text-navy-500 dark:text-navy-400">
-                Try searching for broader keywords or contact our Lagos support team.
+                Try searching for broader keywords or contact our Lagos support
+                team.
               </p>
               <button
                 onClick={() => {
@@ -355,7 +373,8 @@ export function HelpCenterView() {
             Frequently answered questions
           </h2>
           <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-            Quick responses to common questions about escrow vaulting, payouts, and customer guarantees.
+            Quick responses to common questions about escrow vaulting, payouts,
+            and Client guarantees.
           </p>
 
           <div className="mt-6 space-y-3">
@@ -368,7 +387,7 @@ export function HelpCenterView() {
                     "overflow-hidden rounded-xl border transition-all duration-200",
                     isOpen
                       ? "border-brand-500/30 bg-cream/50 dark:border-brand-400/30 dark:bg-navy-950/40"
-                      : "border-navy-800/8 bg-white hover:border-navy-800/20 dark:border-navy-800 dark:bg-navy-900"
+                      : "border-navy-800/8 bg-white hover:border-navy-800/20 dark:border-navy-800 dark:bg-navy-900",
                   )}
                 >
                   <button
@@ -379,7 +398,8 @@ export function HelpCenterView() {
                     <ChevronDown
                       className={cn(
                         "h-4 w-4 shrink-0 text-navy-400 transition-transform duration-200",
-                        isOpen && "rotate-180 text-brand-600 dark:text-brand-400"
+                        isOpen &&
+                          "rotate-180 text-brand-600 dark:text-brand-400",
                       )}
                     />
                   </button>
@@ -415,7 +435,8 @@ export function HelpCenterView() {
               Escrow & Payment Desk
             </h4>
             <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-              Assistance with vault deposits, milestone releases, or transfer receipts.
+              Assistance with vault deposits, milestone releases, or transfer
+              receipts.
             </p>
             <p className="mt-3 font-mono text-[11px] font-bold text-navy-800 dark:text-navy-200">
               escrow@task4cash.ng
@@ -431,7 +452,8 @@ export function HelpCenterView() {
               Safety & Verification Desk
             </h4>
             <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-              Identity validation, trade certificate screening, and emergency escalation.
+              Identity validation, trade certificate screening, and emergency
+              escalation.
             </p>
             <p className="mt-3 font-mono text-[11px] font-bold text-navy-800 dark:text-navy-200">
               safety@task4cash.ng
@@ -447,7 +469,8 @@ export function HelpCenterView() {
               General Support Desk
             </h4>
             <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-              Account assistance, password recovery, and feedback on platform features.
+              Account assistance, password recovery, and feedback on platform
+              features.
             </p>
             <p className="mt-3 font-mono text-[11px] font-bold text-navy-800 dark:text-navy-200">
               support@task4cash.ng
@@ -467,7 +490,8 @@ export function HelpCenterView() {
                 Our Lagos Resolution Desk is active
               </h3>
               <p className="mt-1 max-w-xl text-sm text-navy-200">
-                Submit a support ticket with your Task Reference ID or reach our team 7 days a week.
+                Submit a support ticket with your Task Reference ID or reach our
+                team 7 days a week.
               </p>
             </div>
 

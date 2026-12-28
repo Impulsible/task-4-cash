@@ -52,29 +52,31 @@ export function Task4CashLogo({
   const navyFill = isMonoWhite
     ? "#FFFFFF"
     : isMonoNavy
-    ? "#172B3A"
-    : `url(#${navyGradId})`;
+      ? "#172B3A"
+      : `url(#${navyGradId})`;
 
   const emeraldFill = isMonoWhite
     ? "rgba(255,255,255,0.85)"
     : isMonoNavy
-    ? "#087F5B"
-    : `url(#${emeraldGradId})`;
+      ? "#087F5B"
+      : `url(#${emeraldGradId})`;
 
   const amberFill = isMonoWhite
     ? "rgba(255,255,255,0.95)"
     : isMonoNavy
-    ? "#F4A340"
-    : `url(#${amberGradId})`;
+      ? "#F4A340"
+      : `url(#${amberGradId})`;
 
   const brandTextColor = isMonoWhite
     ? "text-white"
     : isMonoNavy
-    ? "text-navy-950"
-    : "text-navy-900 dark:text-white";
+      ? "text-navy-950"
+      : "text-navy-900 dark:text-white";
 
   return (
-    <div className={`inline-flex items-center gap-2.5 select-none shrink-0 ${className}`}>
+    <div
+      className={`inline-flex items-center gap-2.5 select-none shrink-0 ${className}`}
+    >
       {/* Brand SVG Mark with locked pixel dimensions */}
       <svg
         xmlns="http://www.w3.org/2000/svg"

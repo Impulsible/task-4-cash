@@ -50,7 +50,7 @@ function formatLocationDisplay(
   locationType?: string | null,
   city?: string | null,
   lga?: string | null,
-  state?: string | null
+  state?: string | null,
 ): string {
   if (locationType === "remote" || locationType === "online") {
     return "Remote / Online";
@@ -68,7 +68,8 @@ function formatLocationDisplay(
       (existing) =>
         existing.toLowerCase() === part.toLowerCase() ||
         (part.toLowerCase().includes(existing.toLowerCase()) &&
-          part.toLowerCase().replace("state", "").trim() === existing.toLowerCase())
+          part.toLowerCase().replace("state", "").trim() ===
+            existing.toLowerCase()),
     );
     if (!isDuplicate) uniqueParts.push(part);
   }
@@ -81,7 +82,7 @@ function getTimeAgo(date: Date | string | null | undefined): string {
   const now = new Date();
   const past = new Date(date);
   const diffInMinutes = Math.floor(
-    (now.getTime() - past.getTime()) / (1000 * 60)
+    (now.getTime() - past.getTime()) / (1000 * 60),
   );
 
   if (diffInMinutes < 1) return "Just now";
@@ -193,15 +194,16 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
   // Tab Filtering
   const displayedOffers = allOffers.filter((offer) => {
     if (currentTab === "pending") return offer.status === "pending";
-    if (currentTab === "accepted" || currentTab === "hired") return offer.status === "accepted";
-    if (currentTab === "rejected" || currentTab === "declined") return offer.status === "rejected";
+    if (currentTab === "accepted" || currentTab === "hired")
+      return offer.status === "accepted";
+    if (currentTab === "rejected" || currentTab === "declined")
+      return offer.status === "rejected";
     return true; // 'all'
   });
 
   return (
     <main className="min-h-screen bg-slate-50/50 dark:bg-slate-950 py-5 sm:py-8 px-3 sm:px-6 lg:px-8 pb-20 sm:pb-12">
       <div className="max-w-6xl mx-auto space-y-6 sm:space-y-8">
-        
         {/* 1. TOP HEADER & BREADCRUMB */}
         <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs transition-all dark:border-slate-800 dark:bg-slate-900 sm:p-8">
           <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-500/10 blur-2xl" />
@@ -213,7 +215,7 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 transition hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Back to Artisan Workspace</span>
+                <span>Back to tasker Workspace</span>
               </Link>
               <h1 className="text-xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl">
                 My Submitted Quotes & Bids
@@ -406,10 +408,10 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                 {currentTab === "pending"
                   ? "Awaiting Customer Approval"
                   : currentTab === "accepted"
-                  ? "Hired Tasks & Escrow Funded"
-                  : currentTab === "rejected"
-                  ? "Declined / Closed Proposals"
-                  : "All Proposals & Quotes"}{" "}
+                    ? "Hired Tasks & Escrow Funded"
+                    : currentTab === "rejected"
+                      ? "Declined / Closed Proposals"
+                      : "All Proposals & Quotes"}{" "}
                 ({displayedOffers.length})
               </h2>
             </div>
@@ -453,7 +455,7 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                   offer.taskLocationType,
                   offer.taskCity,
                   offer.taskLga,
-                  offer.taskState
+                  offer.taskState,
                 );
 
                 const rawQuote = normalizeNaira(offer.proposedPrice || 0);
@@ -471,8 +473,8 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                         isAccepted
                           ? "bg-emerald-500"
                           : isPending
-                          ? "bg-amber-500"
-                          : "bg-slate-300 dark:bg-slate-700"
+                            ? "bg-amber-500"
+                            : "bg-slate-300 dark:bg-slate-700"
                       }`}
                     />
 
@@ -486,8 +488,8 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                               isAccepted
                                 ? "border border-emerald-500/20 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
                                 : isPending
-                                ? "border border-amber-500/20 bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
-                                : "border border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                  ? "border border-amber-500/20 bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                                  : "border border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                             }`}
                           >
                             {isAccepted ? (
@@ -501,14 +503,14 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                               {isAccepted
                                 ? "Hired / Accepted"
                                 : isRejected
-                                ? "Not Selected"
-                                : "Under Client Review"}
+                                  ? "Not Selected"
+                                  : "Under Client Review"}
                             </span>
                           </span>
 
                           {/* Category Tag */}
                           <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                            {offer.categoryName || "Artisan Service"}
+                            {offer.categoryName || "tasker Service"}
                           </span>
                         </div>
 
@@ -555,7 +557,9 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
 
                           {offer.estimatedDuration && (
                             <>
-                              <span className="text-slate-300 dark:text-slate-700">•</span>
+                              <span className="text-slate-300 dark:text-slate-700">
+                                •
+                              </span>
                               <span className="flex items-center gap-1">
                                 <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                                 <span>{offer.estimatedDuration}</span>
@@ -563,7 +567,9 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                             </>
                           )}
 
-                          <span className="text-slate-300 dark:text-slate-700">•</span>
+                          <span className="text-slate-300 dark:text-slate-700">
+                            •
+                          </span>
                           <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-semibold">
                             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                             <span>Escrow Protected</span>
@@ -596,7 +602,7 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                             <span className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
                               {formatTaskBudget(
                                 offer.taskBudgetMin,
-                                offer.taskBudgetMax
+                                offer.taskBudgetMax,
                               )}
                             </span>
                           </div>
@@ -632,7 +638,7 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
           )}
         </section>
 
-        {/* 5. ARTISAN WINNING PRO TIP BANNER */}
+        {/* 5. tasker WINNING PRO TIP BANNER */}
         <section className="rounded-2xl sm:rounded-3xl bg-linear-to-r from-emerald-950 via-slate-900 to-slate-900 p-5 sm:p-8 text-white shadow-md border border-emerald-900/40">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -641,7 +647,7 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                 How to Win 3x More Customer Quotes in Lagos
               </h3>
               <p className="text-xs text-emerald-200/80 max-w-2xl leading-relaxed">
-                Customers choose artisans who include estimated timelines and a
+                Customers choose taskers who include estimated timelines and a
                 clear materials breakdown in their quotes. Always respond
                 promptly in chat once a customer opens your proposal.
               </p>
@@ -655,7 +661,6 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
             </Link>
           </div>
         </section>
-
       </div>
     </main>
   );

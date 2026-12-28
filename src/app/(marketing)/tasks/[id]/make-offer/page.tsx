@@ -581,7 +581,7 @@ async function MakeOfferContent({
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                       Set your price, select your timeline, and explain why you
-                      are the right artisan for this task.
+                      are the right tasker for this task.
                     </p>
                   </div>
 

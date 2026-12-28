@@ -1,60 +1,58 @@
-﻿import { Metadata } from "next";
-import { cacheLife, cacheTag } from "next/cache";
+﻿import * as React from "react";
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { connection } from "next/server";
 import { db } from "@/db";
 import { profiles, users, taskerProfiles } from "@/db/schema";
-import { eq, desc, or, sql } from "drizzle-orm";
+import { eq, sql, isNotNull } from "drizzle-orm";
 import { TaskersDirectoryView } from "@/components/marketing/taskers-directory-view";
-import { TaskerCardProps } from "@/components/shared/tasker-card";
-
-export const instant = false;
+import type { TaskerCardProps } from "@/components/shared/tasker-card";
 
 export const metadata: Metadata = {
-  title: "Find Verified Taskers in Lagos | Task 4 Cash",
+  title: "Find Verified Taskers in Nigeria | Task 4 Cash",
   description:
-    "Discover NIN & BVN screened artisans, electricians, plumbers, AC technicians, and cleaners across Lagos. Protected by 100% Escrow Vault.",
+    "Discover NIN & BVN screened taskers, electricians, plumbers, AC technicians, and cleaners across Nigeria. Protected by 100% Escrow Guarantee.",
   openGraph: {
-    title: "Find Verified Taskers in Lagos | Task 4 Cash",
+    title: "Find Verified Taskers in Nigeria | Task 4 Cash",
     description:
-      "Browse top-rated Nigerian trade professionals with verified reviews, clear rates, and instant escrow booking.",
+      "Browse top-rated Nigerian trade professionals with verified reviews, transparent rates, and instant escrow booking.",
   },
 };
 
-// Safe helper to parse skills stored as an array, JSON string, or comma-separated list
+/**
+ * Safely parses skills without injecting fake placeholder data.
+ */
 function parseSkills(skillsData: unknown): string[] {
-  if (!skillsData) return ["Handyman", "General Maintenance"];
+  if (!skillsData) return [];
 
   if (Array.isArray(skillsData)) {
-    const list = skillsData.map((s) => String(s).trim()).filter(Boolean);
-    return list.length > 0 ? list : ["Handyman", "General Maintenance"];
+    return skillsData
+      .map((s) => (typeof s === "string" ? s.trim() : ""))
+      .filter((s): s is string => s.length > 0);
   }
 
   if (typeof skillsData === "string") {
     try {
       const parsed = JSON.parse(skillsData);
       if (Array.isArray(parsed)) {
-        const list = parsed.map((s) => String(s).trim()).filter(Boolean);
-        if (list.length > 0) return list;
+        return parsed
+          .map((s) => (typeof s === "string" ? s.trim() : ""))
+          .filter((s): s is string => s.length > 0);
       }
     } catch {
-      // Not a JSON string, fallback to comma separation
+      // Not JSON, fallback to comma separation
     }
 
-    const list = skillsData
+    return skillsData
       .split(",")
-      .map((s: string) => s.trim())
+      .map((s) => s.trim())
       .filter(Boolean);
-
-    if (list.length > 0) return list;
   }
 
-  return ["Handyman", "General Maintenance"];
+  return [];
 }
 
 async function getTaskers(): Promise<TaskerCardProps[]> {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag("taskers");
-
   try {
     const rows = await db
       .select({
@@ -64,32 +62,23 @@ async function getTaskers(): Promise<TaskerCardProps[]> {
         headline: taskerProfiles.headline,
         bio: profiles.bio,
         city: profiles.city,
-        lga: sql<string | null>`profiles.lga`,
         state: profiles.state,
-        location: profiles.location,
         averageRating: profiles.averageRating,
         totalReviews: profiles.totalReviews,
         completedTasksCount: profiles.completedTasksCount,
         skills: profiles.skills,
         isTaskerVerified: taskerProfiles.isVerified,
-        ninVerified: sql<boolean | null>`profiles.nin_verified`,
-        verificationStatus: sql<string | null>`profiles.verification_status`,
         hourlyRate: taskerProfiles.hourlyRate,
         currency: taskerProfiles.currency,
         yearsExperience: taskerProfiles.yearsExperience,
       })
       .from(users)
+      .innerJoin(taskerProfiles, eq(users.id, taskerProfiles.userId))
       .leftJoin(profiles, eq(users.id, profiles.userId))
-      .leftJoin(taskerProfiles, eq(users.id, taskerProfiles.userId))
-      .where(
-        or(
-          eq(profiles.isTasker, true),
-          sql`${taskerProfiles.userId} IS NOT NULL`
-        )
-      )
+      .where(isNotNull(users.name))
       .orderBy(
-        desc(profiles.averageRating),
-        desc(profiles.completedTasksCount)
+        sql`${profiles.averageRating} DESC NULLS LAST`,
+        sql`${profiles.completedTasksCount} DESC NULLS LAST`
       )
       .limit(60);
 
@@ -98,65 +87,47 @@ async function getTaskers(): Promise<TaskerCardProps[]> {
     }
 
     return rows.map((row) => {
-      // Gated verification: strictly requires BOTH tasker verification & NIMC NIN approval
-      const isFullyVerified = Boolean(row.isTaskerVerified && row.ninVerified);
+      const isVerified = Boolean(row.isTaskerVerified);
+      const totalReviews = Number(row.totalReviews) || 0;
 
-      const totalReviews =
-        typeof row.totalReviews === "number" ? row.totalReviews : 0;
+      // Rating is strictly 0 when no reviews have been awarded yet
+      const rawRating = row.averageRating ? parseFloat(String(row.averageRating)) : 0;
+      const rating = isNaN(rawRating) || totalReviews === 0 ? 0 : rawRating;
 
-      // Strictly dynamic rating: 0 when no reviews have been awarded yet
-      const parsedRating = row.averageRating
-        ? parseFloat(String(row.averageRating))
-        : 0;
-      const rating =
-        isNaN(parsedRating) || totalReviews === 0 ? 0 : parsedRating;
-
-      // Exact 1:1 whole Naira rate without division or multiplication
+      // Exact Naira rate
       const rawRate = row.hourlyRate ? Number(row.hourlyRate) : null;
-      const hourlyRate = rawRate && !isNaN(rawRate) ? rawRate : null;
+      const hourlyRate = rawRate && !isNaN(rawRate) && rawRate > 0 ? rawRate : null;
 
-      // Resolved dynamic avatar directly from users.image
-      const avatarUrl = row.userImage || null;
-
-      // Resolved dynamic years of experience
       const yearsExp =
-        typeof row.yearsExperience === "number"
-          ? row.yearsExperience
-          : row.yearsExperience
-            ? Number(row.yearsExperience)
-            : null;
+        row.yearsExperience !== null && row.yearsExperience !== undefined
+          ? Number(row.yearsExperience)
+          : null;
+
+      const locationParts = [row.city?.trim(), row.state?.trim()].filter(Boolean);
+      const locationString = locationParts.length > 0 ? locationParts.join(", ") : "Nigeria";
 
       return {
-        userId: row.userId,
         id: row.userId,
-        name:
-          row.name?.trim() || (isFullyVerified ? "Verified Tasker" : "Lagos Tasker"),
+        userId: row.userId,
+        name: row.name?.trim() || "Tasker",
         headline:
-          row.headline ||
-          (isFullyVerified
-            ? "Verified Lagos Artisan & Tasker"
-            : "Lagos Artisan & Trade Specialist"),
-        avatarUrl: avatarUrl,
-        avatar: avatarUrl,
+          row.headline?.trim() ||
+          (isVerified ? "Verified Trade Professional" : "Professional Tasker"),
+        avatarUrl: row.userImage || null,
+        avatar: row.userImage || null,
         bio: row.bio || null,
         city: row.city || null,
-        lga: row.lga || null,
-        state: row.state || "Lagos",
-        location:
-          row.location ||
-          (row.lga ? `${row.lga}, ${row.state || "Lagos"}` : null),
+        state: row.state || "Nigeria",
+        location: locationString,
         skills: parseSkills(row.skills),
-        isVerified: isFullyVerified,
-        rating: rating,
+        isVerified,
+        rating,
         reviewCount: totalReviews,
-        completedTasksCount:
-          typeof row.completedTasksCount === "number"
-            ? row.completedTasksCount
-            : 0,
+        completedTasksCount: Number(row.completedTasksCount) || 0,
+        hourlyRate,
         startingRate: hourlyRate,
-        hourlyRate: hourlyRate,
-        yearsExperience: yearsExp,
-        yearsOfExperience: yearsExp,
+        yearsExperience: !isNaN(Number(yearsExp)) ? yearsExp : null,
+        yearsOfExperience: !isNaN(Number(yearsExp)) ? yearsExp : null,
       };
     });
   } catch (err) {
@@ -165,8 +136,64 @@ async function getTaskers(): Promise<TaskerCardProps[]> {
   }
 }
 
-export default async function TaskersPage() {
+/**
+ * Async content component wrapped in Suspense boundary
+ */
+async function TaskersContent() {
+  await connection();
   const taskers = await getTaskers();
 
   return <TaskersDirectoryView initialTaskers={taskers} />;
+}
+
+/**
+ * Skeleton fallback while streaming dynamic taskers
+ */
+function TaskersSkeleton() {
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {/* Header Skeleton */}
+      <div className="mb-8 space-y-3">
+        <div className="h-8 w-64 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />
+        <div className="h-4 w-96 max-w-full animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800/60" />
+      </div>
+
+      {/* Filter / Search Bar Skeleton */}
+      <div className="mb-8 h-14 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800/40" />
+
+      {/* Grid of Tasker Cards Skeleton */}
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div
+            key={i}
+            className="h-80 animate-pulse rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex items-center gap-4">
+              <div className="h-16 w-16 rounded-2xl bg-slate-100 dark:bg-slate-800" />
+              <div className="flex-1 space-y-2">
+                <div className="h-4 w-3/4 rounded bg-slate-100 dark:bg-slate-800" />
+                <div className="h-3 w-1/2 rounded bg-slate-50 dark:bg-slate-800/60" />
+              </div>
+            </div>
+            <div className="mt-6 space-y-2.5">
+              <div className="h-3 w-full rounded bg-slate-50 dark:bg-slate-800/40" />
+              <div className="h-3 w-4/5 rounded bg-slate-50 dark:bg-slate-800/40" />
+            </div>
+            <div className="mt-8 flex gap-2">
+              <div className="h-6 w-16 rounded-lg bg-slate-100 dark:bg-slate-800" />
+              <div className="h-6 w-20 rounded-lg bg-slate-100 dark:bg-slate-800" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function TaskersPage() {
+  return (
+    <Suspense fallback={<TaskersSkeleton />}>
+      <TaskersContent />
+    </Suspense>
+  );
 }

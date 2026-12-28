@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
 import { useState, useTransition, useRef } from "react";
@@ -15,14 +14,12 @@ import {
   MapPin,
   Phone,
   Mail,
-  Lock,
   Eye,
   EyeOff,
   Sparkles,
   ShieldCheck,
   Check,
   Clock,
-  Briefcase,
   HelpCircle,
   ChevronDown,
 } from "lucide-react";
@@ -34,7 +31,7 @@ import {
   submitVerificationAction,
 } from "@/actions/settings.actions";
 
-export interface SettingsClientProps {
+export interface SettingsCustomerProps {
   user: {
     id: string;
     name: string;
@@ -54,9 +51,7 @@ export interface SettingsClientProps {
     accountNumber: string | null;
     accountName: string | null;
     nin?: string | null;
-    bvn?: string | null;
     ninVerified: boolean;
-    bvnVerified: boolean;
     verificationStatus?: string | null;
     headline?: string | null;
     yearsExperience?: number | null;
@@ -954,9 +949,10 @@ const NIGERIAN_BANKS = [
   "Zenith Bank",
 ];
 
-type SettingsTab = "profile" | "verification" | "payout" | "notifications" | "security";
+type SettingsTab =
+  "profile" | "verification" | "payout" | "notifications" | "security";
 
-export function SettingsClient({ user, profile }: SettingsClientProps) {
+export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
   const [isPending, startTransition] = useTransition();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -985,7 +981,6 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
 
   // Verification Form States
   const [ninInput, setNinInput] = useState(profile.nin || "");
-  const [bvnInput, setBvnInput] = useState(profile.bvn || "");
 
   // Payout Form States
   const [bankName, setBankName] = useState(profile.bankName || "Zenith Bank");
@@ -1105,7 +1100,8 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
       } else if (res?.success) {
         setStatusMessage({
           type: "success",
-          text: res.message || "Profile and trade details updated successfully.",
+          text:
+            res.message || "Profile and trade details updated successfully.",
         });
       }
     });
@@ -1115,7 +1111,6 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
     e.preventDefault();
     setStatusMessage(null);
     const cleanNin = ninInput.replace(/\D/g, "");
-    const cleanBvn = bvnInput.replace(/\D/g, "");
     if (cleanNin.length !== 11) {
       setStatusMessage({
         type: "error",
@@ -1123,16 +1118,10 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
       });
       return;
     }
-    if (cleanBvn.length !== 11) {
-      setStatusMessage({
-        type: "error",
-        text: "Bank Verification Number (BVN) must be exactly 11 digits.",
-      });
-      return;
-    }
+
     const formData = new FormData();
     formData.append("nin", cleanNin);
-    formData.append("bvn", cleanBvn);
+
     startTransition(async () => {
       const res = await submitVerificationAction(null, formData);
       if (res?.error) {
@@ -1140,7 +1129,7 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
       } else if (res?.success) {
         setStatusMessage({
           type: "success",
-          text: res.message || "Documents submitted for admin review.",
+          text: res.message || "National Identity Number submitted for review.",
         });
       }
     });
@@ -1224,7 +1213,7 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
     });
   };
 
-  const isFullyVerified = Boolean(profile.ninVerified && profile.bvnVerified);
+  const isFullyVerified = Boolean(profile.ninVerified);
   const isPendingVerification =
     !isFullyVerified &&
     (profile.verificationStatus === "pending" || Boolean(profile.nin));
@@ -1238,10 +1227,14 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
     },
     {
       id: "verification" as SettingsTab,
-      label: "NIN & BVN Verification",
+      label: "NIN Verification",
       shortLabel: "ID Verify",
       icon: ShieldCheck,
-      badge: isFullyVerified ? "Verified" : isPendingVerification ? "Pending" : null,
+      badge: isFullyVerified
+        ? "Verified"
+        : isPendingVerification
+          ? "Pending"
+          : null,
     },
     {
       id: "payout" as SettingsTab,
@@ -1270,13 +1263,14 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
         <div className="mb-4 sm:mb-6 flex flex-col gap-1.5">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300 w-fit">
             <Sparkles className="h-3 w-3" />
-            <span>Artisan Account & Settings</span>
+            <span>Tasker Account &amp; Settings</span>
           </div>
           <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-            Settings & Preferences
+            Settings &amp; Preferences
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">
-            Manage your personal info, trade bio, starting rate, bank settlement account, and identity verification.
+            Manage your personal info, trade bio, starting rate, bank settlement
+            account, and identity verification.
           </p>
         </div>
 
@@ -1299,7 +1293,7 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
           </div>
         )}
 
-        {/* Mobile Horizontal Scrollable Tab Bar (Visible on mobile/tablet) */}
+        {/* Mobile Horizontal Scrollable Tab Bar */}
         <div className="lg:hidden mb-4 -mx-3.5 px-3.5 overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-1.5 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs min-w-max">
             {navItems.map((tab) => {
@@ -1327,8 +1321,8 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                         isActive
                           ? "bg-emerald-800 text-white"
                           : tab.badge === "Verified"
-                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                          : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                            : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
                       }`}
                     >
                       {tab.badge}
@@ -1341,7 +1335,7 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12 lg:items-start">
-          {/* Desktop Navigation Sidebar (4 Cols, Hidden on small screens) */}
+          {/* Desktop Navigation Sidebar (4 Cols) */}
           <aside className="hidden lg:block lg:col-span-4 space-y-4">
             <nav className="rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-1">
               {navItems.map((tab) => {
@@ -1385,10 +1379,12 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs dark:border-emerald-800/40 dark:bg-emerald-950/30">
               <div className="flex items-center gap-1.5 font-bold text-emerald-900 dark:text-emerald-200">
                 <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>Privacy & Verified Escrow</span>
+                <span>Privacy &amp; Verified Escrow</span>
               </div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-800/90 dark:text-emerald-300">
-                Your physical street address and house number are strictly masked for safety. Only your Local Government Area (LGA) and State appear publicly to clients.
+                Your physical street address and house number are strictly
+                masked for safety. Only your Local Government Area (LGA) and
+                State appear publicly to Customers.
               </p>
             </div>
           </aside>
@@ -1398,13 +1394,17 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
             <div className="rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
               {/* TAB 1: PROFILE & TRADE */}
               {activeTab === "profile" && (
-                <form onSubmit={handleProfileSubmit} className="space-y-5 sm:space-y-6">
+                <form
+                  onSubmit={handleProfileSubmit}
+                  className="space-y-5 sm:space-y-6"
+                >
                   <div className="border-b border-slate-100 dark:border-slate-800 pb-3 sm:pb-4">
                     <h2 className="text-sm sm:text-base lg:text-lg font-black tracking-tight text-slate-900 dark:text-white">
-                      Personal & Professional Trade Profile
+                      Personal &amp; Professional Trade Profile
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Configure your public artisan listing, starting rate, years of experience, and location.
+                      Configure your public tasker listing, starting rate, years
+                      of experience, and location.
                     </p>
                   </div>
 
@@ -1422,7 +1422,6 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                         <span>{name ? name.charAt(0).toUpperCase() : "U"}</span>
                       )}
                     </div>
-
                     <div className="space-y-2 text-center sm:text-left flex-1 min-w-0">
                       <input
                         ref={fileInputRef}
@@ -1451,7 +1450,8 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                         )}
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                        High-resolution JPG, PNG or WebP. Auto-compressed for fast rendering across Lagos directories.
+                        High-resolution JPG, PNG or WebP. Auto-compressed for
+                        fast rendering across directories.
                       </p>
                     </div>
                   </div>
@@ -1589,7 +1589,7 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                         htmlFor="skills-input"
                         className="block text-xs font-bold text-slate-700 dark:text-slate-300"
                       >
-                        Key Skills & Specializations (Comma Separated)
+                        Key Skills &amp; Specializations (Comma Separated)
                       </label>
                       <input
                         id="skills-input"
@@ -1616,7 +1616,9 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                           onChange={(e) => {
                             const newState = e.target.value;
                             setSelectedState(newState);
-                            setSelectedLga(NIGERIAN_STATES[newState]?.[0] || "");
+                            setSelectedLga(
+                              NIGERIAN_STATES[newState]?.[0] || "",
+                            );
                           }}
                           className="w-full appearance-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 pl-3.5 pr-10 text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                         >
@@ -1684,7 +1686,8 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                       htmlFor="street-address"
                       className="block text-xs font-bold text-slate-700 dark:text-slate-300"
                     >
-                      Physical Workshop / Residential Address (Private & Masked)
+                      Physical Workshop / Residential Address (Private &amp;
+                      Masked)
                     </label>
                     <input
                       id="street-address"
@@ -1695,24 +1698,25 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                       className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                     <p className="text-[11px] text-slate-400">
-                      Kept private for safety. Clients will only see your LGA and State.
+                      Kept private for safety. Customers will only see your LGA
+                      and State.
                     </p>
                   </div>
 
-                  {/* Artisan Bio / Overview */}
+                  {/* Tasker Bio / Overview */}
                   <div className="space-y-1.5">
                     <label
                       htmlFor="bio-text"
                       className="block text-xs font-bold text-slate-700 dark:text-slate-300"
                     >
-                      Professional Bio & Experience Summary
+                      Professional Bio &amp; Experience Summary
                     </label>
                     <textarea
                       id="bio-text"
                       rows={4}
                       value={bio}
                       onChange={(e) => setBio(e.target.value)}
-                      placeholder="Detail your vocational training, major projects executed, equipment owned, and why clients should hire you..."
+                      placeholder="Detail your vocational training, major projects executed, equipment owned, and why Customers should hire you..."
                       className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 text-base sm:text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-25"
                     />
                   </div>
@@ -1736,15 +1740,17 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                 </form>
               )}
 
-              {/* TAB 2: VERIFICATION (NIN / BVN) */}
+              {/* TAB 2: VERIFICATION (NIN) */}
               {activeTab === "verification" && (
                 <div className="space-y-5 sm:space-y-6">
                   <div className="border-b border-slate-100 dark:border-slate-800 pb-3 sm:pb-4">
                     <h2 className="text-sm sm:text-base lg:text-lg font-black tracking-tight text-slate-900 dark:text-white">
-                      Identity & Trust Verification
+                      Identity &amp; Trust Verification
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Task 4 Cash requires manual compliance review of government IDs to protect customers and escrow transactions.
+                      Task 4 Cash requires manual compliance review of
+                      government IDs to protect Customers and escrow
+                      transactions.
                     </p>
                   </div>
 
@@ -1756,17 +1762,24 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                         <span>Account Verified by Task 4 Cash Compliance</span>
                       </div>
                       <p className="mt-1 text-xs text-emerald-800/90 dark:text-emerald-300 leading-relaxed">
-                        Your National Identity Number (NIN) and Bank Verification Number (BVN) have been verified. The green &quot;NIN Verified&quot; badge is active on your profile.
+                        Your National Identity Number (NIN) has been verified.
+                        The green &quot;NIN Verified&quot; badge is active on
+                        your profile.
                       </p>
                     </div>
                   ) : isPendingVerification ? (
                     <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800/40 dark:bg-amber-950/40">
                       <div className="flex items-center gap-2 font-bold text-amber-900 dark:text-amber-200 text-xs sm:text-sm">
                         <Clock className="h-4 w-4 text-amber-600 shrink-0" />
-                        <span>Under Compliance Review (Pending Admin Verification)</span>
+                        <span>
+                          Under Compliance Review (Pending Admin Verification)
+                        </span>
                       </div>
                       <p className="mt-1 text-xs text-amber-800/90 dark:text-amber-300 leading-relaxed">
-                        Your credentials have been received and are in the queue for manual admin verification. Your public profile displays an amber &quot;Pending Verification&quot; badge until approved.
+                        Your credentials have been received and are in the queue
+                        for manual admin verification. Your public profile
+                        displays an amber &quot;Pending Verification&quot; badge
+                        until approved.
                       </p>
                     </div>
                   ) : (
@@ -1776,75 +1789,50 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                         <span>Verification Application Required</span>
                       </div>
                       <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                        Submit your 11-digit NIN and BVN below. Once submitted, your profile will be sent to the compliance admin team for approval.
+                        Submit your 11-digit NIN below. Once submitted, your
+                        profile will be sent to the compliance admin team for
+                        approval.
                       </p>
                     </div>
                   )}
 
                   {/* Submission Form */}
-                  <form onSubmit={handleVerificationSubmit} className="space-y-4 sm:space-y-5">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      {/* NIN Field */}
-                      <div className="space-y-1.5">
-                        <label
-                          htmlFor="nin-input"
-                          className="block text-xs font-bold text-slate-700 dark:text-slate-300"
-                        >
-                          11-Digit National Identity Number (NIN)
-                        </label>
-                        <input
-                          id="nin-input"
-                          type="text"
-                          maxLength={11}
-                          required
-                          value={ninInput}
-                          onChange={(e) =>
-                            setNinInput(e.target.value.replace(/\D/g, ""))
-                          }
-                          placeholder="e.g. 12345678901"
-                          className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 font-mono text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                        <p className="text-[11px] text-slate-400">
-                          {profile.ninVerified ? (
-                            <span className="font-bold text-emerald-600">✓ Verified with NIMC</span>
-                          ) : isPendingVerification ? (
-                            <span className="font-bold text-amber-600">⏳ Pending Admin Approval</span>
-                          ) : (
-                            "Must be exactly 11 numeric digits"
-                          )}
-                        </p>
-                      </div>
-
-                      {/* BVN Field */}
-                      <div className="space-y-1.5">
-                        <label
-                          htmlFor="bvn-input"
-                          className="block text-xs font-bold text-slate-700 dark:text-slate-300"
-                        >
-                          11-Digit Bank Verification Number (BVN)
-                        </label>
-                        <input
-                          id="bvn-input"
-                          type="text"
-                          maxLength={11}
-                          required
-                          value={bvnInput}
-                          onChange={(e) =>
-                            setBvnInput(e.target.value.replace(/\D/g, ""))
-                          }
-                          placeholder="e.g. 22233344455"
-                          className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 font-mono text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                        <p className="text-[11px] text-slate-400">
-                          {profile.bvnVerified ? (
-                            <span className="font-bold text-emerald-600">✓ Verified with NIBSS</span>
-                          ) : isPendingVerification ? (
-                            <span className="font-bold text-amber-600">⏳ Pending Admin Approval</span>
-                          ) : (
-                            "Used strictly to verify account name match"
-                          )}
-                        </p>
-                      </div>
+                  <form
+                    onSubmit={handleVerificationSubmit}
+                    className="space-y-4 sm:space-y-5"
+                  >
+                    <div className="max-w-md space-y-1.5">
+                      <label
+                        htmlFor="nin-input"
+                        className="block text-xs font-bold text-slate-700 dark:text-slate-300"
+                      >
+                        11-Digit National Identity Number (NIN)
+                      </label>
+                      <input
+                        id="nin-input"
+                        type="text"
+                        maxLength={11}
+                        required
+                        value={ninInput}
+                        onChange={(e) =>
+                          setNinInput(e.target.value.replace(/\D/g, ""))
+                        }
+                        placeholder="e.g. 12345678901"
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 font-mono text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                      <p className="text-[11px] text-slate-400">
+                        {profile.ninVerified ? (
+                          <span className="font-bold text-emerald-600">
+                            ✓ Verified with NIMC
+                          </span>
+                        ) : isPendingVerification ? (
+                          <span className="font-bold text-amber-600">
+                            ⏳ Pending Admin Approval
+                          </span>
+                        ) : (
+                          "Must be exactly 11 numeric digits"
+                        )}
+                      </p>
                     </div>
 
                     <div className="flex flex-col sm:flex-row justify-end pt-2">
@@ -1859,7 +1847,7 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                             <span>Submitting to Admin...</span>
                           </>
                         ) : (
-                          <span>Submit Credentials for Review</span>
+                          <span>Submit NIN for Review</span>
                         )}
                       </button>
                     </div>
@@ -1869,13 +1857,17 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
 
               {/* TAB 3: BANK PAYOUT ACCOUNT */}
               {activeTab === "payout" && (
-                <form onSubmit={handlePayoutSubmit} className="space-y-5 sm:space-y-6">
+                <form
+                  onSubmit={handlePayoutSubmit}
+                  className="space-y-5 sm:space-y-6"
+                >
                   <div className="border-b border-slate-100 dark:border-slate-800 pb-3 sm:pb-4">
                     <h2 className="text-sm sm:text-base lg:text-lg font-black tracking-tight text-slate-900 dark:text-white">
-                      Bank Settlement & Escrow Payouts
+                      Bank Settlement &amp; Escrow Payouts
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      When your completed tasks are signed off by the customer, your earnings are wired directly to this account.
+                      When your completed tasks are signed off by the Customer,
+                      your earnings are wired directly to this account.
                     </p>
                   </div>
 
@@ -1885,7 +1877,8 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                       <span>Instant NIP Settlement</span>
                     </div>
                     <p className="mt-1 text-[11px] leading-relaxed text-emerald-800/90 dark:text-emerald-300">
-                      All Nigerian commercial banks and licensed digital banks (Kuda, Moniepoint, OPay, Palmpay) are supported.
+                      All Nigerian commercial banks and licensed digital banks
+                      (Kuda, Moniepoint, OPay, Palmpay) are supported.
                     </p>
                   </div>
 
@@ -1978,13 +1971,17 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
 
               {/* TAB 4: NOTIFICATIONS */}
               {activeTab === "notifications" && (
-                <form onSubmit={handleNotificationSubmit} className="space-y-5 sm:space-y-6">
+                <form
+                  onSubmit={handleNotificationSubmit}
+                  className="space-y-5 sm:space-y-6"
+                >
                   <div className="border-b border-slate-100 dark:border-slate-800 pb-3 sm:pb-4">
                     <h2 className="text-sm sm:text-base lg:text-lg font-black tracking-tight text-slate-900 dark:text-white">
-                      Alerts & Email Channels
+                      Alerts &amp; Email Channels
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Control how Task 4 Cash alerts you about new task matches, submitted proposals, and escrow payouts.
+                      Control how Task 4 Cash alerts you about new task matches,
+                      submitted proposals, and escrow payouts.
                     </p>
                   </div>
 
@@ -1995,7 +1992,8 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                           New Task Matches in My Area
                         </span>
                         <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                          Receive email notifications when customers post tasks matching your trade skills in your LGA/State.
+                          Receive email notifications when Customers post tasks
+                          matching your trade skills in your LGA/State.
                         </p>
                       </div>
                       <input
@@ -2009,10 +2007,11 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                     <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors">
                       <div className="space-y-0.5 min-w-0 flex-1">
                         <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                          Offer & Bid Status Updates
+                          Offer &amp; Bid Status Updates
                         </span>
                         <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                          Notifies you when customers accept, review, or message you about your submitted quotes.
+                          Notifies you when Customers accept, review, or message
+                          you about your submitted quotes.
                         </p>
                       </div>
                       <input
@@ -2026,10 +2025,11 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                     <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors">
                       <div className="space-y-0.5 min-w-0 flex-1">
                         <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                          Escrow Payment & Settlement Releases
+                          Escrow Payment &amp; Settlement Releases
                         </span>
                         <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                          Instant notifications whenever funds are funded into escrow or wired to your bank.
+                          Instant notifications whenever funds are funded into
+                          escrow or wired to your bank.
                         </p>
                       </div>
                       <input
@@ -2046,7 +2046,8 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                           SMS Instant Updates
                         </span>
                         <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                          Receive direct text messages for urgent task hires and sign-off verification codes.
+                          Receive direct text messages for urgent task hires and
+                          sign-off verification codes.
                         </p>
                       </div>
                       <input
@@ -2082,10 +2083,11 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
                 <div className="space-y-5 sm:space-y-6">
                   <div className="border-b border-slate-100 dark:border-slate-800 pb-3 sm:pb-4">
                     <h2 className="text-sm sm:text-base lg:text-lg font-black tracking-tight text-slate-900 dark:text-white">
-                      Password & Account Security
+                      Password &amp; Account Security
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Keep your Task 4 Cash credentials secure to protect your escrow earnings.
+                      Keep your Task 4 Cash credentials secure to protect your
+                      escrow earnings.
                     </p>
                   </div>
 
@@ -2203,4 +2205,4 @@ export function SettingsClient({ user, profile }: SettingsClientProps) {
   );
 }
 
-export default SettingsClient;
+export default SettingsCustomer;

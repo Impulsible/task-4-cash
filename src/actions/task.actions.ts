@@ -502,7 +502,8 @@ async function extractAndUploadMedia(
               const parsed = JSON.parse(trimmed);
               if (Array.isArray(parsed)) {
                 for (const p of parsed) {
-                  if (typeof p === "string" && p.trim()) rawUrlStrings.push(p.trim());
+                  if (typeof p === "string" && p.trim())
+                    rawUrlStrings.push(p.trim());
                   else if (p && typeof p === "object") {
                     const u =
                       (p as any).url ||
@@ -653,10 +654,14 @@ async function saveTaskMediaUrls(
 
   if (safeArray.length > 0) {
     try {
-      await db.execute(sql`DELETE FROM task_images WHERE task_id = ${taskId}::uuid;`);
+      await db.execute(
+        sql`DELETE FROM task_images WHERE task_id = ${taskId}::uuid;`,
+      );
     } catch {
       try {
-        await db.execute(sql`DELETE FROM task_images WHERE task_id = ${taskId};`);
+        await db.execute(
+          sql`DELETE FROM task_images WHERE task_id = ${taskId};`,
+        );
       } catch {}
     }
 
@@ -736,8 +741,7 @@ function resolveTaskLocation(payload: FormData | Record<string, unknown>) {
   const rawStateInput = getField(payload, "state", "stateName") || "Lagos";
   const rawLgaInput = getField(payload, "lga", "area", "city") || "Ikeja";
 
-  const stripStateWord = (val: string) =>
-    val.replace(/\bstate\b/gi, "").trim();
+  const stripStateWord = (val: string) => val.replace(/\bstate\b/gi, "").trim();
 
   const cleanState = rawStateInput.trim().replace(/\s+/g, " ") || "Lagos";
   const cleanLga = rawLgaInput.trim().replace(/\s+/g, " ") || "Ikeja";
@@ -777,8 +781,7 @@ function resolveTaskLocation(payload: FormData | Record<string, unknown>) {
  * Helper to resolve exact 1:1 Budget ranges vs Fixed without kobo distortion.
  */
 function resolveTaskBudget(payload: FormData | Record<string, unknown>) {
-  const budgetType =
-    getField(payload, "budgetType", "budget_type") || "fixed";
+  const budgetType = getField(payload, "budgetType", "budget_type") || "fixed";
   const budgetRaw = getField(
     payload,
     "budget",
@@ -831,8 +834,7 @@ function resolveTaskBudget(payload: FormData | Record<string, unknown>) {
         : budgetType,
     budget: finalBudget > 0 ? finalBudget : null,
     budgetMin: parsedMin > 0 ? parsedMin : null,
-    budgetMax:
-      parsedMax > 0 ? parsedMax : parsedMin > 0 ? parsedMin : null,
+    budgetMax: parsedMax > 0 ? parsedMax : parsedMin > 0 ? parsedMin : null,
   };
 }
 
@@ -844,8 +846,7 @@ export async function createTaskAction(
     await autoRepairMediaUrls();
 
     const payload = (arg2 && !(arg2 instanceof Event) ? arg2 : arg1) as
-      | FormData
-      | Record<string, unknown>;
+      FormData | Record<string, unknown>;
 
     if (!payload || typeof payload !== "object") {
       return { success: false, error: "Invalid form data submission." };
@@ -1088,9 +1089,8 @@ export async function updateTaskAction(
       targetTaskId = arg2;
       payload = (arg3 || arg1 || {}) as FormData | Record<string, unknown>;
     } else if (arg1 && typeof arg1 === "object") {
-      payload = (
-        arg2 && arg2 instanceof FormData ? arg2 : arg1
-      ) as FormData | Record<string, unknown>;
+      payload = (arg2 && arg2 instanceof FormData ? arg2 : arg1) as
+        FormData | Record<string, unknown>;
       targetTaskId = getField(payload, "id", "taskId", "task_id");
       if (!targetTaskId && arg1 && !(arg1 instanceof FormData)) {
         targetTaskId = getField(
@@ -1259,7 +1259,10 @@ export async function publishTaskAction(
   try {
     const customerId = await getAuthenticatedUserId();
     if (!customerId) {
-      return { success: false, error: "You must be signed in to publish this task." };
+      return {
+        success: false,
+        error: "You must be signed in to publish this task.",
+      };
     }
 
     const [task] = await db
@@ -1277,7 +1280,10 @@ export async function publishTaskAction(
     }
 
     if (task.customerId !== customerId) {
-      return { success: false, error: "Unauthorized: You do not own this task." };
+      return {
+        success: false,
+        error: "Unauthorized: You do not own this task.",
+      };
     }
 
     await db
@@ -1295,7 +1301,10 @@ export async function publishTaskAction(
     return { success: true, data: { published: true } };
   } catch (error: any) {
     console.error("publishTaskAction Error:", error);
-    return { success: false, error: error?.message || "Failed to publish task." };
+    return {
+      success: false,
+      error: error?.message || "Failed to publish task.",
+    };
   }
 }
 
@@ -1305,7 +1314,10 @@ export async function deleteDraftAction(
   try {
     const customerId = await getAuthenticatedUserId();
     if (!customerId) {
-      return { success: false, error: "You must be signed in to delete this draft." };
+      return {
+        success: false,
+        error: "You must be signed in to delete this draft.",
+      };
     }
 
     const [task] = await db
@@ -1323,13 +1335,18 @@ export async function deleteDraftAction(
     }
 
     if (task.customerId !== customerId) {
-      return { success: false, error: "Unauthorized: You do not own this task." };
+      return {
+        success: false,
+        error: "Unauthorized: You do not own this task.",
+      };
     }
 
     await db.delete(tasksTable).where(eq(tasksTable.id, taskId));
 
     try {
-      await db.execute(sql`DELETE FROM media_bucket WHERE task_id = ${taskId}::uuid;`);
+      await db.execute(
+        sql`DELETE FROM media_bucket WHERE task_id = ${taskId}::uuid;`,
+      );
     } catch {}
 
     revalidatePath("/tasks");
@@ -1340,7 +1357,10 @@ export async function deleteDraftAction(
     return { success: true, data: { deleted: true } };
   } catch (error: any) {
     console.error("deleteDraftAction Error:", error);
-    return { success: false, error: error?.message || "Failed to delete draft." };
+    return {
+      success: false,
+      error: error?.message || "Failed to delete draft.",
+    };
   }
 }
 
@@ -1475,18 +1495,26 @@ export async function deleteTaskAction(
     await db.delete(tasksTable).where(eq(tasksTable.id, taskId));
 
     try {
-      await db.execute(sql`DELETE FROM media_bucket WHERE task_id = ${taskId}::uuid;`);
+      await db.execute(
+        sql`DELETE FROM media_bucket WHERE task_id = ${taskId}::uuid;`,
+      );
     } catch {
       try {
-        await db.execute(sql`DELETE FROM media_bucket WHERE task_id = ${taskId};`);
+        await db.execute(
+          sql`DELETE FROM media_bucket WHERE task_id = ${taskId};`,
+        );
       } catch {}
     }
 
     try {
-      await db.execute(sql`DELETE FROM task_images WHERE task_id = ${taskId}::uuid;`);
+      await db.execute(
+        sql`DELETE FROM task_images WHERE task_id = ${taskId}::uuid;`,
+      );
     } catch {
       try {
-        await db.execute(sql`DELETE FROM task_images WHERE task_id = ${taskId};`);
+        await db.execute(
+          sql`DELETE FROM task_images WHERE task_id = ${taskId};`,
+        );
       } catch {}
     }
 
@@ -1532,8 +1560,20 @@ export async function createBidAction(
       return { success: false, error: "You must be signed in to place a bid." };
     }
 
-    const amountRaw = getField(formData, "amount", "price", "bidAmount", "proposedPrice");
-    const message = getField(formData, "message", "coverLetter", "details", "proposal");
+    const amountRaw = getField(
+      formData,
+      "amount",
+      "price",
+      "bidAmount",
+      "proposedPrice",
+    );
+    const message = getField(
+      formData,
+      "message",
+      "coverLetter",
+      "details",
+      "proposal",
+    );
     const estimatedDuration = getField(
       formData,
       "estimatedDuration",
@@ -1583,16 +1623,17 @@ export async function createBidAction(
       };
     }
 
-    // Fetch Artisan's Name and Image for Personalized Notifications
-    let artisanName = "An Artisan";
-    let artisanImage: string | null = null;
+    // Fetch tasker's Name and Image for Personalized Notifications
+    let taskerName = "An tasker";
+    let taskerImage: string | null = null;
     try {
       const userRows = (await db.execute(sql`
         SELECT name, image FROM users WHERE id = ${taskerId}::uuid OR id = ${taskerId} LIMIT 1;
       `)) as any;
       const u = userRows.rows ? userRows.rows[0] : userRows[0];
-      if (u?.name && String(u.name).trim()) artisanName = String(u.name).trim();
-      if (u?.image && String(u.image).trim()) artisanImage = String(u.image).trim();
+      if (u?.name && String(u.name).trim()) taskerName = String(u.name).trim();
+      if (u?.image && String(u.image).trim())
+        taskerImage = String(u.image).trim();
     } catch {
       try {
         const usersTable = (schema as any).users;
@@ -1602,8 +1643,10 @@ export async function createBidAction(
             .from(usersTable)
             .where(eq(usersTable.id, taskerId))
             .limit(1);
-          if (u?.name && String(u.name).trim()) artisanName = String(u.name).trim();
-          if (u?.image && String(u.image).trim()) artisanImage = String(u.image).trim();
+          if (u?.name && String(u.name).trim())
+            taskerName = String(u.name).trim();
+          if (u?.image && String(u.image).trim())
+            taskerImage = String(u.image).trim();
         }
       } catch {}
     }
@@ -1758,10 +1801,10 @@ export async function createBidAction(
       } catch {}
     }
 
-    // 3. Dispatch Notification with Artisan's Name & Details to Task Creator
+    // 3. Dispatch Notification with tasker's Name & Details to Task Creator
     if (notifications) {
-      const notifTitle = `New Quote from ${artisanName}`;
-      const notifMessage = `${artisanName} submitted an offer of ${formatNGN(amount)} on "${task.title}". Click to review their proposal.`;
+      const notifTitle = `New Quote from ${taskerName}`;
+      const notifMessage = `${taskerName} submitted an offer of ${formatNGN(amount)} on "${task.title}". Click to review their proposal.`;
       const notifLink = `/tasks/${taskId}`;
 
       try {
@@ -1776,9 +1819,9 @@ export async function createBidAction(
           actionUrl: notifLink,
           isRead: false,
           metadata: {
-            artisanId: taskerId,
-            artisanName,
-            artisanImage,
+            taskerId: taskerId,
+            taskerName,
+            taskerImage,
             taskId,
             taskTitle: task.title,
             proposedPrice: amount,
@@ -1804,9 +1847,9 @@ export async function createBidAction(
               ${notifLink},
               false,
               ${JSON.stringify({
-                artisanId: taskerId,
-                artisanName,
-                artisanImage,
+                taskerId: taskerId,
+                taskerName,
+                taskerImage,
                 taskId,
                 taskTitle: task.title,
                 proposedPrice: amount,

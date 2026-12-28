@@ -1,8 +1,8 @@
-﻿'use client';
+﻿"use client";
 
-import { useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Loader2,
   Briefcase,
@@ -12,20 +12,20 @@ import {
   ShieldCheck,
   CheckCircle2,
   ArrowRight,
-} from 'lucide-react';
-import { registerAction } from '@/actions/auth.actions';
+} from "lucide-react";
+import { registerAction } from "@/actions/auth.actions";
 
 interface RegisterFormProps {
-  initialRole?: 'customer' | 'tasker';
+  initialRole?: "customer" | "tasker";
   redirectTo?: string;
 }
 
 export function RegisterForm({
-  initialRole = 'customer',
+  initialRole = "customer",
   redirectTo,
 }: RegisterFormProps) {
   const router = useRouter();
-  const [role, setRole] = useState<'customer' | 'tasker'>(initialRole);
+  const [role, setRole] = useState<"customer" | "tasker">(initialRole);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -37,24 +37,24 @@ export function RegisterForm({
     setLoading(true);
 
     const formData = new FormData(e.currentTarget);
-    formData.set('role', role);
+    formData.set("role", role);
 
     // Sanitize phone number (remove leading 0 if typed with +234)
-    const rawPhone = ((formData.get('phone') as string) || '').trim();
-    const cleanPhone = rawPhone.startsWith('0') ? rawPhone.slice(1) : rawPhone;
-    formData.set('phone', cleanPhone);
+    const rawPhone = ((formData.get("phone") as string) || "").trim();
+    const cleanPhone = rawPhone.startsWith("0") ? rawPhone.slice(1) : rawPhone;
+    formData.set("phone", cleanPhone);
 
-    const password = formData.get('password') as string;
-    const confirmPassword = formData.get('confirmPassword') as string;
+    const password = formData.get("password") as string;
+    const confirmPassword = formData.get("confirmPassword") as string;
 
     if (password !== confirmPassword) {
-      setError('Passwords do not match.');
+      setError("Passwords do not match.");
       setLoading(false);
       return;
     }
 
     if (password.length < 8) {
-      setError('Password must be at least 8 characters long.');
+      setError("Password must be at least 8 characters long.");
       setLoading(false);
       return;
     }
@@ -63,18 +63,18 @@ export function RegisterForm({
       const res = await registerAction(formData);
 
       if (!res.success) {
-        setError(res.error || 'Failed to create account.');
+        setError(res.error || "Failed to create account.");
         setLoading(false);
       } else {
         const destination =
           res.redirectTo ||
           redirectTo ||
-          (role === 'tasker' ? '/tasker/dashboard' : '/dashboard');
+          (role === "tasker" ? "/tasker/dashboard" : "/dashboard");
         router.push(destination);
         router.refresh();
       }
     } catch {
-      setError('An unexpected network error occurred. Please try again.');
+      setError("An unexpected network error occurred. Please try again.");
       setLoading(false);
     }
   }
@@ -85,45 +85,55 @@ export function RegisterForm({
       <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
         <button
           type="button"
-          onClick={() => setRole('customer')}
+          onClick={() => setRole("customer")}
           className={`py-2.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-            role === 'customer'
-              ? 'bg-white text-slate-900 shadow-sm border border-slate-200'
-              : 'text-slate-600 hover:text-slate-900'
+            role === "customer"
+              ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
-          <UserCheck className={`w-3.5 h-3.5 shrink-0 ${role === 'customer' ? 'text-emerald-600' : 'text-slate-500'}`} />
-          <span className="truncate">Hire <span className="hidden xs:inline">(Customer)</span></span>
+          <UserCheck
+            className={`w-3.5 h-3.5 shrink-0 ${role === "customer" ? "text-emerald-600" : "text-slate-500"}`}
+          />
+          <span className="truncate">
+            Hire <span className="hidden xs:inline">(Customer)</span>
+          </span>
         </button>
 
         <button
           type="button"
-          onClick={() => setRole('tasker')}
+          onClick={() => setRole("tasker")}
           className={`py-2.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-            role === 'tasker'
-              ? 'bg-white text-slate-900 shadow-sm border border-slate-200'
-              : 'text-slate-600 hover:text-slate-900'
+            role === "tasker"
+              ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
-          <Briefcase className={`w-3.5 h-3.5 shrink-0 ${role === 'tasker' ? 'text-emerald-600' : 'text-slate-500'}`} />
-          <span className="truncate">Work <span className="hidden xs:inline">(Tasker)</span></span>
+          <Briefcase
+            className={`w-3.5 h-3.5 shrink-0 ${role === "tasker" ? "text-emerald-600" : "text-slate-500"}`}
+          />
+          <span className="truncate">
+            Work <span className="hidden xs:inline">(Tasker)</span>
+          </span>
         </button>
       </div>
 
       {/* Role Context Hint */}
       <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-xs text-slate-600 flex items-start gap-2.5 leading-relaxed">
-        {role === 'customer' ? (
+        {role === "customer" ? (
           <>
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <span>
-              Post tasks for free and hire verified artisans with <strong>100% Escrow Protection</strong>.
+              Post tasks for free and hire verified taskers with{" "}
+              <strong>100% Escrow Protection</strong>.
             </span>
           </>
         ) : (
           <>
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <span>
-              Find artisan tasks across Lagos, quote your price, and receive <strong>guaranteed bank payouts</strong>.
+              Find tasker tasks across Lagos, quote your price, and receive{" "}
+              <strong>guaranteed bank payouts</strong>.
             </span>
           </>
         )}
@@ -137,7 +147,7 @@ export function RegisterForm({
           </div>
         )}
 
-        <input type="hidden" name="redirectTo" value={redirectTo || ''} />
+        <input type="hidden" name="redirectTo" value={redirectTo || ""} />
 
         {/* Full Name */}
         <div className="space-y-1">
@@ -153,7 +163,11 @@ export function RegisterForm({
             type="text"
             required
             autoComplete="name"
-            placeholder={role === 'tasker' ? 'e.g. Chukwudi Emmanuel (Electrician)' : 'e.g. Adebayo Ogunlesi'}
+            placeholder={
+              role === "tasker"
+                ? "e.g. Chukwudi Emmanuel (Electrician)"
+                : "e.g. Adebayo Ogunlesi"
+            }
             className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50/70 text-slate-900 placeholder:text-slate-400 text-base sm:text-sm focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
           />
         </div>
@@ -216,7 +230,7 @@ export function RegisterForm({
               <input
                 id="password"
                 name="password"
-                type={showPassword ? 'text' : 'password'}
+                type={showPassword ? "text" : "password"}
                 required
                 minLength={8}
                 autoComplete="new-password"
@@ -227,9 +241,13 @@ export function RegisterForm({
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? "Hide password" : "Show password"}
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
               </button>
             </div>
           </div>
@@ -246,7 +264,7 @@ export function RegisterForm({
               <input
                 id="confirmPassword"
                 name="confirmPassword"
-                type={showConfirmPassword ? 'text' : 'password'}
+                type={showConfirmPassword ? "text" : "password"}
                 required
                 minLength={8}
                 autoComplete="new-password"
@@ -257,9 +275,15 @@ export function RegisterForm({
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                aria-label={
+                  showConfirmPassword ? "Hide password" : "Show password"
+                }
               >
-                {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showConfirmPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
               </button>
             </div>
           </div>
@@ -267,12 +291,18 @@ export function RegisterForm({
 
         {/* Single Terms Agreement Note */}
         <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
-          By continuing, you agree to Task 4 Cash&apos;s{' '}
-          <Link href="/terms" className="text-emerald-700 font-bold hover:underline cursor-pointer">
+          By continuing, you agree to Task 4 Cash&apos;s{" "}
+          <Link
+            href="/terms"
+            className="text-emerald-700 font-bold hover:underline cursor-pointer"
+          >
             Terms of Service
-          </Link>{' '}
-          and{' '}
-          <Link href="/privacy" className="text-emerald-700 font-bold hover:underline cursor-pointer">
+          </Link>{" "}
+          and{" "}
+          <Link
+            href="/privacy"
+            className="text-emerald-700 font-bold hover:underline cursor-pointer"
+          >
             Privacy Policy
           </Link>
           .
@@ -301,7 +331,7 @@ export function RegisterForm({
       {/* Switch Link */}
       <div className="text-center pt-1">
         <p className="text-xs text-slate-500 font-medium">
-          Already have an account?{' '}
+          Already have an account?{" "}
           <Link
             href="/login"
             className="font-bold text-emerald-600 hover:text-emerald-700 transition-colors underline-offset-4 hover:underline cursor-pointer"

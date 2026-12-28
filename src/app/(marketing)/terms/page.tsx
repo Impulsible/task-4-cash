@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Terms of Service | Task 4 Cash Lagos",
     description:
-      "Comprehensive marketplace terms, escrow protection policies, and user agreements for customers and verified taskers.",
+      "Comprehensive marketplace terms, escrow protection policies, and user agreements for Customers and verified taskers.",
   },
 };
 

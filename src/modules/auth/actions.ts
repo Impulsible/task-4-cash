@@ -1,8 +1,9 @@
-﻿'use server';
+﻿/* eslint-disable @typescript-eslint/no-unused-vars */
+"use server";
 
-import { randomBytes, createHash } from 'crypto';
-import { eq, and, isNull, gt } from 'drizzle-orm';
-import { db } from '@/db';
+import { randomBytes, createHash } from "crypto";
+import { eq, and, isNull, gt } from "drizzle-orm";
+import { db } from "@/db";
 import {
   users,
   roles,
@@ -10,37 +11,40 @@ import {
   profiles,
   emailVerificationTokens,
   passwordResetTokens,
-} from '@/db/schema';
-import { hashPassword, verifyPassword } from '@/lib/auth/password';
+} from "@/db/schema";
+import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import {
   registerSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
   verifyEmailSchema,
-} from './schemas';
-import { sendEmail } from '@/lib/email/client';
+} from "./schemas";
+import { sendEmail } from "@/lib/email/client";
 
 type ActionResult<T = void> =
-  | { success: true; data?: T }
-  | { success: false; error: string };
+  { success: true; data?: T } | { success: false; error: string };
 
 // ============ REGISTER ============
-export async function registerAction(
-  formData: FormData
-): Promise<ActionResult<{ userId: string; requiresVerification: boolean; devVerifyUrl?: string }>> {
+export async function registerAction(formData: FormData): Promise<
+  ActionResult<{
+    userId: string;
+    requiresVerification: boolean;
+    devVerifyUrl?: string;
+  }>
+> {
   const raw = {
-    name: formData.get('name'),
-    email: formData.get('email'),
-    phone: formData.get('phone') || '',
-    password: formData.get('password'),
-    confirmPassword: formData.get('confirmPassword'),
-    termsAccepted: formData.get('termsAccepted') === 'on',
+    name: formData.get("name"),
+    email: formData.get("email"),
+    phone: formData.get("phone") || "",
+    password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
+    termsAccepted: formData.get("termsAccepted") === "on",
   };
 
   const parsed = registerSchema.safeParse(raw);
   if (!parsed.success) {
     const firstError = parsed.error.issues[0];
-    return { success: false, error: firstError?.message ?? 'Invalid input' };
+    return { success: false, error: firstError?.message ?? "Invalid input" };
   }
 
   const { name, email, phone, password } = parsed.data;
@@ -53,7 +57,10 @@ export async function registerAction(
     .limit(1);
 
   if (existing) {
-    return { success: false, error: 'An account with this email already exists' };
+    return {
+      success: false,
+      error: "An account with this email already exists",
+    };
   }
 
   if (phone) {
@@ -63,7 +70,10 @@ export async function registerAction(
       .where(eq(users.phone, phone))
       .limit(1);
     if (phoneExisting) {
-      return { success: false, error: 'An account with this phone number already exists' };
+      return {
+        success: false,
+        error: "An account with this phone number already exists",
+      };
     }
   }
 
@@ -86,27 +96,27 @@ export async function registerAction(
       isTasker: false,
     });
 
-    const [customerRole] = await tx
+    const [CustomerRole] = await tx
       .select()
       .from(roles)
-      .where(eq(roles.name, 'customer'))
+      .where(eq(roles.name, "Customer"))
       .limit(1);
 
-    if (customerRole) {
+    if (CustomerRole) {
       await tx.insert(userRoles).values({
         userId: newUser.id,
-        roleId: customerRole.id,
+        roleId: CustomerRole.id,
       });
     }
 
     return newUser;
   });
 
-  const token = randomBytes(32).toString('hex');
+  const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
   await db.insert(emailVerificationTokens).values({
     userId: result.id,
-    tokenHash: createHash('sha256').update(token).digest('hex'),
+    tokenHash: createHash("sha256").update(token).digest("hex"),
     expiresAt,
   });
 
@@ -115,7 +125,7 @@ export async function registerAction(
   try {
     await sendEmail({
       to: normalizedEmail,
-      subject: 'Verify your Task 4 Cash account',
+      subject: "Verify your Task 4 Cash account",
       html: `
         <p>Hi ${name},</p>
         <p>Welcome to Task 4 Cash! Please verify your email to activate your account.</p>
@@ -124,7 +134,7 @@ export async function registerAction(
       `,
     });
   } catch (err) {
-    console.error('Email send failed:', err);
+    console.error("Email send failed:", err);
   }
 
   // In dev (no RESEND_API_KEY), return the link so the UI can show it
@@ -140,13 +150,17 @@ export async function registerAction(
 }
 
 // ============ VERIFY EMAIL ============
-export async function verifyEmailAction(formData: FormData): Promise<ActionResult> {
-  const parsed = verifyEmailSchema.safeParse({ token: formData.get('token') });
+export async function verifyEmailAction(
+  formData: FormData,
+): Promise<ActionResult> {
+  const parsed = verifyEmailSchema.safeParse({ token: formData.get("token") });
   if (!parsed.success) {
-    return { success: false, error: 'Invalid verification link' };
+    return { success: false, error: "Invalid verification link" };
   }
 
-  const tokenHash = createHash('sha256').update(parsed.data.token).digest('hex');
+  const tokenHash = createHash("sha256")
+    .update(parsed.data.token)
+    .digest("hex");
 
   const [tokenRow] = await db
     .select()
@@ -155,13 +169,16 @@ export async function verifyEmailAction(formData: FormData): Promise<ActionResul
       and(
         eq(emailVerificationTokens.tokenHash, tokenHash),
         isNull(emailVerificationTokens.usedAt),
-        gt(emailVerificationTokens.expiresAt, new Date())
-      )
+        gt(emailVerificationTokens.expiresAt, new Date()),
+      ),
     )
     .limit(1);
 
   if (!tokenRow) {
-    return { success: false, error: 'Verification link is invalid or has expired' };
+    return {
+      success: false,
+      error: "Verification link is invalid or has expired",
+    };
   }
 
   await db.transaction(async (tx) => {
@@ -180,11 +197,13 @@ export async function verifyEmailAction(formData: FormData): Promise<ActionResul
 
 // ============ FORGOT PASSWORD ============
 export async function forgotPasswordAction(
-  formData: FormData
+  formData: FormData,
 ): Promise<ActionResult<{ devResetUrl?: string }>> {
-  const parsed = forgotPasswordSchema.safeParse({ email: formData.get('email') });
+  const parsed = forgotPasswordSchema.safeParse({
+    email: formData.get("email"),
+  });
   if (!parsed.success) {
-    return { success: false, error: 'Enter a valid email address' };
+    return { success: false, error: "Enter a valid email address" };
   }
 
   const email = parsed.data.email.toLowerCase().trim();
@@ -198,8 +217,8 @@ export async function forgotPasswordAction(
   let devResetUrl: string | undefined;
 
   if (user) {
-    const token = randomBytes(32).toString('hex');
-    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const token = randomBytes(32).toString("hex");
+    const tokenHash = createHash("sha256").update(token).digest("hex");
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
 
     await db.insert(passwordResetTokens).values({
@@ -215,15 +234,15 @@ export async function forgotPasswordAction(
     try {
       await sendEmail({
         to: email,
-        subject: 'Reset your Task 4 Cash password',
+        subject: "Reset your Task 4 Cash password",
         html: `
-          <p>Hi ${user.name ?? 'there'},</p>
+          <p>Hi ${user.name ?? "there"},</p>
           <p><a href="${resetUrl}">Reset Password</a></p>
           <p>This link expires in 1 hour.</p>
         `,
       });
     } catch (err) {
-      console.error('Password reset email failed:', err);
+      console.error("Password reset email failed:", err);
     }
   }
 
@@ -231,17 +250,24 @@ export async function forgotPasswordAction(
 }
 
 // ============ RESET PASSWORD ============
-export async function resetPasswordAction(formData: FormData): Promise<ActionResult> {
+export async function resetPasswordAction(
+  formData: FormData,
+): Promise<ActionResult> {
   const parsed = resetPasswordSchema.safeParse({
-    token: formData.get('token'),
-    password: formData.get('password'),
-    confirmPassword: formData.get('confirmPassword'),
+    token: formData.get("token"),
+    password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
   });
   if (!parsed.success) {
-    return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid input' };
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid input",
+    };
   }
 
-  const tokenHash = createHash('sha256').update(parsed.data.token).digest('hex');
+  const tokenHash = createHash("sha256")
+    .update(parsed.data.token)
+    .digest("hex");
 
   const [tokenRow] = await db
     .select()
@@ -250,13 +276,13 @@ export async function resetPasswordAction(formData: FormData): Promise<ActionRes
       and(
         eq(passwordResetTokens.tokenHash, tokenHash),
         isNull(passwordResetTokens.usedAt),
-        gt(passwordResetTokens.expiresAt, new Date())
-      )
+        gt(passwordResetTokens.expiresAt, new Date()),
+      ),
     )
     .limit(1);
 
   if (!tokenRow) {
-    return { success: false, error: 'Reset link is invalid or has expired' };
+    return { success: false, error: "Reset link is invalid or has expired" };
   }
 
   const passwordHash = await hashPassword(parsed.data.password);

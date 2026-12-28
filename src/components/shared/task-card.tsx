@@ -1,4 +1,5 @@
-﻿/* eslint-disable react-hooks/set-state-in-effect */
+﻿/* eslint-disable @typescript-eslint/no-unused-vars */
+/* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
@@ -13,6 +14,10 @@ import {
   Zap,
   Clock,
   Calendar,
+  CreditCard,
+  CheckCircle2,
+  PhoneCall,
+  Sparkles,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,22 +51,33 @@ export interface TaskCardData {
   attachments?: string[] | string | null | any[];
   media_urls?: string[] | string | null | any[];
   photos?: string[] | string | null | any[];
-  customer?: {
+  client?: {
     id?: string;
     name?: string | null;
+    fullName?: string | null;
     image?: string | null;
     avatarUrl?: string | null;
     isVerified?: boolean | null;
+    isPaymentVerified?: boolean | null;
+    isPhoneVerified?: boolean | null;
+    isIdVerified?: boolean | null;
     ninVerified?: boolean | null;
+    trustTier?: "new" | "contact_verified" | "payment_verified" | "id_verified" | string | null;
     tier?: string | null;
   } | null;
+  Client?: any;
+  customer?: any;
+  Customer?: any;
   creatorName?: string | null;
   creatorImage?: string | null;
   creatorProfileAvatar?: string | null;
   creatorIsVerified?: boolean | null;
   creatorNinVerified?: boolean | null;
-  customerTier?: string | null;
+  creatorIsPaymentVerified?: boolean | null;
+  clientTier?: string | null;
+  ClientTier?: string | null;
   applicationsCount?: number;
+  offersCount?: number;
 }
 
 export interface TaskCardProps {
@@ -93,22 +109,19 @@ export interface TaskCardProps {
   attachments?: string[] | string | null | any[];
   media_urls?: string[] | string | null | any[];
   photos?: string[] | string | null | any[];
-  customer?: {
-    id?: string;
-    name?: string | null;
-    image?: string | null;
-    avatarUrl?: string | null;
-    isVerified?: boolean | null;
-    ninVerified?: boolean | null;
-    tier?: string | null;
-  } | null;
+  client?: TaskCardData["client"];
+  Client?: any;
+  customer?: any;
+  Customer?: any;
   creatorName?: string | null;
   creatorImage?: string | null;
   creatorProfileAvatar?: string | null;
   creatorIsVerified?: boolean | null;
   creatorNinVerified?: boolean | null;
-  customerTier?: string | null;
+  clientTier?: string | null;
+  ClientTier?: string | null;
   applicationsCount?: number;
+  offersCount?: number;
   className?: string;
   showApplyButton?: boolean;
 }
@@ -283,7 +296,9 @@ export function getCategoryBadgeStyle(
   };
 }
 
-export function formatNairaAmount(val: number | string | null | undefined): string {
+export function formatNairaAmount(
+  val: number | string | null | undefined,
+): string {
   if (val == null || val === "") return "Negotiable";
   let num: number;
   if (typeof val === "number") {
@@ -332,7 +347,7 @@ export function formatTaskDueDate(
 ) {
   if (isUrgent || urgency?.toUpperCase() === "URGENT") {
     return {
-      label: "⚡ Urgent (Today)",
+      label: "⚡ Urgent",
       className:
         "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800",
       icon: Zap,
@@ -367,9 +382,19 @@ export function formatTaskDueDate(
   }
 
   const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startOfDue = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
-  const diffDays = Math.round((startOfDue.getTime() - startOfToday.getTime()) / (1000 * 60 * 60 * 24));
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  );
+  const startOfDue = new Date(
+    dateObj.getFullYear(),
+    dateObj.getMonth(),
+    dateObj.getDate(),
+  );
+  const diffDays = Math.round(
+    (startOfDue.getTime() - startOfToday.getTime()) / (1000 * 60 * 60 * 24),
+  );
 
   if (diffDays < 0) {
     return {
@@ -407,7 +432,10 @@ export function formatTaskDueDate(
     };
   }
 
-  const formatted = dateObj.toLocaleDateString("en-NG", { month: "short", day: "numeric" });
+  const formatted = dateObj.toLocaleDateString("en-NG", {
+    month: "short",
+    day: "numeric",
+  });
   return {
     label: `By ${formatted}`,
     className:
@@ -478,7 +506,6 @@ function isInvalidUrl(str: string): boolean {
 export function parseMediaUrls(media: unknown): string[] {
   if (media === null || media === undefined) return [];
 
-  // 1. Array format
   if (Array.isArray(media)) {
     const urls: string[] = [];
     for (const item of media) {
@@ -488,7 +515,6 @@ export function parseMediaUrls(media: unknown): string[] {
     return Array.from(new Set(urls.filter((u) => !isInvalidUrl(u))));
   }
 
-  // 2. Object format
   if (typeof media === "object") {
     const obj = media as Record<string, unknown>;
     const directKeys = [
@@ -530,7 +556,14 @@ export function parseMediaUrls(media: unknown): string[] {
       return parseMediaUrls(obj.file);
     }
 
-    for (const arrKey of ["urls", "images", "media", "files", "attachments", "photos"]) {
+    for (const arrKey of [
+      "urls",
+      "images",
+      "media",
+      "files",
+      "attachments",
+      "photos",
+    ]) {
       if (Array.isArray(obj[arrKey])) {
         return parseMediaUrls(obj[arrKey]);
       }
@@ -539,7 +572,6 @@ export function parseMediaUrls(media: unknown): string[] {
     return [];
   }
 
-  // 3. String format
   if (typeof media === "string") {
     let trimmed = media.trim();
     if (isInvalidUrl(trimmed)) return [];
@@ -555,7 +587,6 @@ export function parseMediaUrls(media: unknown): string[] {
 
     if (isInvalidUrl(trimmed)) return [];
 
-    // JSON array or JSON object
     if (
       (trimmed.startsWith("[") && trimmed.endsWith("]")) ||
       (trimmed.startsWith("{") && trimmed.endsWith("}"))
@@ -567,11 +598,10 @@ export function parseMediaUrls(media: unknown): string[] {
           if (res.length > 0) return res;
         }
       } catch {
-        // Fall through to PostgreSQL array parser
+        // Fallback
       }
     }
 
-    // PostgreSQL array syntax: '{"url1", "url2"}' or '{url1,url2}'
     if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
       const inner = trimmed.slice(1, -1).trim();
       if (!inner) return [];
@@ -612,8 +642,10 @@ export function parseMediaUrls(media: unknown): string[] {
       return Array.from(new Set(results.filter((u) => !isInvalidUrl(u))));
     }
 
-    // Base64 Data URLs
-    if (trimmed.startsWith("data:image/") || trimmed.startsWith("data:video/")) {
+    if (
+      trimmed.startsWith("data:image/") ||
+      trimmed.startsWith("data:video/")
+    ) {
       if (trimmed.includes(",data:")) {
         return trimmed
           .split(/,(?=data:)/g)
@@ -623,9 +655,11 @@ export function parseMediaUrls(media: unknown): string[] {
       return [cleanSingleUrl(trimmed)];
     }
 
-    // Newline-separated URLs
     if (trimmed.includes("\n") || trimmed.includes("\r")) {
-      const lines = trimmed.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
+      const lines = trimmed
+        .split(/[\r\n]+/)
+        .map((l) => l.trim())
+        .filter(Boolean);
       const results: string[] = [];
       for (const line of lines) {
         results.push(...parseMediaUrls(line));
@@ -633,7 +667,6 @@ export function parseMediaUrls(media: unknown): string[] {
       return Array.from(new Set(results.filter((u) => !isInvalidUrl(u))));
     }
 
-    // Comma-separated list of URLs
     if (
       trimmed.includes(",") &&
       (trimmed.includes("http://") ||
@@ -643,7 +676,10 @@ export function parseMediaUrls(media: unknown): string[] {
         trimmed.includes(".cloudinary") ||
         trimmed.includes(".unsplash"))
     ) {
-      const parts = trimmed.split(",").map((s) => cleanSingleUrl(s)).filter(Boolean);
+      const parts = trimmed
+        .split(",")
+        .map((s) => cleanSingleUrl(s))
+        .filter(Boolean);
       const results: string[] = [];
       for (const p of parts) {
         results.push(...parseMediaUrls(p));
@@ -660,7 +696,9 @@ export function parseMediaUrls(media: unknown): string[] {
 
 export function TaskCard(props: TaskCardProps) {
   const [mounted, setMounted] = React.useState(false);
-  const [failedImages, setFailedImages] = React.useState<Record<string, boolean>>({});
+  const [failedImages, setFailedImages] = React.useState<
+    Record<string, boolean>
+  >({});
 
   React.useEffect(() => {
     setMounted(true);
@@ -702,13 +740,28 @@ export function TaskCard(props: TaskCardProps) {
     return taskImages.filter((url) => !failedImages[url]);
   }, [taskImages, failedImages]);
 
+  const rawClientObj =
+    taskProp?.client ||
+    taskProp?.Client ||
+    props.client ||
+    props.Client ||
+    taskProp?.customer ||
+    taskProp?.Customer ||
+    props.customer ||
+    props.Customer;
+
   const data: TaskCardData = {
     id: taskProp?.id || props.id || "",
     title: taskProp?.title || props.title || "Untitled Task",
-    description: taskProp?.description !== undefined ? taskProp.description : props.description,
+    description:
+      taskProp?.description !== undefined
+        ? taskProp.description
+        : props.description,
     budget: taskProp?.budget !== undefined ? taskProp.budget : props.budget,
-    budgetMin: taskProp?.budgetMin !== undefined ? taskProp.budgetMin : props.budgetMin,
-    budgetMax: taskProp?.budgetMax !== undefined ? taskProp.budgetMax : props.budgetMax,
+    budgetMin:
+      taskProp?.budgetMin !== undefined ? taskProp.budgetMin : props.budgetMin,
+    budgetMax:
+      taskProp?.budgetMax !== undefined ? taskProp.budgetMax : props.budgetMax,
     category:
       taskProp?.category ||
       props.category ||
@@ -716,33 +769,61 @@ export function TaskCard(props: TaskCardProps) {
       props.categoryName ||
       "General",
     categoryName: taskProp?.categoryName || props.categoryName,
-    location: taskProp?.location || props.location || taskProp?.city || props.city || null,
+    location:
+      taskProp?.location ||
+      props.location ||
+      taskProp?.city ||
+      props.city ||
+      null,
     city: taskProp?.city || props.city,
     lga: taskProp?.lga || props.lga,
     state: taskProp?.state || props.state,
     locationType: taskProp?.locationType || props.locationType,
     urgency: taskProp?.urgency || props.urgency,
-    isUrgent: taskProp?.isUrgent ?? taskProp?.is_urgent ?? props.isUrgent ?? props.is_urgent,
-    dueDate: taskProp?.dueDate || taskProp?.due_date || props.dueDate || props.due_date,
+    isUrgent:
+      taskProp?.isUrgent ??
+      taskProp?.is_urgent ??
+      props.isUrgent ??
+      props.is_urgent,
+    dueDate:
+      taskProp?.dueDate ||
+      taskProp?.due_date ||
+      props.dueDate ||
+      props.due_date,
     status: taskProp?.status || props.status,
     createdAt:
-      taskProp?.createdAt || props.createdAt || taskProp?.publishedAt || props.publishedAt,
+      taskProp?.createdAt ||
+      props.createdAt ||
+      taskProp?.publishedAt ||
+      props.publishedAt,
     publishedAt: taskProp?.publishedAt || props.publishedAt,
     mediaUrls: validImages,
     images: validImages,
-    customer: taskProp?.customer || props.customer,
+    client: rawClientObj,
     creatorName: taskProp?.creatorName || props.creatorName,
     creatorImage: taskProp?.creatorImage || props.creatorImage,
-    creatorProfileAvatar: taskProp?.creatorProfileAvatar || props.creatorProfileAvatar,
+    creatorProfileAvatar:
+      taskProp?.creatorProfileAvatar || props.creatorProfileAvatar,
     creatorIsVerified: taskProp?.creatorIsVerified || props.creatorIsVerified,
-    creatorNinVerified: taskProp?.creatorNinVerified || props.creatorNinVerified,
-    customerTier:
-      taskProp?.customerTier ||
-      props.customerTier ||
-      taskProp?.customer?.tier ||
+    creatorNinVerified:
+      taskProp?.creatorNinVerified || props.creatorNinVerified,
+    creatorIsPaymentVerified:
+      (taskProp as any)?.creatorIsPaymentVerified ||
+      (props as any)?.creatorIsPaymentVerified,
+    clientTier:
+      taskProp?.clientTier ||
+      props.clientTier ||
+      taskProp?.ClientTier ||
+      props.ClientTier ||
+      rawClientObj?.trustTier ||
+      rawClientObj?.tier ||
       (taskProp as any)?.tier ||
       (props as any)?.tier,
-    applicationsCount: taskProp?.applicationsCount || props.applicationsCount,
+    applicationsCount:
+      taskProp?.applicationsCount ||
+      props.applicationsCount ||
+      taskProp?.offersCount ||
+      props.offersCount,
   };
 
   const minVal = data.budgetMin ?? data.budget;
@@ -752,17 +833,18 @@ export function TaskCard(props: TaskCardProps) {
   const categoryLabel = data.categoryName || data.category || "General";
   const categoryTheme = getCategoryBadgeStyle(categoryLabel);
 
-  const customerName =
-    data.customer?.name ||
+  const clientName =
+    data.client?.name ||
+    data.client?.fullName ||
     data.creatorName ||
     (taskProp as any)?.creator?.name ||
     (taskProp as any)?.user?.name ||
-    "Customer";
+    "Client";
 
-  const customerImage =
-    data.customer?.avatarUrl ||
-    data.customer?.image ||
-    (data.customer as any)?.avatar ||
+  const clientImage =
+    data.client?.avatarUrl ||
+    data.client?.image ||
+    (data.client as any)?.avatar ||
     data.creatorProfileAvatar ||
     data.creatorImage ||
     (taskProp as any)?.creator?.avatarUrl ||
@@ -771,16 +853,38 @@ export function TaskCard(props: TaskCardProps) {
     (taskProp as any)?.user?.avatarUrl ||
     null;
 
-  const isVerified = Boolean(
-    data.customer?.isVerified ||
-      data.customer?.ninVerified ||
-      data.creatorIsVerified ||
-      data.creatorNinVerified ||
-      (taskProp as any)?.creator?.isVerified,
+  // Determine client verification badges (Progressive Trust)
+  const isPaymentVerified = Boolean(
+    data.client?.isPaymentVerified ||
+    data.creatorIsPaymentVerified ||
+    data.clientTier === "payment_verified" ||
+    data.clientTier === "id_verified"
+  );
+
+  const isIdVerified = Boolean(
+    data.client?.isIdVerified ||
+    data.client?.ninVerified ||
+    data.creatorNinVerified ||
+    data.clientTier === "id_verified"
+  );
+
+  const isPhoneVerified = Boolean(
+    data.client?.isPhoneVerified ||
+    data.clientTier === "contact_verified"
+  );
+
+  const isGenericVerified = Boolean(
+    data.client?.isVerified ||
+    data.creatorIsVerified ||
+    (taskProp as any)?.creator?.isVerified
   );
 
   // Dynamic Due Date & Urgency Calculation
-  const dueDateInfo = formatTaskDueDate(data.dueDate, data.isUrgent, data.urgency);
+  const dueDateInfo = formatTaskDueDate(
+    data.dueDate,
+    data.isUrgent,
+    data.urgency,
+  );
   const DueDateIcon = dueDateInfo.icon;
 
   // Clean location representation to prevent "Lagos, Lagos State" or "Lagos, Lagos"
@@ -831,11 +935,11 @@ export function TaskCard(props: TaskCardProps) {
         {/* Top Header: Client Info & Urgency / Due Date Badge */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            {customerImage ? (
+            {clientImage ? (
               <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full border border-slate-200 bg-slate-100 shadow-xs dark:border-slate-700">
                 <Image
-                  src={customerImage}
-                  alt={customerName}
+                  src={clientImage}
+                  alt={clientName}
                   fill
                   unoptimized
                   className="object-cover"
@@ -844,22 +948,48 @@ export function TaskCard(props: TaskCardProps) {
               </div>
             ) : (
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-extrabold text-emerald-800 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800">
-                {customerName.charAt(0).toUpperCase()}
+                {clientName.charAt(0).toUpperCase()}
               </div>
             )}
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
-                  {customerName}
+                  {clientName}
                 </span>
-                {isVerified && (
+
+                {/* Progressive Client Trust Badges */}
+                {isIdVerified ? (
+                  <span
+                    title="ID & Escrow Verified Client"
+                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.2 bg-purple-50 text-[10px] font-bold text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800"
+                  >
+                    <ShieldCheck className="h-3 w-3 shrink-0 text-purple-600 dark:text-purple-400" />
+                    <span>ID Verified</span>
+                  </span>
+                ) : isPaymentVerified ? (
+                  <span
+                    title="Payment Verified Client (Escrow Protected)"
+                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.2 bg-emerald-50 text-[10px] font-bold text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                  >
+                    <CreditCard className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <span>Payment Verified</span>
+                  </span>
+                ) : isPhoneVerified ? (
+                  <span
+                    title="Phone Verified Client"
+                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.2 bg-blue-50 text-[10px] font-bold text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
+                  >
+                    <PhoneCall className="h-3 w-3 shrink-0 text-blue-600 dark:text-blue-400" />
+                    <span>Phone Verified</span>
+                  </span>
+                ) : isGenericVerified ? (
                   <span
                     title="Verified Client"
                     className="inline-flex items-center"
                   >
-                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   </span>
-                )}
+                ) : null}
               </div>
               <span className="text-[11px] text-slate-500 dark:text-slate-400">
                 {timeAgo(data.createdAt)}
@@ -949,11 +1079,11 @@ export function TaskCard(props: TaskCardProps) {
         </div>
       </div>
 
-      {/* Footer: Customer Budget & Action Button */}
+      {/* Footer: Client Budget & Action Button */}
       <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3.5 dark:border-slate-800">
         <div>
           <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            CUSTOMER BUDGET
+            Client Budget
           </span>
           <span className="text-lg font-black text-emerald-700 dark:text-emerald-400 tracking-tight">
             {budgetDisplay}

@@ -1,38 +1,41 @@
-// src/app/api/notifications/route.ts
 import { NextResponse } from "next/server";
+import { connection } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/db";
 import { tasks, applications, users } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
-
-type ColumnExpression = Parameters<typeof eq>[0];
 
 interface ExtendedUser {
   role?: string;
   isTasker?: boolean;
 }
 
+function isNextInternalError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  if ("digest" in error && typeof (error as { digest: unknown }).digest === "string") {
+    return true;
+  }
+  const message = (error as { message?: string })?.message || "";
+  return (
+    message.includes("cookies()") ||
+    message.includes("headers()") ||
+    message.includes("Dynamic server usage") ||
+    message.includes("prerender") ||
+    message.includes("HANGING_PROMISE_REJECTION")
+  );
+}
+
 export async function GET() {
   try {
+    // Declares dynamic request-time execution in Next.js 16 with cacheComponents
+    await connection();
+
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ notifications: [] }, { status: 200 });
     }
 
     const notifications = [];
-
-    // Safely resolve the creator/customer column on the tasks table
-    const tasksTable = tasks as unknown as Record<
-      string,
-      ColumnExpression | undefined
-    >;
-    const taskCustomerColumn =
-      tasksTable.customerId ??
-      tasksTable.posterId ??
-      tasksTable.userId ??
-      tasksTable.createdById ??
-      tasksTable.creatorId ??
-      tasks.assignedToId;
 
     // 1. If user is a Customer: Fetch recent applications received on their tasks
     const customerTasks = await db
@@ -41,7 +44,7 @@ export async function GET() {
         title: tasks.title,
       })
       .from(tasks)
-      .where(eq(taskCustomerColumn, user.id))
+      .where(eq(tasks.customerId, user.id))
       .limit(5);
 
     if (customerTasks.length > 0) {
@@ -63,7 +66,7 @@ export async function GET() {
           notifications.push({
             id: `quote-${q.applicationId}`,
             title: `New Offer on "${t.title}"`,
-            message: `${q.taskerName || "An artisan"} submitted a quote of ₦${Number(q.price).toLocaleString()} for your task.`,
+            message: `${q.taskerName || "A tasker"} submitted a quote of ₦${Number(q.price).toLocaleString()} for your task.`,
             timestamp: q.createdAt
               ? new Date(q.createdAt).toLocaleTimeString([], {
                   hour: "2-digit",
@@ -123,6 +126,9 @@ export async function GET() {
 
     return NextResponse.json({ notifications }, { status: 200 });
   } catch (error) {
+    if (isNextInternalError(error)) {
+      throw error;
+    }
     console.error("[NOTIFICATIONS_API_ERROR]:", error);
     return NextResponse.json({ notifications: [] }, { status: 200 });
   }

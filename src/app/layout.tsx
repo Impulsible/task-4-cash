@@ -48,7 +48,7 @@ export const metadata: Metadata = {
     "Task 4 Cash",
     "Lagos marketplace",
     "hire tasker Lagos",
-    "artisan in Lagos",
+    "tasker in Lagos",
     "home cleaning Lekki",
     "emergency plumbing Ikeja",
     "AC repair Victoria Island",
@@ -105,9 +105,7 @@ export const metadata: Metadata = {
       { url: "/favicon.png", sizes: "16x16", type: "image/png" },
     ],
     shortcut: ["/favicon.png"],
-    apple: [
-      { url: "/favicon.png", sizes: "180x180", type: "image/png" },
-    ],
+    apple: [{ url: "/favicon.png", sizes: "180x180", type: "image/png" }],
   },
   manifest: "/site.webmanifest",
 };
@@ -144,7 +142,7 @@ const jsonLd = {
         {
           "@type": "ContactPoint",
           email: "support@task4cash.ng",
-          contactType: "customer service",
+          contactType: "Customer service",
           areaServed: "NG",
           availableLanguage: ["English", "Yoruba", "Pidgin"],
         },

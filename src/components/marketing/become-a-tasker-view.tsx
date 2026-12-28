@@ -16,37 +16,65 @@ import {
 import { cn } from "@/lib/utils";
 
 const EARNINGS_POTENTIAL = [
-  { trade: "AC & Refrigeration Repair", avgPerTask: "₦15,000 - ₦45,000", demand: "High" },
-  { trade: "Generator Maintenance", avgPerTask: "₦20,000 - ₦60,000", demand: "Very High" },
-  { trade: "Electrician & Wiring", avgPerTask: "₦15,000 - ₦50,000", demand: "High" },
-  { trade: "Plumbing & Piping", avgPerTask: "₦12,000 - ₦40,000", demand: "High" },
-  { trade: "Solar & Inverter Setup", avgPerTask: "₦35,000 - ₦150,000", demand: "Very High" },
-  { trade: "Deep Home Cleaning", avgPerTask: "₦15,000 - ₦35,000", demand: "Medium" },
+  {
+    trade: "AC & Refrigeration Repair",
+    avgPerTask: "₦15,000 - ₦45,000",
+    demand: "High",
+  },
+  {
+    trade: "Generator Maintenance",
+    avgPerTask: "₦20,000 - ₦60,000",
+    demand: "Very High",
+  },
+  {
+    trade: "Electrician & Wiring",
+    avgPerTask: "₦15,000 - ₦50,000",
+    demand: "High",
+  },
+  {
+    trade: "Plumbing & Piping",
+    avgPerTask: "₦12,000 - ₦40,000",
+    demand: "High",
+  },
+  {
+    trade: "Solar & Inverter Setup",
+    avgPerTask: "₦35,000 - ₦150,000",
+    demand: "Very High",
+  },
+  {
+    trade: "Deep Home Cleaning",
+    avgPerTask: "₦15,000 - ₦35,000",
+    demand: "Medium",
+  },
 ];
 
 const STEPS = [
   {
     step: "01",
     title: "Create Profile & Verify NIN/BVN",
-    description: "Register in under 2 minutes. Get your verified badge to instantly build trust with Lagos clients.",
+    description:
+      "Register in under 2 minutes. Get your verified badge to instantly build trust with Lagos Customers.",
     icon: ShieldCheck,
   },
   {
     step: "02",
     title: "Find & Bid on Lagos Tasks",
-    description: "Browse live jobs near you in Lekki, Ikeja, Yaba, VI, and submit competitive offers.",
+    description:
+      "Browse live jobs near you in Lekki, Ikeja, Yaba, VI, and submit competitive offers.",
     icon: Wrench,
   },
   {
     step: "03",
     title: "Work with Escrow Protection",
-    description: "Client funds are locked safely in escrow before you begin. You never have to chase payment.",
+    description:
+      "Customer funds are locked safely in escrow before you begin. You never have to chase payment.",
     icon: Wallet,
   },
   {
     step: "04",
     title: "Fast Payout to Your Bank",
-    description: "Once the job is approved, funds are transferred instantly to your Nigerian bank account.",
+    description:
+      "Once the job is approved, funds are transferred instantly to your Nigerian bank account.",
     icon: Banknote,
   },
 ];
@@ -54,7 +82,7 @@ const STEPS = [
 const FAQS = [
   {
     q: "How does payment protection (Escrow) work?",
-    a: "Before you start any job, the client pays the full agreed amount into Task 4 Cash Escrow. Once you complete the task and the client confirms, the money is instantly released to your wallet.",
+    a: "Before you start any job, the Customer pays the full agreed amount into Task 4 Cash Escrow. Once you complete the task and the Customer confirms, the money is instantly released to your wallet.",
   },
   {
     q: "What do I need to register as a tasker?",
@@ -82,7 +110,7 @@ export function BecomeATaskerView() {
         <div className="relative mx-auto max-w-5xl px-4 text-center sm:px-6 lg:px-8">
           <div className="inline-flex items-center gap-2 rounded-full border border-brand-400/30 bg-brand-400/10 px-4 py-1.5 text-xs font-bold text-brand-300">
             <Sparkles className="h-4 w-4 text-brand-400" />
-            <span>Join 2,500+ Top Artisans & Freelancers in Lagos</span>
+            <span>Join 2,500+ Top taskers & Freelancers in Lagos</span>
           </div>
 
           <h1 className="mt-6 font-heading text-4xl font-extrabold tracking-tight sm:text-6xl sm:leading-tight">
@@ -91,7 +119,9 @@ export function BecomeATaskerView() {
           </h1>
 
           <p className="mx-auto mt-6 max-w-2xl text-base text-navy-200 sm:text-xl">
-            Get hired for artisan and trade jobs across Lagos. 100% Escrow secured — get paid on time, every time, directly to your Nigerian bank.
+            Get hired for tasker and trade jobs across Lagos. 100% Escrow
+            secured — get paid on time, every time, directly to your Nigerian
+            bank.
           </p>
 
           <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
@@ -113,20 +143,36 @@ export function BecomeATaskerView() {
 
           <div className="mt-14 grid grid-cols-2 gap-4 border-t border-white/10 pt-10 sm:grid-cols-4">
             <div>
-              <p className="font-heading text-2xl font-bold text-brand-400 sm:text-3xl">₦0</p>
-              <p className="mt-1 text-xs text-navy-300 sm:text-sm">Registration Fee</p>
+              <p className="font-heading text-2xl font-bold text-brand-400 sm:text-3xl">
+                ₦0
+              </p>
+              <p className="mt-1 text-xs text-navy-300 sm:text-sm">
+                Registration Fee
+              </p>
             </div>
             <div>
-              <p className="font-heading text-2xl font-bold text-gold-400 sm:text-3xl">100%</p>
-              <p className="mt-1 text-xs text-navy-300 sm:text-sm">Escrow Protected</p>
+              <p className="font-heading text-2xl font-bold text-gold-400 sm:text-3xl">
+                100%
+              </p>
+              <p className="mt-1 text-xs text-navy-300 sm:text-sm">
+                Escrow Protected
+              </p>
             </div>
             <div>
-              <p className="font-heading text-2xl font-bold text-brand-400 sm:text-3xl">&lt; 24h</p>
-              <p className="mt-1 text-xs text-navy-300 sm:text-sm">Direct Bank Payout</p>
+              <p className="font-heading text-2xl font-bold text-brand-400 sm:text-3xl">
+                &lt; 24h
+              </p>
+              <p className="mt-1 text-xs text-navy-300 sm:text-sm">
+                Direct Bank Payout
+              </p>
             </div>
             <div>
-              <p className="font-heading text-2xl font-bold text-gold-400 sm:text-3xl">NIN/BVN</p>
-              <p className="mt-1 text-xs text-navy-300 sm:text-sm">Verified Badge</p>
+              <p className="font-heading text-2xl font-bold text-gold-400 sm:text-3xl">
+                NIN/BVN
+              </p>
+              <p className="mt-1 text-xs text-navy-300 sm:text-sm">
+                Verified Badge
+              </p>
             </div>
           </div>
         </div>
@@ -136,10 +182,11 @@ export function BecomeATaskerView() {
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="text-center">
           <h2 className="font-heading text-2xl font-bold tracking-tight text-navy-950 sm:text-4xl dark:text-white">
-            Why Lagos Artisans Choose Task 4 Cash
+            Why Lagos taskers Choose Task 4 Cash
           </h2>
           <p className="mx-auto mt-3 max-w-2xl text-sm text-navy-600 sm:text-base dark:text-navy-400">
-            Say goodbye to client payment excuses, endless chasing, and lowball pricing.
+            Say goodbye to Customer payment excuses, endless chasing, and
+            lowball pricing.
           </p>
         </div>
 
@@ -152,7 +199,8 @@ export function BecomeATaskerView() {
               Guaranteed Escrow Protection
             </h3>
             <p className="mt-2 text-xs leading-relaxed text-navy-600 sm:text-sm dark:text-navy-400">
-              The client funds the task before you begin. Once your work is inspected and accepted, payment releases automatically.
+              The Customer funds the task before you begin. Once your work is
+              inspected and accepted, payment releases automatically.
             </p>
           </div>
 
@@ -164,7 +212,8 @@ export function BecomeATaskerView() {
               Fast Bank Payouts
             </h3>
             <p className="mt-2 text-xs leading-relaxed text-navy-600 sm:text-sm dark:text-navy-400">
-              Withdraw straight to GTBank, Access, Zenith, Kuda, OPay, or PalmPay without high withdrawal fees or long holding periods.
+              Withdraw straight to GTBank, Access, Zenith, Kuda, OPay, or
+              PalmPay without high withdrawal fees or long holding periods.
             </p>
           </div>
 
@@ -176,7 +225,8 @@ export function BecomeATaskerView() {
               Verified Badge Credibility
             </h3>
             <p className="mt-2 text-xs leading-relaxed text-navy-600 sm:text-sm dark:text-navy-400">
-              Stand out with an official NIN/BVN Verified Tasker badge, helping you secure high-budget clients in Lekki, Ikoyi, and Ikeja.
+              Stand out with an official NIN/BVN Verified Tasker badge, helping
+              you secure high-budget Customers in Lekki, Ikoyi, and Ikeja.
             </p>
           </div>
         </div>
@@ -250,8 +300,12 @@ export function BecomeATaskerView() {
                 className="flex items-center justify-between rounded-2xl border border-navy-800/8 bg-cream/50 p-4 dark:border-navy-800 dark:bg-navy-950"
               >
                 <div>
-                  <p className="font-heading text-sm font-bold text-navy-950 dark:text-white">{item.trade}</p>
-                  <p className="mt-1 text-xs font-semibold text-brand-600 dark:text-brand-400">{item.avgPerTask}</p>
+                  <p className="font-heading text-sm font-bold text-navy-950 dark:text-white">
+                    {item.trade}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-brand-600 dark:text-brand-400">
+                    {item.avgPerTask}
+                  </p>
                 </div>
                 <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-[10px] font-bold text-brand-700 dark:bg-brand-950/80 dark:text-brand-300">
                   {item.demand} Demand
@@ -269,7 +323,8 @@ export function BecomeATaskerView() {
             Frequently Asked Questions
           </h2>
           <p className="mt-2 text-xs text-navy-600 sm:text-sm dark:text-navy-400">
-            Everything you need to know about working as a tasker on Task 4 Cash.
+            Everything you need to know about working as a tasker on Task 4
+            Cash.
           </p>
         </div>
 
@@ -290,7 +345,7 @@ export function BecomeATaskerView() {
                   <ChevronRight
                     className={cn(
                       "h-4 w-4 shrink-0 text-navy-400 transition-transform duration-200",
-                      isOpen && "rotate-90"
+                      isOpen && "rotate-90",
                     )}
                   />
                 </button>
@@ -310,7 +365,8 @@ export function BecomeATaskerView() {
             Ready to Take Control of Your Earnings?
           </h3>
           <p className="mx-auto mt-3 max-w-lg text-xs text-navy-200 sm:text-sm">
-            Join verified plumbers, electricians, AC techs, and freelancers securing guaranteed jobs in Lagos today.
+            Join verified plumbers, electricians, AC techs, and freelancers
+            securing guaranteed jobs in Lagos today.
           </p>
           <div className="mt-6 flex justify-center">
             <Link

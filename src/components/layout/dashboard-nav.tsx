@@ -36,7 +36,7 @@ export function DashboardNav({ user }: DashboardNavProps) {
           <BrandLogo size="md" />
           <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300 text-[11px] font-extrabold uppercase tracking-wider">
             <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-            Customer Portal
+            Client Portal
           </span>
         </div>
 
@@ -60,7 +60,7 @@ export function DashboardNav({ user }: DashboardNavProps) {
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-navy-800/60 transition-colors"
           >
             <ListTodo className="w-4 h-4 text-slate-400" />
-            <span>Browse Artisans</span>
+            <span>Browse taskers</span>
           </Link>
         </nav>
 
@@ -120,7 +120,9 @@ export function DashboardNav({ user }: DashboardNavProps) {
 
       {/* Mobile Mode Switcher Bar */}
       <div className="md:hidden border-t border-slate-100 dark:border-navy-800/80 px-4 py-2 flex items-center justify-between bg-slate-50/60 dark:bg-navy-950/40">
-        <span className="text-[11px] font-bold text-slate-500">Active Mode:</span>
+        <span className="text-[11px] font-bold text-slate-500">
+          Active Mode:
+        </span>
         <ModeSwitcher currentMode="customer" />
       </div>
     </header>

@@ -4,14 +4,18 @@ import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { categories } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/session";
-import { CreateTaskForm, type CategoryItem } from "@/components/forms/create-task-form";
+import {
+  CreateTaskForm,
+  type CategoryItem,
+} from "@/components/forms/create-task-form";
 import { ShieldCheck, Loader2 } from "lucide-react";
 
 export const instant = false;
 
 export const metadata = {
   title: "Post a Task in Lagos | TASK 4 CASH",
-  description: "Connect with verified electricians, AC technicians, plumbers, and artisans across Lagos.",
+  description:
+    "Connect with verified electricians, AC technicians, plumbers, and taskers across Lagos.",
 };
 
 interface CreateTaskPageProps {
@@ -20,10 +24,18 @@ interface CreateTaskPageProps {
 
 const DEFAULT_CATEGORIES: CategoryItem[] = [
   { id: "cat_ac_repair", name: "HVAC & AC Repairs", slug: "ac-repairs" },
-  { id: "cat_generator", name: "Generator Servicing & Electrician", slug: "generators" },
+  {
+    id: "cat_generator",
+    name: "Generator Servicing & Electrician",
+    slug: "generators",
+  },
   { id: "cat_plumbing", name: "Plumbing & Borehole Repairs", slug: "plumbing" },
   { id: "cat_cleaning", name: "House & Deep Cleaning", slug: "cleaning" },
-  { id: "cat_carpentry", name: "Carpentry & Furniture Assembly", slug: "carpentry" },
+  {
+    id: "cat_carpentry",
+    name: "Carpentry & Furniture Assembly",
+    slug: "carpentry",
+  },
   { id: "cat_moving", name: "Moving & Logistics", slug: "moving" },
   { id: "cat_tech", name: "IT, Tech & Remote Services", slug: "tech" },
 ];
@@ -50,7 +62,8 @@ async function CreateTaskContainer({ searchParams }: CreateTaskPageProps) {
     console.warn("[CreateTaskPage] Using fallback categories:", err);
   }
 
-  const finalCategories: CategoryItem[] = categoryList.length > 0 ? categoryList : DEFAULT_CATEGORIES;
+  const finalCategories: CategoryItem[] =
+    categoryList.length > 0 ? categoryList : DEFAULT_CATEGORIES;
 
   return (
     <div className="max-w-3xl mx-auto space-y-8">
@@ -64,7 +77,8 @@ async function CreateTaskContainer({ searchParams }: CreateTaskPageProps) {
           Post a Task in Lagos
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 font-medium">
-          Verified Lagos artisans and pros will send competitive quotes within minutes.
+          Verified Lagos taskers and pros will send competitive quotes within
+          minutes.
         </p>
       </div>
 
@@ -79,7 +93,9 @@ export default function CreateTaskPage({ searchParams }: CreateTaskPageProps) {
       fallback={
         <div className="max-w-3xl mx-auto py-16 flex flex-col items-center justify-center space-y-3">
           <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
-          <p className="text-xs font-bold text-slate-500">Preparing task studio...</p>
+          <p className="text-xs font-bold text-slate-500">
+            Preparing task studio...
+          </p>
         </div>
       }
     >

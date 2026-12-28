@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth/session";
-import { SettingsClient } from "./settings-client";
+import SettingsClient from "./settings-client";
 
 export const instant = false;
 
@@ -56,7 +56,7 @@ async function SettingsContent() {
     name: currentUser.name || "Task 4 Cash User",
     email: currentUser.email || "",
     image: currentUser.image || null,
-    role: currentUser.role || "customer",
+    role: currentUser.role || "Client",
   };
 
   let profileRecord = {
@@ -70,7 +70,6 @@ async function SettingsContent() {
     accountNumber: null as string | null,
     accountName: null as string | null,
     ninVerified: false,
-    bvnVerified: false,
   };
 
   let uRaw: Record<string, unknown> = {};
@@ -87,7 +86,7 @@ async function SettingsContent() {
         name: String(uRaw.name || currentUser.name || "Task 4 Cash User"),
         email: String(uRaw.email || currentUser.email || ""),
         image: uRaw.image ? String(uRaw.image) : currentUser.image || null,
-        role: uRaw.role ? String(uRaw.role) : currentUser.role || "customer",
+        role: uRaw.role ? String(uRaw.role) : currentUser.role || "Client",
       };
     }
   } catch (err) {
@@ -147,10 +146,6 @@ async function SettingsContent() {
         p.nin_verified ?? p.ninVerified ?? p.is_nin_verified ?? false,
       );
 
-      const rawBvnVerified = Boolean(
-        p.bvn_verified ?? p.bvnVerified ?? p.is_bvn_verified ?? false,
-      );
-
       profileRecord = {
         phone: rawPhone,
         bio: rawBio,
@@ -162,7 +157,6 @@ async function SettingsContent() {
         accountNumber: rawAccountNumber,
         accountName: rawAccountName,
         ninVerified: rawNinVerified,
-        bvnVerified: rawBvnVerified,
       };
     } else {
       profileRecord.phone =
