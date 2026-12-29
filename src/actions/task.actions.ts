@@ -239,40 +239,38 @@ async function getAuthenticatedUserId(
   // NextAuth JWT Token resolution
   if (!candidateId && !candidateEmail) {
     try {
-      const { getToken } = await import("next-auth/jwt");
-      const { cookies, headers } = await import("next/headers");
+      const jwtModule = (await import("next-auth/jwt")) as any;
+      const decode = jwtModule.decode;
+      const { cookies } = await import("next/headers");
       const cookieStore = await cookies();
-      const headerStore = await headers();
 
-      const cookieHeader = cookieStore
-        .getAll()
-        .map((c) => `${c.name}=${c.value}`)
-        .join("; ");
+      const cookieNames = [
+        "authjs.session-token",
+        "__Secure-authjs.session-token",
+        "next-auth.session-token",
+        "__Secure-next-auth.session-token",
+      ];
 
-      const fakeReq = {
-        headers: {
-          cookie: cookieHeader,
-          ...Object.fromEntries(headerStore.entries()),
-        },
-        cookies: Object.fromEntries(
-          cookieStore.getAll().map((c) => [c.name, c.value]),
-        ),
-      };
+      const cookieName = cookieNames.find((name) => cookieStore.get(name));
+      const rawToken = cookieName ? cookieStore.get(cookieName)?.value : null;
 
-      const token = await getToken({
-        req: fakeReq as any,
-        secret:
-          process.env.AUTH_SECRET ||
-          process.env.NEXTAUTH_SECRET ||
-          "default_secret",
-      });
+      if (cookieName && rawToken) {
+        const token = await decode({
+          token: rawToken,
+          secret:
+            process.env.AUTH_SECRET ||
+            process.env.NEXTAUTH_SECRET ||
+            "default_secret",
+          salt: cookieName,
+        });
 
-      if (token) {
-        if (token.id) candidateId = String(token.id);
-        else if (token.sub) candidateId = String(token.sub);
-        else if (token.userId) candidateId = String(token.userId);
+        if (token) {
+          if (token.id) candidateId = String(token.id);
+          else if (token.sub) candidateId = String(token.sub);
+          else if (token.userId) candidateId = String(token.userId);
 
-        if (token.email) candidateEmail = String(token.email);
+          if (token.email) candidateEmail = String(token.email);
+        }
       }
     } catch {}
   }
