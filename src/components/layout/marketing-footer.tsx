@@ -24,9 +24,9 @@ export function MarketingFooter() {
       </h2>
 
       {/* 1. Value Proposition & Trust Ribbon */}
-      <div className="border-b border-navy-800 bg-navy-950/70 py-8">
+      <div className="border-b border-navy-800 bg-navy-950/70 py-6 sm:py-8">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex items-start gap-3.5">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-brand-500/20 bg-brand-500/10 text-brand-400">
                 <ShieldCheck className="h-6 w-6" />
@@ -86,9 +86,9 @@ export function MarketingFooter() {
         </div>
       </div>
 
-      {/* 2. Main Navigation Links */}
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-5">
+      {/* 2. Main Navigation Links (Hidden on small mobile screens if desired, or compact column layout) */}
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-16">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
             <BrandLogo size="lg" variant="dark" showTagline />
 
@@ -250,14 +250,14 @@ export function MarketingFooter() {
           </nav>
         </div>
 
-        {/* 3. Bottom Legal Bar with Dynamic Year */}
-        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-navy-800 pt-8 text-xs text-navy-400 sm:flex-row">
-          <p className="text-center sm:text-left text-slate-300 font-medium">
+        {/* 3. Mobile-First Bottom Legal Bar */}
+        <div className="mt-10 sm:mt-12 flex flex-col items-center justify-between gap-3 border-t border-navy-800 pt-6 sm:pt-8 text-xs text-navy-400 sm:flex-row">
+          <p className="text-center sm:text-left text-slate-300 font-medium text-[11px] sm:text-xs">
             &copy; <CurrentYear fallback={2026} /> TASK 4 CASH Nigeria. Secure Escrow Marketplace.
           </p>
-          <div className="flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-2">
             <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-brand-400" />
-            <span className="text-navy-300 font-medium">Lagos Marketplace Active</span>
+            <span className="text-navy-300 font-medium text-xs">Lagos Marketplace Active</span>
           </div>
         </div>
       </div>
