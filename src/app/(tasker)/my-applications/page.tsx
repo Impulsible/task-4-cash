@@ -1,5 +1,4 @@
-﻿/* eslint-disable @typescript-eslint/no-unused-vars */
-import { Metadata } from "next";
+﻿import { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
@@ -24,11 +23,9 @@ import {
   Briefcase,
   ArrowUpRight,
   Globe,
-  SlidersHorizontal,
   Pencil,
   MessageSquare,
-  Wallet,
-  Check,
+  Lock,
 } from "lucide-react";
 import {
   formatNaira,
@@ -39,11 +36,38 @@ import {
 export const metadata: Metadata = {
   title: "My Submitted Quotes & Bids | Task 4 Cash Lagos",
   description:
-    "Track client reviews, negotiation approvals, agreed escrow prices, and booking status in Lagos.",
+    "Track client reviews, negotiation approvals, agreed escrow prices, and net take-home payouts in Lagos.",
 };
 
 interface PageProps {
   searchParams: Promise<{ status?: string }>;
+}
+
+function calculateEscrowPayout(rawAmount: number | string | null | undefined) {
+  const num = normalizeNaira(rawAmount || 0);
+  if (num <= 0) {
+    return {
+      total: 0,
+      fee: 0,
+      net: 0,
+      formattedTotal: "₦0",
+      formattedFee: "₦0",
+      formattedNet: "₦0",
+    };
+  }
+
+  const escrowFeeRate = 0.10; // 10% platform escrow fee
+  const fee = Math.round(num * escrowFeeRate);
+  const net = Math.max(0, num - fee);
+
+  return {
+    total: num,
+    fee,
+    net,
+    formattedTotal: formatNaira(num),
+    formattedFee: formatNaira(fee),
+    formattedNet: formatNaira(net),
+  };
 }
 
 function formatLocationDisplay(
@@ -93,13 +117,29 @@ function getTimeAgo(date: Date | string | null | undefined): string {
   return `${diffInDays}d ago`;
 }
 
-function formatDate(date: Date | string | null | undefined): string {
-  if (!date) return "Recently";
-  return new Date(date).toLocaleDateString("en-NG", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+function isAcceptedStatus(st?: string | null): boolean {
+  const s = (st || "").toLowerCase();
+  return (
+    s === "accepted" ||
+    s === "hired" ||
+    s === "assigned" ||
+    s === "approved" ||
+    s === "completed"
+  );
+}
+
+function isRejectedStatus(st?: string | null): boolean {
+  const s = (st || "").toLowerCase();
+  return (
+    s === "rejected" ||
+    s === "declined" ||
+    s === "cancelled" ||
+    s === "withdrawn"
+  );
+}
+
+function isPendingStatus(st?: string | null): boolean {
+  return !isAcceptedStatus(st) && !isRejectedStatus(st);
 }
 
 function MyApplicationsSkeleton() {
@@ -179,25 +219,28 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
 
   // Analytics & Pipeline Metrics
   const totalSubmitted = allOffers.length;
-  const pendingOffers = allOffers.filter((o) => o.status === "pending");
-  const acceptedOffers = allOffers.filter((o) => o.status === "accepted");
-  const rejectedOffers = allOffers.filter((o) => o.status === "rejected");
+  const pendingOffers = allOffers.filter((o) => isPendingStatus(o.status));
+  const acceptedOffers = allOffers.filter((o) => isAcceptedStatus(o.status));
+  const rejectedOffers = allOffers.filter((o) => isRejectedStatus(o.status));
 
   const pendingPipelineValue = pendingOffers.reduce((sum, offer) => {
     return sum + normalizeNaira(offer.proposedPrice || 0);
   }, 0);
 
-  const wonEscrowValue = acceptedOffers.reduce((sum, offer) => {
+  const wonEscrowGross = acceptedOffers.reduce((sum, offer) => {
     return sum + normalizeNaira(offer.proposedPrice || 0);
   }, 0);
 
+  const wonEscrowFee = Math.round(wonEscrowGross * 0.10);
+  const wonEscrowNet = Math.max(0, wonEscrowGross - wonEscrowFee);
+
   // Tab Filtering
   const displayedOffers = allOffers.filter((offer) => {
-    if (currentTab === "pending") return offer.status === "pending";
+    if (currentTab === "pending") return isPendingStatus(offer.status);
     if (currentTab === "accepted" || currentTab === "hired")
-      return offer.status === "accepted";
+      return isAcceptedStatus(offer.status);
     if (currentTab === "rejected" || currentTab === "declined")
-      return offer.status === "rejected";
+      return isRejectedStatus(offer.status);
     return true; // 'all'
   });
 
@@ -212,24 +255,26 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
             <div className="space-y-1">
               <Link
                 href="/tasker/dashboard"
+                prefetch={false}
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 transition hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Back to tasker Workspace</span>
+                <span>Back to Tasker Workspace</span>
               </Link>
               <h1 className="text-xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl">
                 My Submitted Quotes & Bids
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium max-w-xl">
-                Track client reviews, negotiation approvals, and guaranteed
-                escrow payouts across Lagos and Nigeria.
+                Track client reviews, negotiation approvals, agreed escrow milestones, 
+                and your 90% net take-home earnings across Lagos.
               </p>
             </div>
 
             <div className="flex items-center gap-2 pt-1 sm:pt-0">
               <Link
                 href="/tasks"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl sm:rounded-2xl bg-emerald-600 px-4 py-3 text-xs sm:text-sm font-bold text-white shadow-md shadow-emerald-600/20 transition-all hover:bg-emerald-500 active:scale-[0.98]"
+                prefetch={false}
+                className="w-full sm:w-auto inline-flex min-h-11 sm:min-h-10 items-center justify-center gap-2 rounded-xl sm:rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-md shadow-emerald-600/20 transition-all hover:bg-emerald-500 active:scale-[0.98]"
               >
                 <Search className="h-4 w-4" />
                 <span>Explore Lagos Tasks</span>
@@ -238,11 +283,12 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
           </div>
         </section>
 
-        {/* 2. PIPELINE METRIC STRIP (MOBILE-SCROLLABLE / 2x2 GRID) */}
+        {/* 2. PIPELINE METRIC STRIP */}
         <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {/* Total Submitted */}
           <Link
             href="/my-applications?status=all"
+            prefetch={false}
             className={`group rounded-2xl sm:rounded-3xl border p-4 sm:p-5 shadow-xs transition hover:shadow-md ${
               currentTab === "all"
                 ? "border-emerald-500/40 bg-emerald-50/20 dark:border-emerald-500/40 dark:bg-emerald-950/20 ring-1 ring-emerald-500/20"
@@ -270,6 +316,7 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
           {/* Under Review */}
           <Link
             href="/my-applications?status=pending"
+            prefetch={false}
             className={`group rounded-2xl sm:rounded-3xl border p-4 sm:p-5 shadow-xs transition hover:shadow-md ${
               currentTab === "pending"
                 ? "border-amber-500/50 bg-amber-50/40 dark:border-amber-500/40 dark:bg-amber-950/40 ring-1 ring-amber-500/20"
@@ -300,6 +347,7 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
           {/* Hired / Accepted */}
           <Link
             href="/my-applications?status=accepted"
+            prefetch={false}
             className={`group rounded-2xl sm:rounded-3xl border p-4 sm:p-5 shadow-xs transition hover:shadow-md ${
               currentTab === "accepted" || currentTab === "hired"
                 ? "border-emerald-500/50 bg-emerald-50/40 dark:border-emerald-500/40 dark:bg-emerald-950/40 ring-1 ring-emerald-500/20"
@@ -318,11 +366,11 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
               <div className="text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 truncate">
                 {acceptedOffers.length}
                 <span className="text-[11px] sm:text-xs font-bold text-slate-400 ml-1 font-sans">
-                  ({formatNaira(wonEscrowValue)})
+                  ({formatNaira(wonEscrowGross)})
                 </span>
               </div>
               <p className="mt-0.5 text-[10px] sm:text-[11px] font-medium text-emerald-700/80 dark:text-emerald-400/80">
-                Escrow protected
+                Net Take-Home: {formatNaira(wonEscrowNet)} (90%)
               </p>
             </div>
           </Link>
@@ -330,6 +378,7 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
           {/* Declined / Expired */}
           <Link
             href="/my-applications?status=rejected"
+            prefetch={false}
             className={`group rounded-2xl sm:rounded-3xl border p-4 sm:p-5 shadow-xs transition hover:shadow-md ${
               currentTab === "rejected" || currentTab === "declined"
                 ? "border-slate-400/50 bg-slate-100 dark:border-slate-700 dark:bg-slate-800 ring-1 ring-slate-400/20"
@@ -359,7 +408,8 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
           <Link
             href="/my-applications?status=all"
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition ${
+            prefetch={false}
+            className={`min-h-11 sm:min-h-9 inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition ${
               currentTab === "all"
                 ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-xs"
                 : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800"
@@ -369,7 +419,8 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
           </Link>
           <Link
             href="/my-applications?status=pending"
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition ${
+            prefetch={false}
+            className={`min-h-11 sm:min-h-9 inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition ${
               currentTab === "pending"
                 ? "bg-amber-600 text-white shadow-xs"
                 : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800"
@@ -379,7 +430,8 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
           </Link>
           <Link
             href="/my-applications?status=accepted"
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition ${
+            prefetch={false}
+            className={`min-h-11 sm:min-h-9 inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition ${
               currentTab === "accepted" || currentTab === "hired"
                 ? "bg-emerald-600 text-white shadow-xs"
                 : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800"
@@ -389,7 +441,8 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
           </Link>
           <Link
             href="/my-applications?status=rejected"
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition ${
+            prefetch={false}
+            className={`min-h-11 sm:min-h-9 inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition ${
               currentTab === "rejected" || currentTab === "declined"
                 ? "bg-slate-700 text-white shadow-xs"
                 : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800"
@@ -435,7 +488,8 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
               </p>
               <Link
                 href="/tasks"
-                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500 active:scale-[0.98]"
+                prefetch={false}
+                className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500 active:scale-[0.98]"
               >
                 <Search className="h-3.5 w-3.5" />
                 <span>Explore Open Lagos Tasks</span>
@@ -445,8 +499,8 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
           ) : (
             <div className="space-y-3.5 sm:space-y-4">
               {displayedOffers.map((offer) => {
-                const isAccepted = offer.status === "accepted";
-                const isRejected = offer.status === "rejected";
+                const isAccepted = isAcceptedStatus(offer.status);
+                const isRejected = isRejectedStatus(offer.status);
                 const isPending = !isAccepted && !isRejected;
                 const isRemote =
                   offer.taskLocationType === "remote" ||
@@ -458,8 +512,18 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                   offer.taskState,
                 );
 
-                const rawQuote = normalizeNaira(offer.proposedPrice || 0);
-                const netTakeHome = Math.round(rawQuote * 0.9);
+                const payout = calculateEscrowPayout(offer.proposedPrice);
+                const clientBudgetStr = formatTaskBudget(
+                  offer.taskBudgetMin,
+                  offer.taskBudgetMax,
+                );
+
+                // Check if client and tasker bid are identical
+                const clientTarget = normalizeNaira(
+                  offer.taskBudgetMax || offer.taskBudgetMin || 0,
+                );
+                const isSameAsClientBudget =
+                  clientTarget > 0 && clientTarget === payout.total;
 
                 return (
                   <article
@@ -501,7 +565,7 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                             )}
                             <span>
                               {isAccepted
-                                ? "Hired / Accepted"
+                                ? "Hired & Agreed Price"
                                 : isRejected
                                   ? "Not Selected"
                                   : "Under Client Review"}
@@ -510,7 +574,7 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
 
                           {/* Category Tag */}
                           <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                            {offer.categoryName || "tasker Service"}
+                            {offer.categoryName || "Tasker Service"}
                           </span>
                         </div>
 
@@ -523,6 +587,7 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                       <div className="space-y-2">
                         <Link
                           href={`/tasks/${offer.taskId}`}
+                          prefetch={false}
                           className="block text-base sm:text-lg font-black text-slate-900 transition hover:text-emerald-600 dark:text-white dark:hover:text-emerald-400"
                         >
                           {offer.taskTitle || "Lagos Task"}
@@ -572,39 +637,57 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                           </span>
                           <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-semibold">
                             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                            <span>Escrow Protected</span>
+                            <span>10% Escrow Protected</span>
                           </span>
                         </div>
                       </div>
 
-                      {/* Bottom: Financial Terms & Action Row */}
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-slate-100 pt-3 sm:pt-4 dark:border-slate-800">
-                        {/* Financial Snapshot */}
-                        <div className="flex items-center justify-between sm:justify-start gap-4">
+                      {/* Bottom: Financial Terms & 10% Escrow Deduction Row */}
+                      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 border-t border-slate-100 pt-3 sm:pt-4 dark:border-slate-800">
+                        {/* Financial Breakdown (10% Escrow Fee, 90% Net Payout) */}
+                        <div className="flex flex-wrap items-baseline gap-4 sm:gap-6">
                           <div>
-                            <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                              Your Quoted Price
-                            </span>
-                            <div className="flex items-baseline gap-1.5">
-                              <span className="text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">
-                                {formatNaira(offer.proposedPrice)}
+                            <div className="flex items-center gap-1.5">
+                              <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                {isAccepted ? "Agreed Bid (Hired)" : "Your Quoted Bid"}
                               </span>
-                              <span className="text-[11px] text-slate-400 font-medium">
-                                (Take-home: {formatNaira(netTakeHome)})
+                              {isAccepted && (
+                                <span className="inline-flex items-center gap-0.5 rounded bg-emerald-100 dark:bg-emerald-950 px-1 py-0.2 text-[9px] font-bold text-emerald-800 dark:text-emerald-300">
+                                  <Lock className="w-2.5 h-2.5" />
+                                  Hired
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-baseline gap-2 mt-0.5">
+                              <span className="text-lg sm:text-2xl font-black text-emerald-700 dark:text-emerald-400 tracking-tight">
+                                {payout.formattedTotal}
+                              </span>
+                            </div>
+
+                            {/* 10% Escrow Breakdown details */}
+                            <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                              <span>Net take-home (90%):</span>
+                              <strong className="text-slate-900 dark:text-slate-100">
+                                {payout.formattedNet}
+                              </strong>
+                              <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                                (-{payout.formattedFee} escrow fee)
                               </span>
                             </div>
                           </div>
 
-                          <div className="text-right sm:text-left sm:pl-3 sm:border-l sm:border-slate-200 dark:sm:border-slate-800">
+                          <div className="border-l border-slate-200 pl-3 dark:border-slate-800">
                             <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
                               Client Budget
                             </span>
                             <span className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
-                              {formatTaskBudget(
-                                offer.taskBudgetMin,
-                                offer.taskBudgetMax,
-                              )}
+                              {clientBudgetStr}
                             </span>
+                            {isSameAsClientBudget && (
+                              <span className="block text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                Agreed at exact budget
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -613,7 +696,8 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
                           {isPending && (
                             <Link
                               href={`/tasks/${offer.taskId}/make-offer?edit=true`}
-                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 active:scale-[0.98]"
+                              prefetch={false}
+                              className="flex-1 sm:flex-none inline-flex min-h-11 sm:min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 active:scale-[0.98]"
                             >
                               <Pencil className="h-3.5 w-3.5 text-slate-500" />
                               <span>Edit Quote</span>
@@ -622,7 +706,8 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
 
                           <Link
                             href={`/tasks/${offer.taskId}`}
-                            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100 active:scale-[0.98]"
+                            prefetch={false}
+                            className="flex-1 sm:flex-none inline-flex min-h-11 sm:min-h-10 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100 active:scale-[0.98]"
                           >
                             <MessageSquare className="h-3.5 w-3.5" />
                             <span>View Task & Chat</span>
@@ -638,7 +723,7 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
           )}
         </section>
 
-        {/* 5. tasker WINNING PRO TIP BANNER */}
+        {/* 5. TASKER WINNING PRO TIP BANNER */}
         <section className="rounded-2xl sm:rounded-3xl bg-linear-to-r from-emerald-950 via-slate-900 to-slate-900 p-5 sm:p-8 text-white shadow-md border border-emerald-900/40">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -654,7 +739,8 @@ async function MyApplicationsContent({ searchParams }: PageProps) {
             </div>
             <Link
               href="/tasks"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-emerald-50 shrink-0 active:scale-[0.98]"
+              prefetch={false}
+              className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-emerald-50 shrink-0 active:scale-[0.98]"
             >
               <span>Browse Open Leads</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-slate-500" />

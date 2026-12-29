@@ -8,6 +8,7 @@ import {
   applications,
   profiles,
   taskerProfiles,
+  bookings,
   users,
 } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -24,6 +25,7 @@ import {
   Users,
   ShieldCheck,
   CheckCircle2,
+  Lock,
 } from "lucide-react";
 
 interface ApplicantsPageProps {
@@ -86,6 +88,13 @@ async function ApplicantsContent({
     redirect("/dashboard");
   }
 
+  // Check if booking exists for agreed contract price
+  const [booking] = await db
+    .select()
+    .from(bookings)
+    .where(eq(bookings.taskId, taskId))
+    .limit(1);
+
   // 1. Fetch real applicant data joining users, profiles, and taskerProfiles
   const rawApplicants = await db
     .select({
@@ -98,10 +107,8 @@ async function ApplicantsContent({
       estimatedDuration: applications.estimatedDuration,
       status: applications.status,
       createdAt: applications.createdAt,
-      // User data
       taskerName: sql<string>`coalesce(${users.name}, 'Tasker')`,
       taskerAvatar: users.image,
-      // Profile data
       taskerCity: profiles.city,
       taskerState: profiles.state,
       taskerBio: profiles.bio,
@@ -109,7 +116,6 @@ async function ApplicantsContent({
       averageRating: profiles.averageRating,
       totalReviews: profiles.totalReviews,
       completedTasksCount: profiles.completedTasksCount,
-      // Tasker Profile data
       headline: taskerProfiles.headline,
       hourlyRate: taskerProfiles.hourlyRate,
       isVerified: taskerProfiles.isVerified,
@@ -149,18 +155,54 @@ async function ApplicantsContent({
       totalReviews: app.totalReviews != null ? Number(app.totalReviews) : 0,
       completedTasksCount:
         app.completedTasksCount != null ? Number(app.completedTasksCount) : 0,
-      isVerified: Boolean(app.isVerified), // Only true if Admin verified
+      isVerified: Boolean(app.isVerified),
       skills: app.skills || [],
     },
   }));
 
-  const pendingApplicants = applicants.filter((a) => a.status === "pending");
-  const acceptedApplicant = applicants.find((a) => a.status === "accepted");
+  const acceptedApplicant = applicants.find((a) => {
+    const st = a.status?.toLowerCase();
+    return st === "accepted" || st === "hired" || st === "assigned";
+  });
+
+  const pendingApplicants = applicants.filter(
+    (a) => a.status?.toLowerCase() === "pending",
+  );
   const otherApplicants = applicants.filter(
-    (a) => a.status !== "pending" && a.status !== "accepted",
+    (a) =>
+      a.status?.toLowerCase() !== "pending" &&
+      a.status?.toLowerCase() !== "accepted" &&
+      a.status?.toLowerCase() !== "hired" &&
+      a.status?.toLowerCase() !== "assigned",
   );
 
-  const budgetDisplay = formatTaskBudget(task.budgetMin, task.budgetMax);
+  const isAssigned = [
+    "assigned",
+    "in_progress",
+    "submitted_for_completion",
+    "completed",
+  ].includes(task.status?.toLowerCase() || "");
+
+  const rawAgreedPrice =
+    booking?.agreedPrice ?? acceptedApplicant?.proposedPrice ?? null;
+  const agreedPrice: number | null =
+    rawAgreedPrice != null && !isNaN(Number(rawAgreedPrice))
+      ? Number(rawAgreedPrice)
+      : null;
+
+  const hasAgreedPrice = Boolean(
+    agreedPrice !== null &&
+      agreedPrice > 0 &&
+      (isAssigned || acceptedApplicant || booking),
+  );
+
+  const ESCROW_FEE_RATE = 0.10;
+  const escrowFee: number =
+    agreedPrice !== null ? Math.round(agreedPrice * ESCROW_FEE_RATE) : 0;
+  const netPayout: number =
+    agreedPrice !== null ? Math.max(0, agreedPrice - escrowFee) : 0;
+
+  const initialBudgetDisplay = formatTaskBudget(task.budgetMin, task.budgetMax);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
@@ -188,7 +230,7 @@ async function ApplicantsContent({
               </Badge>
               <Badge
                 variant={
-                  task.status === "assigned"
+                  isAssigned
                     ? "default"
                     : task.status === "open"
                       ? "secondary"
@@ -198,6 +240,10 @@ async function ApplicantsContent({
               >
                 {task.status.replace(/_/g, " ")}
               </Badge>
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <ShieldCheck className="h-3 w-3" />
+                10% Escrow Protected
+              </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
               {task.title}
@@ -205,14 +251,31 @@ async function ApplicantsContent({
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-4 border-t border-slate-100 dark:border-slate-800 pt-3 md:border-t-0 md:pt-0">
-            <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Budget
-              </p>
-              <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                {budgetDisplay}
-              </p>
-            </div>
+            {hasAgreedPrice && agreedPrice !== null ? (
+              <div className="rounded-xl border border-emerald-500/20 bg-emerald-50/70 p-3 sm:text-right dark:border-emerald-800/40 dark:bg-emerald-950/20">
+                <div className="flex items-center gap-1.5 sm:justify-end">
+                  <Lock className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                    Agreed Contract Price
+                  </span>
+                </div>
+                <p className="text-xl font-black text-emerald-700 dark:text-emerald-400">
+                  ₦{agreedPrice.toLocaleString()}
+                </p>
+                <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 font-medium">
+                  10% Escrow Fee: ₦{escrowFee.toLocaleString()} | Tasker Net: ₦{netPayout.toLocaleString()}
+                </p>
+              </div>
+            ) : (
+              <div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Client Budget
+                </p>
+                <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                  {initialBudgetDisplay}
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -252,16 +315,16 @@ async function ApplicantsContent({
         </div>
       </div>
 
-      {/* Escrow Guarantee Pill */}
+      {/* 10% Escrow Guarantee Pill */}
       <div className="mb-6 flex items-center gap-3 rounded-lg border border-emerald-500/20 bg-emerald-50 dark:bg-emerald-950/40 p-3.5 text-xs text-slate-800 dark:text-slate-200">
         <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
         <div>
           <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-            Escrow Protection:
+            10% Escrow Protection Guarantee:
           </span>{" "}
-          When you accept a quote, your funds are secured in escrow until you
-          verify the completed task. The tasker does not receive payment
-          upfront.
+          When you accept a quote, your payment is secured in escrow. A 10% platform
+          escrow fee is deducted, and 90% net take-home payout is released to the tasker
+          only after you inspect and approve the completed task.
         </div>
       </div>
 
@@ -281,7 +344,7 @@ async function ApplicantsContent({
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="h-4 w-4" />
-              <span>Accepted Quote</span>
+              <span>Accepted Quote (Hired Tasker)</span>
             </div>
             <ApplicantCard
               applicant={acceptedApplicant}

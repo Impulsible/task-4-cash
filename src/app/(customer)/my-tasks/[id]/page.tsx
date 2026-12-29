@@ -26,6 +26,8 @@ import {
   Users,
   FileEdit,
   ExternalLink,
+  ShieldCheck,
+  Lock,
 } from "lucide-react";
 
 interface PageProps {
@@ -91,7 +93,7 @@ async function TaskDetailContent({
     .where(eq(bookings.taskId, taskId))
     .limit(1);
 
-  // Fetch proposals
+  // Fetch proposals with actual ratings and metrics
   const rawApplicants = await db
     .select({
       id: applications.id,
@@ -103,12 +105,15 @@ async function TaskDetailContent({
       estimatedDuration: applications.estimatedDuration,
       status: applications.status,
       createdAt: applications.createdAt,
-      taskerName: sql<string>`coalesce(${users.name}, 'tasker')`,
+      taskerName: sql<string>`coalesce(${users.name}, 'Tasker')`,
       taskerAvatar: users.image,
       taskerCity: profiles.city,
       taskerState: profiles.state,
       taskerBio: profiles.bio,
       skills: profiles.skills,
+      averageRating: profiles.averageRating,
+      totalReviews: profiles.totalReviews,
+      completedTasksCount: profiles.completedTasksCount,
       headline: taskerProfiles.headline,
       hourlyRate: taskerProfiles.hourlyRate,
       isVerified: taskerProfiles.isVerified,
@@ -124,7 +129,7 @@ async function TaskDetailContent({
     id: app.id,
     taskId: app.taskId,
     taskerId: app.taskerId,
-    taskerName: app.taskerName || "tasker",
+    taskerName: app.taskerName || "Tasker",
     taskerImage: app.taskerAvatar,
     proposedPrice: Number(app.proposedPrice) || 0,
     currency: app.currency || "NGN",
@@ -134,23 +139,56 @@ async function TaskDetailContent({
     createdAt: app.createdAt,
     tasker: {
       userId: app.taskerId,
-      name: app.taskerName || "tasker",
+      name: app.taskerName || "Tasker",
       avatarUrl: app.taskerAvatar,
       city: app.taskerCity,
-      state: app.taskerState,
-      lga: null,
+      state: app.taskerState || "Lagos",
+      lga: app.taskerCity,
       bio: app.taskerBio,
       headline: app.headline,
       hourlyRate: app.hourlyRate ? Number(app.hourlyRate) : null,
-      averageRating: 5.0,
-      totalReviews: 0,
-      completedTasksCount: 0,
+      averageRating:
+        app.averageRating != null ? Number(app.averageRating) : null,
+      totalReviews: app.totalReviews != null ? Number(app.totalReviews) : 0,
+      completedTasksCount:
+        app.completedTasksCount != null ? Number(app.completedTasksCount) : 0,
       isVerified: Boolean(app.isVerified),
       skills: app.skills || [],
     },
   }));
 
-  const budgetDisplay = formatTaskBudget(task.budgetMin, task.budgetMax);
+  const acceptedApplicant = applicants.find((a) => {
+    const st = a.status?.toLowerCase();
+    return st === "accepted" || st === "hired" || st === "assigned";
+  });
+
+  const isAssigned = [
+    "assigned",
+    "in_progress",
+    "submitted_for_completion",
+    "completed",
+  ].includes(task.status?.toLowerCase() || "");
+
+  const rawAgreedPrice =
+    booking?.agreedPrice ?? acceptedApplicant?.proposedPrice ?? null;
+  const agreedPrice: number | null =
+    rawAgreedPrice != null && !isNaN(Number(rawAgreedPrice))
+      ? Number(rawAgreedPrice)
+      : null;
+
+  const hasAgreedPrice = Boolean(
+    agreedPrice !== null &&
+      agreedPrice > 0 &&
+      (isAssigned || acceptedApplicant || booking),
+  );
+
+  const ESCROW_FEE_RATE = 0.10;
+  const escrowFee: number =
+    agreedPrice !== null ? Math.round(agreedPrice * ESCROW_FEE_RATE) : 0;
+  const netPayout: number =
+    agreedPrice !== null ? Math.max(0, agreedPrice - escrowFee) : 0;
+
+  const initialBudgetDisplay = formatTaskBudget(task.budgetMin, task.budgetMax);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
@@ -178,7 +216,7 @@ async function TaskDetailContent({
               </Badge>
               <Badge
                 variant={
-                  task.status === "assigned" || task.status === "completed"
+                  isAssigned
                     ? "default"
                     : task.status === "open"
                       ? "secondary"
@@ -188,6 +226,10 @@ async function TaskDetailContent({
               >
                 {task.status.replace(/_/g, " ")}
               </Badge>
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <ShieldCheck className="h-3 w-3" />
+                10% Escrow Protected
+              </span>
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
               {task.title}
@@ -209,7 +251,7 @@ async function TaskDetailContent({
               </Button>
             )}
             {booking && (
-              <Button asChild size="sm" className="gap-1.5 min-h-11 sm:min-h-9">
+              <Button asChild size="sm" className="gap-1.5 min-h-11 sm:min-h-9 bg-[#087F5B] hover:bg-[#066347]">
                 <Link href={`/bookings/${booking.id}`}>
                   View Booking
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -232,16 +274,26 @@ async function TaskDetailContent({
         {/* Task Details Grid */}
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-slate-100 dark:border-slate-800 pt-4 text-xs">
           <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3">
-            <span className="text-slate-500 dark:text-slate-400 block">
-              Budget
+            <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-medium">
+              {hasAgreedPrice && (
+                <Lock className="h-3 w-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              )}
+              <span>{hasAgreedPrice ? "Agreed Job Price" : "Client Budget"}</span>
             </span>
             <span className="text-base font-bold text-slate-900 dark:text-slate-100">
-              {budgetDisplay}
+              {hasAgreedPrice && agreedPrice !== null
+                ? `₦${agreedPrice.toLocaleString()}`
+                : initialBudgetDisplay}
             </span>
+            {hasAgreedPrice && agreedPrice !== null && (
+              <span className="block mt-0.5 text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                Net Payout: ₦{netPayout.toLocaleString()} (10% fee: ₦{escrowFee.toLocaleString()})
+              </span>
+            )}
           </div>
 
           <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3">
-            <span className="text-slate-500 dark:text-slate-400 block">
+            <span className="text-slate-500 dark:text-slate-400 block font-medium">
               Location
             </span>
             <div className="mt-0.5 flex items-center gap-1 font-medium text-slate-800 dark:text-slate-200">
@@ -255,7 +307,7 @@ async function TaskDetailContent({
           </div>
 
           <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3">
-            <span className="text-slate-500 dark:text-slate-400 block">
+            <span className="text-slate-500 dark:text-slate-400 block font-medium">
               Due Date
             </span>
             <div className="mt-0.5 flex items-center gap-1 font-medium text-slate-800 dark:text-slate-200">
@@ -274,6 +326,19 @@ async function TaskDetailContent({
         </div>
       </div>
 
+      {/* Escrow Guarantee Pill */}
+      <div className="mt-6 flex items-center gap-3 rounded-lg border border-emerald-500/20 bg-emerald-50 dark:bg-emerald-950/40 p-3.5 text-xs text-slate-800 dark:text-slate-200">
+        <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+        <div>
+          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+            10% Escrow Protection:
+          </span>{" "}
+          When you accept a quote, funds are locked securely in escrow. A 10% platform
+          escrow fee is deducted, and 90% net take-home payout is released to the tasker
+          only after you inspect and approve the completed job.
+        </div>
+      </div>
+
       {/* Proposals Section */}
       <div className="mt-8 space-y-4">
         <div className="flex items-center justify-between">
@@ -284,7 +349,12 @@ async function TaskDetailContent({
             </h2>
           </div>
           {applicants.length > 0 && (
-            <Button asChild variant="outline" size="sm" className="text-xs">
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="text-xs min-h-11 sm:min-h-9"
+            >
               <Link href={`/my-tasks/${taskId}/applicants`}>
                 Full Review Mode
               </Link>
@@ -308,7 +378,7 @@ async function TaskDetailContent({
               <Clock className="h-6 w-6" />
             </div>
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Awaiting tasker Proposals
+              Awaiting Tasker Proposals
             </h3>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-sm">
               Your task is live on the marketplace. Verified taskers will submit

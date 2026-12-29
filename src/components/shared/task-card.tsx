@@ -1,5 +1,4 @@
-﻿/* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable react-hooks/set-state-in-effect */
+﻿/* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
@@ -17,7 +16,7 @@ import {
   CreditCard,
   CheckCircle2,
   PhoneCall,
-  Sparkles,
+  Lock,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,6 +29,13 @@ export interface TaskCardData {
   budget?: number | string | null;
   budgetMin?: number | string | null;
   budgetMax?: number | string | null;
+  // Hired & Accepted Bid fields
+  agreedAmount?: number | string | null;
+  agreedPrice?: number | string | null;
+  acceptedBid?: number | string | null;
+  assignedPrice?: number | string | null;
+  isHired?: boolean | null;
+  isAssigned?: boolean | null;
   category?: string | null;
   categoryName?: string | null;
   location?: string | null;
@@ -51,6 +57,11 @@ export interface TaskCardData {
   attachments?: string[] | string | null | any[];
   media_urls?: string[] | string | null | any[];
   photos?: string[] | string | null | any[];
+  // Escrow / Payment tracking
+  isFunded?: boolean | null;
+  isPaymentVerified?: boolean | null;
+  escrowStatus?: "PENDING" | "FUNDED" | "HELD" | "RELEASED" | string | null;
+  paymentStatus?: "UNPAID" | "PAID" | "ESCROW_HELD" | string | null;
   client?: {
     id?: string;
     name?: string | null;
@@ -62,7 +73,15 @@ export interface TaskCardData {
     isPhoneVerified?: boolean | null;
     isIdVerified?: boolean | null;
     ninVerified?: boolean | null;
-    trustTier?: "new" | "contact_verified" | "payment_verified" | "id_verified" | string | null;
+    hasMadePayment?: boolean | null;
+    trustTier?:
+      | "new"
+      | "contact_verified"
+      | "payment_verified"
+      | "id_verified"
+      | "fully_verified"
+      | string
+      | null;
     tier?: string | null;
   } | null;
   Client?: any;
@@ -88,6 +107,13 @@ export interface TaskCardProps {
   budget?: number | string | null;
   budgetMin?: number | string | null;
   budgetMax?: number | string | null;
+  agreedAmount?: number | string | null;
+  agreedPrice?: number | string | null;
+  acceptedBid?: number | string | null;
+  assignedPrice?: number | string | null;
+  isHired?: boolean | null;
+  isFunded?: boolean | null;
+  isPaymentVerified?: boolean | null;
   category?: string | null;
   categoryName?: string | null;
   location?: string | null;
@@ -319,6 +345,39 @@ export function formatNairaAmount(
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(Math.round(num));
+}
+
+/**
+ * Escrow Deduction Breakdown Helper:
+ * 10% Platform fee is subtracted from agreed or fixed amount.
+ */
+export function calculateEscrowPayout(
+  rawAmount: number | string | null | undefined,
+) {
+  if (rawAmount == null || rawAmount === "") return null;
+  let num: number;
+  if (typeof rawAmount === "number") {
+    num = rawAmount;
+  } else {
+    const clean = String(rawAmount)
+      .trim()
+      .replace(/[^0-9.-]/g, "");
+    num = parseFloat(clean);
+  }
+  if (isNaN(num) || num <= 0) return null;
+
+  const escrowFeeRate = 0.1; // 10% platform fee
+  const fee = Math.round(num * escrowFeeRate);
+  const netPayout = num - fee; // 90% net take-home
+
+  return {
+    total: num,
+    fee,
+    netPayout,
+    formattedTotal: formatNairaAmount(num),
+    formattedFee: formatNairaAmount(fee),
+    formattedNetPayout: formatNairaAmount(netPayout),
+  };
 }
 
 export function resolveCardBudget(
@@ -762,6 +821,36 @@ export function TaskCard(props: TaskCardProps) {
       taskProp?.budgetMin !== undefined ? taskProp.budgetMin : props.budgetMin,
     budgetMax:
       taskProp?.budgetMax !== undefined ? taskProp.budgetMax : props.budgetMax,
+    agreedAmount:
+      taskProp?.agreedAmount ??
+      taskProp?.agreedPrice ??
+      taskProp?.acceptedBid ??
+      taskProp?.assignedPrice ??
+      (taskProp as any)?.agreed_price ??
+      (taskProp as any)?.final_price ??
+      (taskProp as any)?.quote_amount ??
+      (taskProp as any)?.proposed_price ??
+      props.agreedAmount ??
+      props.agreedPrice ??
+      props.acceptedBid ??
+      props.assignedPrice ??
+      (props as any)?.agreed_price ??
+      (props as any)?.final_price ??
+      (taskProp as any)?.acceptedOffer?.amount ??
+      null,
+    isHired:
+      taskProp?.isHired ??
+      taskProp?.isAssigned ??
+      props.isHired ??
+      ["ASSIGNED", "IN_PROGRESS", "COMPLETED", "CLOSED", "SUBMITTED_FOR_COMPLETION"].includes(
+        (taskProp?.status || props.status || "").toUpperCase(),
+      ),
+    isFunded:
+      taskProp?.isFunded ??
+      props.isFunded ??
+      ((taskProp as any)?.escrowStatus === "FUNDED" ||
+        (taskProp as any)?.paymentStatus === "PAID" ||
+        (taskProp as any)?.paymentStatus === "ESCROW_HELD"),
     category:
       taskProp?.category ||
       props.category ||
@@ -830,6 +919,27 @@ export function TaskCard(props: TaskCardProps) {
   const maxVal = data.budgetMax;
   const budgetDisplay = resolveCardBudget(minVal, maxVal);
 
+  // Determine whether this task has an agreed hired bid or uses client budget
+  const hasExplicitAgreedAmount = Boolean(
+    data.agreedAmount != null && Number(data.agreedAmount) > 0,
+  );
+  const isHiredTask = Boolean(data.isHired || hasExplicitAgreedAmount);
+
+  // If hired but no explicit quote amount was passed, fallback to budget as the agreed contract total
+  const effectiveAgreedAmount = hasExplicitAgreedAmount
+    ? data.agreedAmount
+    : isHiredTask
+      ? (minVal ?? maxVal)
+      : null;
+
+  const agreedBreakdown = calculateEscrowPayout(effectiveAgreedAmount);
+
+  // If initial budget is fixed (single amount) and not hired yet, estimate the 90% payout
+  const singleBudgetEstimate =
+    !isHiredTask && minVal && (!maxVal || minVal === maxVal)
+      ? calculateEscrowPayout(minVal)
+      : null;
+
   const categoryLabel = data.categoryName || data.category || "General";
   const categoryTheme = getCategoryBadgeStyle(categoryLabel);
 
@@ -853,30 +963,36 @@ export function TaskCard(props: TaskCardProps) {
     (taskProp as any)?.user?.avatarUrl ||
     null;
 
-  // Determine client verification badges (Progressive Trust)
+  // Real-time Payment & Escrow Verification Check:
+  const rawTrustTier = (data.clientTier || data.client?.trustTier || "").toLowerCase().trim();
+
   const isPaymentVerified = Boolean(
-    data.client?.isPaymentVerified ||
-    data.creatorIsPaymentVerified ||
-    data.clientTier === "payment_verified" ||
-    data.clientTier === "id_verified"
+    data.isFunded ||
+      data.client?.isPaymentVerified ||
+      data.creatorIsPaymentVerified ||
+      data.client?.hasMadePayment ||
+      rawTrustTier === "payment_verified" ||
+      rawTrustTier === "fully_verified" ||
+      (rawClientObj as any)?.hasPaid ||
+      (rawClientObj as any)?.paymentVerified,
   );
 
   const isIdVerified = Boolean(
     data.client?.isIdVerified ||
-    data.client?.ninVerified ||
-    data.creatorNinVerified ||
-    data.clientTier === "id_verified"
+      data.client?.ninVerified ||
+      data.creatorNinVerified ||
+      rawTrustTier === "id_verified" ||
+      rawTrustTier === "fully_verified",
   );
 
   const isPhoneVerified = Boolean(
-    data.client?.isPhoneVerified ||
-    data.clientTier === "contact_verified"
+    data.client?.isPhoneVerified || rawTrustTier === "contact_verified",
   );
 
   const isGenericVerified = Boolean(
     data.client?.isVerified ||
-    data.creatorIsVerified ||
-    (taskProp as any)?.creator?.isVerified
+      data.creatorIsVerified ||
+      (taskProp as any)?.creator?.isVerified,
   );
 
   // Dynamic Due Date & Urgency Calculation
@@ -887,7 +1003,7 @@ export function TaskCard(props: TaskCardProps) {
   );
   const DueDateIcon = dueDateInfo.icon;
 
-  // Clean location representation to prevent "Lagos, Lagos State" or "Lagos, Lagos"
+  // Clean location representation
   const locationDisplay = React.useMemo(() => {
     const cleanState = (data.state || "").replace(/\bstate\b/gi, "").trim();
     let cleanCity = (data.city || data.lga || "").trim();
@@ -932,7 +1048,7 @@ export function TaskCard(props: TaskCardProps) {
       }`}
     >
       <div>
-        {/* Top Header: Client Info & Urgency / Due Date Badge */}
+        {/* Top Header: Client Info & Verification Badges */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             {clientImage ? (
@@ -958,10 +1074,18 @@ export function TaskCard(props: TaskCardProps) {
                 </span>
 
                 {/* Progressive Client Trust Badges */}
-                {isIdVerified ? (
+                {isIdVerified && isPaymentVerified ? (
                   <span
-                    title="ID & Escrow Verified Client"
-                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.2 bg-purple-50 text-[10px] font-bold text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800"
+                    title="ID & Escrow Payment Verified Client"
+                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 bg-purple-50 text-[10px] font-bold text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800"
+                  >
+                    <ShieldCheck className="h-3 w-3 shrink-0 text-purple-600 dark:text-purple-400" />
+                    <span>ID & Pay Verified</span>
+                  </span>
+                ) : isIdVerified ? (
+                  <span
+                    title="ID Verified Client"
+                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 bg-purple-50 text-[10px] font-bold text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800"
                   >
                     <ShieldCheck className="h-3 w-3 shrink-0 text-purple-600 dark:text-purple-400" />
                     <span>ID Verified</span>
@@ -969,7 +1093,7 @@ export function TaskCard(props: TaskCardProps) {
                 ) : isPaymentVerified ? (
                   <span
                     title="Payment Verified Client (Escrow Protected)"
-                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.2 bg-emerald-50 text-[10px] font-bold text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 bg-emerald-50 text-[10px] font-bold text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
                   >
                     <CreditCard className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
                     <span>Payment Verified</span>
@@ -977,7 +1101,7 @@ export function TaskCard(props: TaskCardProps) {
                 ) : isPhoneVerified ? (
                   <span
                     title="Phone Verified Client"
-                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.2 bg-blue-50 text-[10px] font-bold text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
+                    className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 bg-blue-50 text-[10px] font-bold text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
                   >
                     <PhoneCall className="h-3 w-3 shrink-0 text-blue-600 dark:text-blue-400" />
                     <span>Phone Verified</span>
@@ -1079,18 +1203,71 @@ export function TaskCard(props: TaskCardProps) {
         </div>
       </div>
 
-      {/* Footer: Client Budget & Action Button */}
-      <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3.5 dark:border-slate-800">
+      {/* Footer: Agreed Hired Bid / Budget & 10% Escrow Breakdown */}
+      <div className="mt-5 flex items-end justify-between border-t border-slate-100 pt-3.5 dark:border-slate-800">
         <div>
-          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Client Budget
-          </span>
-          <span className="text-lg font-black text-emerald-700 dark:text-emerald-400 tracking-tight">
-            {budgetDisplay}
-          </span>
+          {isHiredTask && agreedBreakdown ? (
+            /* Hired State: Reflects the Tasker's Accepted Bid with 10% Escrow Deduction */
+            <div>
+              <div className="flex items-center gap-1.5 mb-0.5">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
+                  Agreed Price
+                </span>
+                <span className="inline-flex items-center gap-1 rounded bg-emerald-100 dark:bg-emerald-950/70 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800 dark:text-emerald-300">
+                  <Lock className="w-2.5 h-2.5" />
+                  Hired Bid
+                </span>
+              </div>
+              <span className="text-lg font-black text-emerald-700 dark:text-emerald-400 tracking-tight">
+                {agreedBreakdown.formattedTotal}
+              </span>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <span>Net payout:</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100">
+                  {agreedBreakdown.formattedNetPayout}
+                </span>
+                <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                  (10% escrow fee deducted)
+                </span>
+              </div>
+            </div>
+          ) : (
+            /* Open Task State: Client Budget (with net payout estimation if single budget) */
+            <div>
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Client Budget
+              </span>
+              <span className="text-lg font-black text-emerald-700 dark:text-emerald-400 tracking-tight">
+                {budgetDisplay}
+              </span>
+              {singleBudgetEstimate ? (
+                <div className="mt-0.5 text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                  Est. Net:{" "}
+                  <strong className="text-slate-600 dark:text-slate-300">
+                    {singleBudgetEstimate.formattedNetPayout}
+                  </strong>{" "}
+                  (after 10% platform fee)
+                </div>
+              ) : (
+                <div className="mt-0.5 text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                  10% escrow fee applies on agreed bid
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        {props.showApplyButton !== false ? (
+        {/* Action Button: Adapts when hired vs open */}
+        {isHiredTask ? (
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="h-9 border-slate-200 px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-emerald-700 cursor-pointer rounded-xl dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <Link href={`/tasks/${data.id}`}>View Task</Link>
+          </Button>
+        ) : props.showApplyButton !== false ? (
           <Button
             asChild
             size="sm"

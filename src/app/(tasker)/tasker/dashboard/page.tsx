@@ -14,6 +14,7 @@ import {
   taskerProfiles,
   userVerifications,
   users,
+  bookings,
 } from "@/db/schema";
 import { eq, desc, and, or, ilike } from "drizzle-orm";
 import {
@@ -35,8 +36,9 @@ import {
   ChevronRight,
   Wallet,
   Activity,
-  AlertCircle,
+  AlertTriangle,
   ArrowRight,
+  ShieldAlert,
 } from "lucide-react";
 import {
   formatNaira,
@@ -267,45 +269,43 @@ async function TaskerDashboardContent() {
       hasApprovedDocs ||
       taskerProf?.verificationLevel === "verified");
 
-  // Default Lagos pro location
   const taskerLocationDisplay = "Lagos, Nigeria";
 
-  // 2. Fetch Active Jobs
-  const activeJobs = await db
+  // 2. Fetch Tasker Bookings to accurately determine Escrow states
+  const taskerBookings = await db
     .select({
-      id: tasks.id,
-      title: tasks.title,
-      description: tasks.description,
-      budgetMin: tasks.budgetMin,
-      budgetMax: tasks.budgetMax,
-      budgetType: tasks.budgetType,
-      city: tasks.city,
-      state: tasks.state,
-      locationType: tasks.locationType,
-      dueDate: tasks.dueDate,
-      updatedAt: tasks.updatedAt,
+      id: bookings.id,
+      taskId: bookings.taskId,
+      status: bookings.status,
+      agreedPrice: bookings.agreedPrice,
+      createdAt: bookings.createdAt,
+      updatedAt: bookings.updatedAt,
+      taskTitle: tasks.title,
+      taskDescription: tasks.description,
+      taskCity: tasks.city,
+      taskState: tasks.state,
+      taskLocationType: tasks.locationType,
+      taskDueDate: tasks.dueDate,
       categoryName: categories.name,
     })
-    .from(tasks)
+    .from(bookings)
+    .leftJoin(tasks, eq(bookings.taskId, tasks.id))
     .leftJoin(categories, eq(tasks.categoryId, categories.id))
-    .where(
-      and(eq(tasks.assignedToId, user.id), eq(tasks.status, "in_progress")),
-    )
-    .orderBy(desc(tasks.updatedAt))
-    .limit(5)
+    .where(eq(bookings.taskerId, user.id))
+    .orderBy(desc(bookings.updatedAt))
     .catch(() => []);
 
-  // 3. Fetch Completed Jobs for Earnings
-  const completedJobs = await db
-    .select({
-      budgetMin: tasks.budgetMin,
-      budgetMax: tasks.budgetMax,
-    })
-    .from(tasks)
-    .where(and(eq(tasks.assignedToId, user.id), eq(tasks.status, "completed")))
-    .catch(() => []);
+  const awaitingPaymentBookings = taskerBookings.filter(
+    (b) => b.status === "awaiting_payment",
+  );
+  const activeFundedBookings = taskerBookings.filter(
+    (b) => b.status === "confirmed" || b.status === "in_progress",
+  );
+  const completedBookings = taskerBookings.filter(
+    (b) => b.status === "completed",
+  );
 
-  // 4. Fetch Submitted Applications
+  // 3. Fetch Submitted Applications (Joined with Bookings for exact status)
   const submittedOffers = await db
     .select({
       offerId: applications.id,
@@ -320,16 +320,26 @@ async function TaskerDashboardContent() {
       taskState: tasks.state,
       taskLocationType: tasks.locationType,
       categoryName: categories.name,
+      bookingId: bookings.id,
+      bookingStatus: bookings.status,
+      bookingAgreedPrice: bookings.agreedPrice,
     })
     .from(applications)
     .leftJoin(tasks, eq(applications.taskId, tasks.id))
     .leftJoin(categories, eq(tasks.categoryId, categories.id))
+    .leftJoin(
+      bookings,
+      and(
+        eq(bookings.taskId, applications.taskId),
+        eq(bookings.taskerId, applications.taskerId),
+      ),
+    )
     .where(eq(applications.taskerId, user.id))
     .orderBy(desc(applications.createdAt))
-    .limit(6)
+    .limit(8)
     .catch(() => []);
 
-  // 5. Fetch Open Lagos Tasks
+  // 4. Fetch Open Lagos Tasks
   const availableTasks = await db
     .select({
       id: tasks.id,
@@ -362,20 +372,18 @@ async function TaskerDashboardContent() {
     .limit(6)
     .catch(() => []);
 
-  // Calculations
-  const activeJobsCount = activeJobs.length;
+  // Financial Calculations
+  const activeContractsCount = activeFundedBookings.length;
   const pendingQuotesCount = submittedOffers.filter(
     (o) => o.status === "pending",
   ).length;
 
-  const escrowBalance = activeJobs.reduce((acc, job) => {
-    const budget = normalizeNaira(job.budgetMax || job.budgetMin || 0);
-    return acc + budget;
+  const escrowBalance = activeFundedBookings.reduce((acc, job) => {
+    return acc + normalizeNaira(job.agreedPrice || 0);
   }, 0);
 
-  const completedEarnings = completedJobs.reduce((acc, job) => {
-    const budget = normalizeNaira(job.budgetMax || job.budgetMin || 0);
-    return acc + budget;
+  const completedEarnings = completedBookings.reduce((acc, job) => {
+    return acc + normalizeNaira(job.agreedPrice || 0);
   }, 0);
 
   const userEmail = user.email || dbUser?.email || "";
@@ -387,13 +395,12 @@ async function TaskerDashboardContent() {
 
   const userAvatar = dbUser?.image || user.image || null;
 
-  // Resolve tasker category type-safely from categories array
   const taskerCategory =
     taskerProf?.headline ||
     taskerProf?.categories?.[0] ||
     "General Services & Tasker";
 
-  const totalReviewsCount = completedJobs.length;
+  const totalReviewsCount = completedBookings.length;
   const hasRealReviews = totalReviewsCount > 0;
   const numericRating = hasRealReviews ? 5.0 : 0;
 
@@ -512,7 +519,39 @@ async function TaskerDashboardContent() {
         </div>
       </div>
 
-      {/* ── 2. DYNAMIC VERIFICATION NOTIFICATION BANNER ── */}
+      {/* ── 2. CRITICAL ESCROW PAYMENT WARNING BANNER (IF AWAITING CLIENT PAYMENT) ── */}
+      {awaitingPaymentBookings.length > 0 && (
+        <div
+          role="alert"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 p-4 sm:p-5 rounded-2xl sm:rounded-3xl border-2 border-amber-400 bg-amber-50/90 text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100 shadow-sm"
+        >
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+
+            <div className="space-y-0.5 min-w-0">
+              <h3 className="text-xs sm:text-sm font-black tracking-tight text-amber-900 dark:text-amber-200">
+                Payment Notice: {awaitingPaymentBookings.length} Quote(s) Accepted — Awaiting Client Deposit
+              </h3>
+              <p className="text-[11px] sm:text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+                A client accepted your quote, but <strong>escrow funds are not deposited yet</strong>. Do not travel to the site, buy materials, or begin work until payment is confirmed.
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href={`/bookings/${awaitingPaymentBookings[0].id}`}
+            prefetch={false}
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-amber-800 active:scale-98 dark:bg-amber-600"
+          >
+            <span>View Booking Status</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      )}
+
+      {/* ── 3. DYNAMIC VERIFICATION NOTIFICATION BANNER ── */}
       {!isTaskerVerified && (
         <div
           role="status"
@@ -568,7 +607,7 @@ async function TaskerDashboardContent() {
         </div>
       )}
 
-      {/* ── 3. METRIC GRID ── */}
+      {/* ── 4. METRIC GRID ── */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
         <div className="relative overflow-hidden rounded-2xl border border-emerald-500/20 bg-linear-to-br from-white to-emerald-50/40 p-3.5 sm:p-5 shadow-xs dark:border-emerald-500/20 dark:from-slate-900 dark:to-emerald-950/20">
           <div className="flex items-center justify-between">
@@ -620,11 +659,11 @@ async function TaskerDashboardContent() {
           </div>
           <div className="mt-2 sm:mt-3">
             <div className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums">
-              {activeJobsCount}
+              {activeContractsCount}
             </div>
             <p className="mt-0.5 flex items-center gap-1 text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
               <Activity className="h-3 w-3 text-blue-500 shrink-0" />
-              In progress
+              Escrow funded
             </p>
           </div>
         </div>
@@ -649,7 +688,7 @@ async function TaskerDashboardContent() {
         </div>
       </div>
 
-      {/* ── 4. ACTIVE CONTRACTS IN PROGRESS ── */}
+      {/* ── 5. ACTIVE CONTRACTS IN PROGRESS (FUNDED ESCROW) ── */}
       <section className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
           <div className="space-y-0.5">
@@ -660,27 +699,26 @@ async function TaskerDashboardContent() {
               <span>Active Contracts &amp; In Progress</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Jobs awarded with funds safely locked in escrow.
+              Jobs with guaranteed funds securely locked in escrow.
             </p>
           </div>
 
           <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 sm:self-auto">
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            {activeJobs.length} Ongoing
+            {activeFundedBookings.length} Funded &amp; Ongoing
           </span>
         </div>
 
-        {activeJobs.length === 0 ? (
+        {activeFundedBookings.length === 0 ? (
           <div className="my-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-6 sm:p-10 text-center dark:border-slate-800 dark:bg-slate-950/40">
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-400 shadow-xs dark:bg-slate-900">
               <Briefcase className="h-5 w-5" />
             </div>
             <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-white">
-              No active contracts right now
+              No active funded contracts right now
             </h3>
             <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
-              Submit competitive bids on open Lagos Client requests to start
-              earning.
+              Submit competitive bids on open Lagos Client requests to get hired with escrow protection.
             </p>
             <Link
               href="/tasks"
@@ -693,7 +731,7 @@ async function TaskerDashboardContent() {
           </div>
         ) : (
           <div className="mt-4 sm:mt-6 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
-            {activeJobs.map((job) => (
+            {activeFundedBookings.map((job) => (
               <div
                 key={job.id}
                 className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-50/40 p-4 sm:p-5 transition-all hover:border-emerald-500/40 hover:bg-white hover:shadow-md dark:border-slate-800 dark:bg-slate-950/40 dark:hover:bg-slate-900"
@@ -708,16 +746,16 @@ async function TaskerDashboardContent() {
                       {job.categoryName || "Tasker Service"}
                     </span>
                     <span className="text-sm sm:text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
-                      {formatTaskBudget(job.budgetMin, job.budgetMax)}
+                      {formatNaira(job.agreedPrice)}
                     </span>
                   </div>
 
                   <div>
                     <h3 className="font-bold text-slate-900 line-clamp-1 transition group-hover:text-emerald-600 dark:text-white dark:group-hover:text-emerald-400 text-sm sm:text-base">
-                      {job.title}
+                      {job.taskTitle}
                     </h3>
                     <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                      {job.description}
+                      {job.taskDescription}
                     </p>
                   </div>
                 </div>
@@ -727,23 +765,23 @@ async function TaskerDashboardContent() {
                     <span className="flex items-center gap-1 truncate max-w-35 sm:max-w-none">
                       <MapPin className="h-3 w-3 text-emerald-600 shrink-0" />
                       {formatTaskLocation(
-                        job.city,
-                        job.state,
-                        job.locationType,
+                        job.taskCity,
+                        job.taskState,
+                        job.taskLocationType,
                       )}
                     </span>
                     <span className="flex items-center gap-1 shrink-0">
                       <Calendar className="h-3 w-3 text-slate-400" />
-                      Due {formatDate(job.dueDate)}
+                      Due {formatDate(job.taskDueDate)}
                     </span>
                   </div>
 
                   <Link
-                    href={`/tasks/${job.id}`}
+                    href={`/bookings/${job.id}`}
                     prefetch={false}
                     className="flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-white py-2 text-xs font-bold text-slate-900 shadow-xs border border-slate-200 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
                   >
-                    <span>Manage Contract &amp; Workspace</span>
+                    <span>Manage Workspace &amp; Escrow</span>
                     <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
                   </Link>
                 </div>
@@ -753,7 +791,7 @@ async function TaskerDashboardContent() {
         )}
       </section>
 
-      {/* ── 5. SUBMITTED QUOTES TRACKER ── */}
+      {/* ── 6. SUBMITTED QUOTES TRACKER (WITH EXACT ESCROW STATE) ── */}
       <section className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
           <div className="space-y-0.5">
@@ -764,7 +802,7 @@ async function TaskerDashboardContent() {
               <span>Submitted Quotes &amp; Applications</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Track proposals and Client hiring decisions.
+              Track proposals and verify escrow funding before beginning work.
             </p>
           </div>
 
@@ -794,61 +832,88 @@ async function TaskerDashboardContent() {
           <>
             {/* Mobile View */}
             <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
-              {submittedOffers.map((offer) => (
-                <div
-                  key={offer.offerId}
-                  className="py-3.5 first:pt-0 last:pb-0 space-y-2"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-bold text-xs text-slate-900 dark:text-white line-clamp-1 flex-1">
-                      {offer.taskTitle || "Lagos Task"}
-                    </span>
-                    <span className="font-black text-xs text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
-                      {formatNaira(offer.proposedPrice)}
-                    </span>
-                  </div>
+              {submittedOffers.map((offer) => {
+                const isAwaitingDeposit =
+                  offer.status === "accepted" &&
+                  offer.bookingStatus === "awaiting_payment";
+                const isFunded =
+                  offer.status === "accepted" &&
+                  (offer.bookingStatus === "confirmed" ||
+                    offer.bookingStatus === "in_progress");
+                const isCompleted =
+                  offer.status === "accepted" &&
+                  offer.bookingStatus === "completed";
 
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                    <span>
-                      Budget:{" "}
-                      {formatTaskBudget(
-                        offer.taskBudgetMin,
-                        offer.taskBudgetMax,
-                      )}
-                    </span>
-                    <span>{getTimeAgo(offer.createdAt)}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <div>
-                      {offer.status === "accepted" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Hired / Accepted
-                        </span>
-                      ) : offer.status === "rejected" ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-                          Not Selected
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-                          <Clock className="h-3 w-3" />
-                          Under Review
-                        </span>
-                      )}
+                return (
+                  <div
+                    key={offer.offerId}
+                    className="py-3.5 first:pt-0 last:pb-0 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-bold text-xs text-slate-900 dark:text-white line-clamp-1 flex-1">
+                        {offer.taskTitle || "Lagos Task"}
+                      </span>
+                      <span className="font-black text-xs text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
+                        {formatNaira(offer.proposedPrice)}
+                      </span>
                     </div>
 
-                    <Link
-                      href={`/tasks/${offer.taskId}`}
-                      prefetch={false}
-                      className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
-                    >
-                      <Eye className="h-3 w-3 text-slate-400" />
-                      <span>View Task</span>
-                    </Link>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                      <span>
+                        Budget:{" "}
+                        {formatTaskBudget(
+                          offer.taskBudgetMin,
+                          offer.taskBudgetMax,
+                        )}
+                      </span>
+                      <span>{getTimeAgo(offer.createdAt)}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <div>
+                        {isAwaitingDeposit ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/60 dark:border-amber-800/80 dark:text-amber-300">
+                            <Clock className="h-3 w-3 text-amber-600" />
+                            Awaiting Client Deposit
+                          </span>
+                        ) : isFunded ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-800/80 dark:text-emerald-300">
+                            <ShieldCheck className="h-3 w-3 text-emerald-600" />
+                            Escrow Funded (Ready)
+                          </span>
+                        ) : isCompleted ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-950/60 dark:border-blue-800/80 dark:text-blue-300">
+                            <CheckCircle2 className="h-3 w-3 text-blue-600" />
+                            Completed &amp; Paid
+                          </span>
+                        ) : offer.status === "rejected" ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                            Not Selected
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            <Clock className="h-3 w-3" />
+                            Under Review
+                          </span>
+                        )}
+                      </div>
+
+                      <Link
+                        href={
+                          offer.bookingId
+                            ? `/bookings/${offer.bookingId}`
+                            : `/tasks/${offer.taskId}`
+                        }
+                        prefetch={false}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
+                      >
+                        <Eye className="h-3 w-3 text-slate-400" />
+                        <span>{offer.bookingId ? "View Booking" : "View Task"}</span>
+                      </Link>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Desktop Table */}
@@ -860,60 +925,87 @@ async function TaskerDashboardContent() {
                     <th className="py-3 px-4">Your Proposal</th>
                     <th className="py-3 px-4">Client Budget</th>
                     <th className="py-3 px-4">Submitted</th>
-                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Escrow Status</th>
                     <th className="py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700 dark:divide-slate-800 dark:text-slate-300">
-                  {submittedOffers.map((offer) => (
-                    <tr
-                      key={offer.offerId}
-                      className="transition hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
-                    >
-                      <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-white max-w-xs truncate">
-                        {offer.taskTitle || "Lagos Task"}
-                      </td>
-                      <td className="py-3.5 px-4 font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
-                        {formatNaira(offer.proposedPrice)}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-500 tabular-nums">
-                        {formatTaskBudget(
-                          offer.taskBudgetMin,
-                          offer.taskBudgetMax,
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-500">
-                        {getTimeAgo(offer.createdAt)}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        {offer.status === "accepted" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Hired / Accepted
-                          </span>
-                        ) : offer.status === "rejected" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-                            Not Selected
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-                            <Clock className="h-3 w-3" />
-                            Under Review
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <Link
-                          href={`/tasks/${offer.taskId}`}
-                          prefetch={false}
-                          className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 font-bold text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                        >
-                          <Eye className="h-3 w-3 text-slate-400" />
-                          <span>View</span>
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
+                  {submittedOffers.map((offer) => {
+                    const isAwaitingDeposit =
+                      offer.status === "accepted" &&
+                      offer.bookingStatus === "awaiting_payment";
+                    const isFunded =
+                      offer.status === "accepted" &&
+                      (offer.bookingStatus === "confirmed" ||
+                        offer.bookingStatus === "in_progress");
+                    const isCompleted =
+                      offer.status === "accepted" &&
+                      offer.bookingStatus === "completed";
+
+                    return (
+                      <tr
+                        key={offer.offerId}
+                        className="transition hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                      >
+                        <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-white max-w-xs truncate">
+                          {offer.taskTitle || "Lagos Task"}
+                        </td>
+                        <td className="py-3.5 px-4 font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                          {formatNaira(offer.proposedPrice)}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-500 tabular-nums">
+                          {formatTaskBudget(
+                            offer.taskBudgetMin,
+                            offer.taskBudgetMax,
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-500">
+                          {getTimeAgo(offer.createdAt)}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          {isAwaitingDeposit ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/60 dark:border-amber-800/80 dark:text-amber-300">
+                              <Clock className="h-3 w-3 text-amber-600" />
+                              Awaiting Client Deposit
+                            </span>
+                          ) : isFunded ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-800/80 dark:text-emerald-300">
+                              <ShieldCheck className="h-3 w-3 text-emerald-600" />
+                              Escrow Funded (Ready)
+                            </span>
+                          ) : isCompleted ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-950/60 dark:border-blue-800/80 dark:text-blue-300">
+                              <CheckCircle2 className="h-3 w-3 text-blue-600" />
+                              Completed &amp; Paid
+                            </span>
+                          ) : offer.status === "rejected" ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                              Not Selected
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                              <Clock className="h-3 w-3" />
+                              Under Review
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-right">
+                          <Link
+                            href={
+                              offer.bookingId
+                                ? `/bookings/${offer.bookingId}`
+                                : `/tasks/${offer.taskId}`
+                            }
+                            prefetch={false}
+                            className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 font-bold text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                          >
+                            <Eye className="h-3 w-3 text-slate-400" />
+                            <span>{offer.bookingId ? "View Booking" : "View"}</span>
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -921,7 +1013,7 @@ async function TaskerDashboardContent() {
         )}
       </section>
 
-      {/* ── 6. RECENT OPEN OPPORTUNITIES IN LAGOS ── */}
+      {/* ── 7. RECENT OPEN OPPORTUNITIES IN LAGOS ── */}
       <section className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
           <div className="space-y-0.5">
@@ -955,8 +1047,7 @@ async function TaskerDashboardContent() {
               No open requests in Lagos right now
             </h3>
             <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
-              New Client tasks are posted regularly. Check back soon or browse
-              all available tasks.
+              New Client tasks are posted regularly. Check back soon or browse all available tasks.
             </p>
             <Link
               href="/tasks"
@@ -1037,7 +1128,7 @@ async function TaskerDashboardContent() {
         )}
       </section>
 
-      {/* ── 7. FINTECH ESCROW VAULT GUARANTEE BANNER ── */}
+      {/* ── 8. FINTECH ESCROW VAULT GUARANTEE BANNER ── */}
       <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-linear-to-br from-emerald-950 via-slate-900 to-slate-950 p-4 sm:p-6 lg:p-8 text-white shadow-lg">
         <div className="pointer-events-none absolute right-0 top-0 h-48 w-48 rounded-full bg-emerald-500/10 blur-2xl" />
 

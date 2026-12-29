@@ -1,6 +1,7 @@
 ﻿import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { db } from "@/db";
@@ -24,6 +25,10 @@ import {
   ShieldAlert,
   CreditCard,
   PhoneCall,
+  Lock,
+  Wallet,
+  Coins,
+  Check,
 } from "lucide-react";
 import { TaskCard } from "@/components/shared/task-card";
 import { TaskMediaGallery } from "@/components/tasks/task-media-gallery";
@@ -31,10 +36,24 @@ import { ClientTrustBadge } from "@/components/clients/client-trust-badge";
 import { getClientTrustProfile } from "@/lib/clients/trust";
 import { getCurrentUser } from "@/lib/auth/session";
 
-export const instant = false;
-
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function mapToBadgeTier(
+  tier:
+    | "new"
+    | "contact_verified"
+    | "payment_verified"
+    | "id_verified"
+    | "fully_verified"
+    | null
+    | undefined,
+): "new" | "contact_verified" | "payment_verified" | "id_verified" {
+  if (tier === "fully_verified" || tier === "id_verified") return "id_verified";
+  if (tier === "payment_verified") return "payment_verified";
+  if (tier === "contact_verified") return "contact_verified";
+  return "new";
+}
 
 function toNaira(amount: number | string | null | undefined): number {
   if (amount == null) return 0;
@@ -82,12 +101,17 @@ function formatTaskBudget(
   min: number | string | null | undefined,
   max: number | string | null | undefined,
   budgetType?: string | null,
-): { primary: string; sub?: string } {
+): { primary: string; sub?: string; minNum: number; maxNum: number } {
   const minNum = min != null ? toNaira(min) : 0;
   const maxNum = max != null ? toNaira(max) : 0;
 
   if (minNum <= 0 && maxNum <= 0) {
-    return { primary: "Open to Offers", sub: "Negotiable with Tasker" };
+    return {
+      primary: "Open to Offers",
+      sub: "Negotiable with Tasker",
+      minNum: 0,
+      maxNum: 0,
+    };
   }
 
   if (minNum > 0 && maxNum > 0) {
@@ -98,11 +122,15 @@ function formatTaskBudget(
           budgetType === "hourly"
             ? "Estimated hourly rate"
             : "Estimated fixed budget",
+        minNum,
+        maxNum,
       };
     }
     return {
       primary: `${formatNaira(minNum)} – ${formatNaira(maxNum)}`,
       sub: budgetType === "hourly" ? "Hourly range" : "Estimated budget range",
+      minNum,
+      maxNum,
     };
   }
 
@@ -110,6 +138,8 @@ function formatTaskBudget(
     return {
       primary: `From ${formatNaira(minNum)}`,
       sub: budgetType === "hourly" ? "Starting hourly rate" : "Starting budget",
+      minNum,
+      maxNum: 0,
     };
   }
 
@@ -117,6 +147,8 @@ function formatTaskBudget(
     primary: `Up to ${formatNaira(maxNum)}`,
     sub:
       budgetType === "hourly" ? "Maximum hourly budget" : "Maximum budget cap",
+    minNum: 0,
+    maxNum,
   };
 }
 
@@ -475,7 +507,6 @@ async function getTaskDetails(id: string) {
       raw.media,
     ];
     const parsedMedia = parseMediaUrls(rawMediaSources);
-
     const resolvedCustomerId = extractPosterIdFromRow(raw);
 
     const directPosterName = (raw.customer_name ??
@@ -502,6 +533,211 @@ async function getTaskDetails(id: string) {
       raw.user_image ??
       null) as string | null;
 
+    const taskStatus = String(raw.status || "open").toLowerCase();
+    const isAssignedStatus = [
+      "assigned",
+      "in_progress",
+      "submitted_for_completion",
+      "completed",
+    ].includes(taskStatus);
+
+    const assignedTaskerId = (raw.assigned_tasker_id ??
+      raw.assignedTaskerId ??
+      raw.tasker_id ??
+      raw.taskerId ??
+      raw.assigned_to ??
+      raw.assignedTo ??
+      raw.assigned_user_id ??
+      raw.assignedUserId ??
+      raw.hired_tasker_id ??
+      raw.hiredTaskerId ??
+      null) as string | null;
+
+    const assignedAppId = (raw.assigned_application_id ??
+      raw.assignedApplicationId ??
+      raw.application_id ??
+      raw.applicationId ??
+      raw.hired_application_id ??
+      raw.hiredApplicationId ??
+      raw.selected_application_id ??
+      raw.selectedApplicationId ??
+      null) as string | null;
+
+    const extractPriceFromAppRow = (r: Record<string, unknown>): number => {
+      const val =
+        r.proposed_price ??
+        r.proposedPrice ??
+        r.quote_amount ??
+        r.quoteAmount ??
+        r.amount ??
+        r.price ??
+        r.bid_amount ??
+        r.bidAmount ??
+        r.bid ??
+        r.offer_amount ??
+        r.offerAmount ??
+        r.proposed_amount ??
+        r.proposedAmount ??
+        r.agreed_price ??
+        r.agreedPrice ??
+        null;
+      return toNaira(val as number | string | null);
+    };
+
+    let acceptedQuote: number | null = null;
+
+    // 1. Direct agreed price on task
+    const rawAgreed =
+      raw.agreed_price ??
+      raw.agreedPrice ??
+      raw.agreed_amount ??
+      raw.agreedAmount ??
+      raw.final_price ??
+      raw.finalPrice ??
+      raw.assigned_price ??
+      raw.assignedPrice ??
+      raw.contract_price ??
+      raw.contractPrice ??
+      raw.accepted_quote ??
+      raw.acceptedQuote ??
+      raw.accepted_price ??
+      raw.acceptedPrice ??
+      raw.accepted_bid ??
+      raw.acceptedBid ??
+      null;
+
+    const taskAgreedPrice = toNaira(rawAgreed as number | string | null);
+    if (taskAgreedPrice > 0) {
+      acceptedQuote = taskAgreedPrice;
+    }
+
+    // 2. Query task_applications or applications for accepted/hired status
+    if (!acceptedQuote) {
+      try {
+        const appRes = await db.execute(
+          sql`SELECT * FROM task_applications 
+              WHERE task_id = ${id} 
+                AND LOWER(status::text) IN ('accepted', 'hired', 'assigned', 'approved', 'selected', 'in_progress', 'completed', 'active') 
+              ORDER BY updated_at DESC LIMIT 1`,
+        );
+        const appRows = extractRows(appRes);
+        if (appRows.length > 0) {
+          const num = extractPriceFromAppRow(appRows[0]);
+          if (num > 0) acceptedQuote = num;
+        }
+      } catch {
+        try {
+          const fallbackAppRes = await db.execute(
+            sql`SELECT * FROM applications 
+                WHERE task_id = ${id} 
+                  AND LOWER(status::text) IN ('accepted', 'hired', 'assigned', 'approved', 'selected', 'in_progress', 'completed', 'active') 
+                ORDER BY updated_at DESC LIMIT 1`,
+          );
+          const appRows = extractRows(fallbackAppRes);
+          if (appRows.length > 0) {
+            const num = extractPriceFromAppRow(appRows[0]);
+            if (num > 0) acceptedQuote = num;
+          }
+        } catch {
+          // Non-fatal
+        }
+      }
+    }
+
+    // 3. If assigned, query by assigned application ID or assigned tasker ID
+    if (!acceptedQuote && isAssignedStatus) {
+      if (assignedAppId) {
+        try {
+          const appRes = await db.execute(
+            sql`SELECT * FROM task_applications WHERE id = ${assignedAppId} LIMIT 1`,
+          );
+          const appRows = extractRows(appRes);
+          if (appRows.length > 0) {
+            const num = extractPriceFromAppRow(appRows[0]);
+            if (num > 0) acceptedQuote = num;
+          }
+        } catch {
+          try {
+            const fallbackAppRes = await db.execute(
+              sql`SELECT * FROM applications WHERE id = ${assignedAppId} LIMIT 1`,
+            );
+            const appRows = extractRows(fallbackAppRes);
+            if (appRows.length > 0) {
+              const num = extractPriceFromAppRow(appRows[0]);
+              if (num > 0) acceptedQuote = num;
+            }
+          } catch {
+            // Non-fatal
+          }
+        }
+      }
+
+      if (!acceptedQuote && assignedTaskerId) {
+        try {
+          const appRes = await db.execute(
+            sql`SELECT * FROM task_applications 
+                WHERE task_id = ${id} 
+                  AND (tasker_id = ${assignedTaskerId} OR applicant_id = ${assignedTaskerId} OR user_id = ${assignedTaskerId}) 
+                ORDER BY updated_at DESC LIMIT 1`,
+          );
+          const appRows = extractRows(appRes);
+          if (appRows.length > 0) {
+            const num = extractPriceFromAppRow(appRows[0]);
+            if (num > 0) acceptedQuote = num;
+          }
+        } catch {
+          try {
+            const fallbackAppRes = await db.execute(
+              sql`SELECT * FROM applications 
+                  WHERE task_id = ${id} 
+                    AND (tasker_id = ${assignedTaskerId} OR applicant_id = ${assignedTaskerId} OR user_id = ${assignedTaskerId}) 
+                  ORDER BY updated_at DESC LIMIT 1`,
+            );
+            const appRows = extractRows(fallbackAppRes);
+            if (appRows.length > 0) {
+              const num = extractPriceFromAppRow(appRows[0]);
+              if (num > 0) acceptedQuote = num;
+            }
+          } catch {
+            // Non-fatal
+          }
+        }
+      }
+
+      // 4. Fallback for single offer on assigned task
+      if (!acceptedQuote) {
+        try {
+          const appRes = await db.execute(
+            sql`SELECT * FROM task_applications 
+                WHERE task_id = ${id} 
+                  AND LOWER(status::text) NOT IN ('rejected', 'declined', 'cancelled', 'withdrawn') 
+                ORDER BY updated_at DESC LIMIT 1`,
+          );
+          const appRows = extractRows(appRes);
+          if (appRows.length > 0) {
+            const num = extractPriceFromAppRow(appRows[0]);
+            if (num > 0) acceptedQuote = num;
+          }
+        } catch {
+          try {
+            const fallbackAppRes = await db.execute(
+              sql`SELECT * FROM applications 
+                  WHERE task_id = ${id} 
+                    AND LOWER(status::text) NOT IN ('rejected', 'declined', 'cancelled', 'withdrawn') 
+                  ORDER BY updated_at DESC LIMIT 1`,
+            );
+            const appRows = extractRows(fallbackAppRes);
+            if (appRows.length > 0) {
+              const num = extractPriceFromAppRow(appRows[0]);
+              if (num > 0) acceptedQuote = num;
+            }
+          } catch {
+            // Non-fatal
+          }
+        }
+      }
+    }
+
     const task = {
       id: String(raw.id),
       customerId: resolvedCustomerId,
@@ -525,6 +761,7 @@ async function getTaskDetails(id: string) {
               ? String(raw.budget)
               : null,
       budgetType: (raw.budget_type ?? raw.budgetType ?? null) as string | null,
+      agreedPrice: acceptedQuote && acceptedQuote > 0 ? acceptedQuote : null,
       locationType: (raw.location_type ?? raw.locationType ?? null) as
         | string
         | null,
@@ -750,7 +987,7 @@ export async function generateMetadata({
     };
   }
   return {
-    title: `${task.title} — Task 4 Cash`,
+    title: `${task.title} — Task 4 Cash Lagos`,
     description: task.description.slice(0, 160),
   };
 }
@@ -773,7 +1010,6 @@ async function TaskDetailContent({
     currentUser?.id && task.customerId && currentUser.id === task.customerId,
   );
 
-  // Fetch real progressive trust profile for this task's client
   const clientTrust = task.customerId
     ? await getClientTrustProfile(task.customerId)
     : null;
@@ -817,12 +1053,13 @@ async function TaskDetailContent({
       );
       const rows = extractRows(relRowsRaw);
 
-      // Collect all poster IDs to batch-resolve names and avatars
       const relPosterIds = Array.from(
         new Set(
           rows
             .map((r) => extractPosterIdFromRow(r))
-            .filter((pid): pid is string => Boolean(pid && UUID_REGEX.test(pid))),
+            .filter((pid): pid is string =>
+              Boolean(pid && UUID_REGEX.test(pid)),
+            ),
         ),
       );
 
@@ -886,7 +1123,6 @@ async function TaskDetailContent({
           console.warn("Non-fatal user lookup error in related tasks:", err);
         }
 
-        // Query profiles to enrich names, avatars, and verification badges
         try {
           const profResults = await db.execute(
             sql`SELECT to_jsonb(profiles) as data FROM profiles WHERE user_id = ANY(${relPosterIds}::uuid[]) OR id = ANY(${relPosterIds}::uuid[])`,
@@ -897,7 +1133,9 @@ async function TaskDetailContent({
             const uid = String(prof.user_id || prof.userId || prof.id || "");
             if (!uid) continue;
 
-            const pfName = String(prof.first_name || prof.firstName || "").trim();
+            const pfName = String(
+              prof.first_name || prof.firstName || "",
+            ).trim();
             const plName = String(prof.last_name || prof.lastName || "").trim();
             const pFull = String(
               prof.full_name || prof.fullName || prof.name || "",
@@ -1058,11 +1296,36 @@ async function TaskDetailContent({
     }
   }
 
-  const budget = formatTaskBudget(
+  const rawBudget = formatTaskBudget(
     task.budgetMin,
     task.budgetMax,
     task.budgetType,
   );
+
+  const isAssignedOrHired =
+    ["assigned", "in_progress", "submitted_for_completion", "completed"].includes(
+      task.status.toLowerCase(),
+    ) || Boolean(task.agreedPrice && task.agreedPrice > 0);
+
+  // If task is assigned/hired, always use agreed price if available, or fallback to budget amount
+  const resolvedPrice =
+    task.agreedPrice && task.agreedPrice > 0
+      ? task.agreedPrice
+      : isAssignedOrHired
+        ? (rawBudget.minNum > 0 ? rawBudget.minNum : rawBudget.maxNum)
+        : null;
+
+  const hasAgreedPrice = Boolean(
+    isAssignedOrHired && resolvedPrice && resolvedPrice > 0,
+  );
+  const activeAmount = hasAgreedPrice
+    ? resolvedPrice!
+    : (rawBudget.minNum > 0 ? rawBudget.minNum : rawBudget.maxNum);
+
+  // 10% Escrow platform fee & 90% net take-home calculations
+  const escrowFeeRate = 0.10;
+  const escrowFee = hasAgreedPrice ? Math.round(activeAmount * escrowFeeRate) : 0;
+  const netPayout = hasAgreedPrice ? activeAmount - escrowFee : 0;
 
   const clientLocationLabel = resolveDisplayLocation(
     task.customer.lga,
@@ -1084,6 +1347,8 @@ async function TaskDetailContent({
     safeMemberDate = now;
   }
 
+  const isTaskOpen = task.status.toLowerCase() === "open" && !isAssignedOrHired;
+
   return (
     <div className="min-h-screen bg-slate-50/70 text-slate-900 antialiased pb-12 dark:bg-navy-950 dark:text-slate-100">
       <nav
@@ -1093,7 +1358,7 @@ async function TaskDetailContent({
         <div className="mx-auto flex h-12 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link
             href="/tasks"
-            className="group inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-emerald-600 dark:text-slate-300 dark:hover:text-emerald-400 cursor-pointer"
+            className="group inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-emerald-600 dark:text-slate-300 dark:hover:text-emerald-400 cursor-pointer min-h-11"
           >
             <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" />
             <span>Browse All Tasks</span>
@@ -1113,13 +1378,14 @@ async function TaskDetailContent({
       <main className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 sm:pt-6">
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
           <div className="space-y-4 lg:col-span-8 min-w-0">
-            <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-navy-800 dark:bg-navy-900">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-navy-800 dark:bg-navy-900">
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize tracking-wide ${
-                    task.status.toLowerCase() === "open"
+                    isTaskOpen
                       ? "border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300"
-                      : task.status.toLowerCase() === "in_progress"
+                      : task.status.toLowerCase() === "in_progress" ||
+                          task.status.toLowerCase() === "assigned"
                         ? "border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800/40 dark:bg-amber-950/40 dark:text-amber-300"
                         : "border border-slate-200 bg-slate-100 text-slate-700 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300"
                   }`}
@@ -1131,7 +1397,7 @@ async function TaskDetailContent({
                 {task.category && (
                   <Link
                     href={`/categories/${task.category.slug}`}
-                    className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-800 hover:border-emerald-500 hover:text-emerald-700 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-200 cursor-pointer"
+                    className="rounded-full border border-emerald-200 bg-emerald-50/60 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 hover:border-emerald-500 hover:text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-300 cursor-pointer"
                   >
                     {task.category.name}
                   </Link>
@@ -1150,7 +1416,7 @@ async function TaskDetailContent({
                 </span>
               </div>
 
-              <h1 className="mt-3 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white leading-snug">
+              <h1 className="mt-3 text-xl font-black tracking-tight text-slate-900 sm:text-2xl dark:text-white leading-snug">
                 {task.title}
               </h1>
 
@@ -1158,10 +1424,12 @@ async function TaskDetailContent({
               <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-600 dark:border-navy-800 dark:text-slate-300">
                 <div className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-emerald-100 font-bold text-xs text-emerald-800 shadow-2xs dark:border-navy-700 dark:bg-emerald-950 dark:text-emerald-300">
                   {task.customer.avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    <Image
                       src={task.customer.avatarUrl}
                       alt={task.customer.fullName}
+                      width={28}
+                      height={28}
+                      unoptimized
                       className="h-full w-full object-cover"
                     />
                   ) : (
@@ -1176,7 +1444,7 @@ async function TaskDetailContent({
                 </span>
 
                 <ClientTrustBadge
-                  trustTier={clientTrust?.trustTier ?? "new"}
+                  trustTier={mapToBadgeTier(clientTrust?.trustTier)}
                   totalTasksPosted={clientTrust?.totalTasksPosted}
                   totalSpentNgn={clientTrust?.totalSpentNgn}
                   size="sm"
@@ -1186,7 +1454,7 @@ async function TaskDetailContent({
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-xs dark:border-navy-800 dark:bg-navy-900">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                   <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>Location</span>
@@ -1196,7 +1464,7 @@ async function TaskDetailContent({
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-xs dark:border-navy-800 dark:bg-navy-900">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                   <Calendar className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>Timeline</span>
@@ -1208,7 +1476,7 @@ async function TaskDetailContent({
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-200/80 bg-white p-3 shadow-xs dark:border-navy-800 dark:bg-navy-900">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                   <Send className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>Pipeline</span>
@@ -1219,18 +1487,18 @@ async function TaskDetailContent({
                 </p>
               </div>
 
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 shadow-xs dark:border-emerald-900/40 dark:bg-emerald-950/20">
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3.5 shadow-xs dark:border-emerald-900/40 dark:bg-emerald-950/20">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
                   <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>Protection</span>
                 </div>
                 <p className="mt-1 text-xs sm:text-sm font-bold text-emerald-900 dark:text-emerald-200">
-                  Escrow Secured
+                  Escrow Protected
                 </p>
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900 space-y-4">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900 space-y-4">
               <h2 className="flex items-center gap-2 border-b border-slate-100 pb-3 text-sm font-bold text-slate-900 dark:border-navy-800 dark:text-white">
                 <MessageSquare className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                 Task Scope & Work Requirements
@@ -1241,7 +1509,7 @@ async function TaskDetailContent({
               </div>
 
               {task.locationType === "physical" && (
-                <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-navy-700 dark:bg-navy-950/60">
+                <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-navy-700 dark:bg-navy-950/60">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                     <span className="font-bold text-slate-900 dark:text-white">
@@ -1302,29 +1570,6 @@ async function TaskDetailContent({
                           avatarUrl: relTask.creatorImage ?? undefined,
                           isVerified: relTask.creatorIsVerified,
                         }}
-                        Client={{
-                          name: relTask.creatorName,
-                          fullName: relTask.creatorName,
-                          image: relTask.creatorImage ?? undefined,
-                        }}
-                        customer={relTask.customer}
-                        task={{
-                          id: relTask.id,
-                          title: relTask.title,
-                          description: relTask.description,
-                          mediaUrls: relTask.mediaUrls,
-                          images: relTask.mediaUrls,
-                          client: {
-                            name: relTask.creatorName,
-                            fullName: relTask.creatorName,
-                            image: relTask.creatorImage ?? undefined,
-                            avatarUrl: relTask.creatorImage ?? undefined,
-                            isVerified: relTask.creatorIsVerified,
-                          },
-                          creatorName: relTask.creatorName,
-                          creatorImage: relTask.creatorImage,
-                          customer: relTask.customer,
-                        }}
                       />
                     </div>
                   ))}
@@ -1334,52 +1579,125 @@ async function TaskDetailContent({
           </div>
 
           <aside className="space-y-4 lg:col-span-4 lg:sticky lg:top-16">
-            {/* Client Budget Card */}
-            <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Client Budget
-              </span>
+            {/* Price & Budget Card */}
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {hasAgreedPrice ? "Agreed Job Price" : "Client Budget"}
+                </span>
+
+                {hasAgreedPrice && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300">
+                    <Check className="h-3 w-3" /> Hired Bid
+                  </span>
+                )}
+              </div>
 
               <div className="mt-1.5">
                 <div className="font-mono text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
-                  {budget.primary}
+                  {hasAgreedPrice ? formatNaira(activeAmount) : rawBudget.primary}
                 </div>
-                {budget.sub && (
-                  <p className="mt-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                    {budget.sub}
-                  </p>
+
+                {hasAgreedPrice ? (
+                  rawBudget.primary &&
+                  rawBudget.minNum > 0 &&
+                  rawBudget.minNum !== activeAmount ? (
+                    <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                      Original Client Budget:{" "}
+                      <span className="line-through">{rawBudget.primary}</span>
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                      Agreed Contract Total
+                    </p>
+                  )
+                ) : (
+                  rawBudget.sub && (
+                    <p className="mt-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                      {rawBudget.sub}
+                    </p>
+                  )
                 )}
               </div>
+
+              {/* Escrow Fee Breakdown Box */}
+              {hasAgreedPrice ? (
+                <div className="mt-4 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3.5 space-y-2 text-xs dark:border-navy-700 dark:bg-navy-950/60">
+                  <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                    <span>Agreed Contract Bid:</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">
+                      {formatNaira(activeAmount)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                    <span className="flex items-center gap-1">
+                      <Coins className="h-3.5 w-3.5 text-slate-400" />
+                      Platform Escrow Fee (10%):
+                    </span>
+                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                      -{formatNaira(escrowFee)}
+                    </span>
+                  </div>
+
+                  <div className="border-t border-slate-200 pt-2 flex items-center justify-between font-bold dark:border-navy-700">
+                    <span className="text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
+                      <Wallet className="h-3.5 w-3.5" />
+                      Net Tasker Payout (90%):
+                    </span>
+                    <span className="font-mono text-sm text-emerald-700 dark:text-emerald-400">
+                      {formatNaira(netPayout)}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-4 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3 space-y-1 text-[11px] text-slate-600 dark:border-navy-700 dark:bg-navy-950/60 dark:text-slate-300">
+                  <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                    Transparent 10% Escrow Protection
+                  </div>
+                  <p>
+                    Taskers receive 90% net take-home payout after standard 10% platform protection fee upon completed work verification.
+                  </p>
+                </div>
+              )}
 
               <div className="mt-4 space-y-2.5">
                 {isOwner ? (
                   <div className="space-y-2">
                     <Link
-                      href={`/tasks/${task.id}/edit`}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-[0.98] cursor-pointer"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                      Edit Task Details
-                    </Link>
-                    <Link
-                      href="/dashboard"
-                      className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-800 transition-all hover:bg-slate-100 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-200 cursor-pointer"
+                      href={`/my-tasks/${task.id}`}
+                      className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-[0.98] cursor-pointer"
                     >
                       <LayoutDashboard className="h-3.5 w-3.5" />
-                      Client Dashboard
+                      <span>Manage Task & Applicants</span>
+                    </Link>
+                    <Link
+                      href={`/tasks/${task.id}/edit`}
+                      className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-800 transition-all hover:bg-slate-100 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-200 cursor-pointer"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      <span>Edit Task Details</span>
                     </Link>
                   </div>
-                ) : (
+                ) : isTaskOpen ? (
                   <Link
                     href={`/tasks/${task.id}/make-offer`}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-3 text-xs sm:text-sm font-bold text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-[0.98] cursor-pointer"
+                    className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#087F5B] px-4 text-xs sm:text-sm font-bold text-white shadow-xs shadow-emerald-950/20 transition-all hover:bg-[#066347] active:scale-[0.98] cursor-pointer"
                   >
-                    <Send className="h-3.5 w-3.5" />
-                    Make an Offer on this Task
+                    <Send className="h-4 w-4" />
+                    <span>Make an Offer on this Task</span>
                   </Link>
+                ) : (
+                  <div className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-4 text-xs sm:text-sm font-bold text-slate-500 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-400">
+                    <Lock className="h-4 w-4" />
+                    <span className="capitalize">
+                      Applications Closed ({task.status.replace("_", " ")})
+                    </span>
+                  </div>
                 )}
 
-                <div className="flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 p-2 text-[11px] font-bold text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <div className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300">
                   <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                   <span>Escrow Guaranteed Payment</span>
                 </div>
@@ -1387,7 +1705,7 @@ async function TaskDetailContent({
             </div>
 
             {/* About the Client Card */}
-            <div className="rounded-xl border border-slate-200/80 bg-white p-4.5 shadow-xs dark:border-navy-800 dark:bg-navy-900 space-y-3">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900 space-y-3">
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 About the Client
               </h3>
@@ -1395,10 +1713,12 @@ async function TaskDetailContent({
               <div className="flex items-center gap-3">
                 <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-emerald-100 font-bold text-base text-emerald-800 shadow-2xs dark:border-navy-700 dark:bg-emerald-950 dark:text-emerald-200">
                   {task.customer.avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    <Image
                       src={task.customer.avatarUrl}
                       alt={task.customer.fullName}
+                      width={44}
+                      height={44}
+                      unoptimized
                       className="h-full w-full object-cover"
                     />
                   ) : (
@@ -1421,7 +1741,7 @@ async function TaskDetailContent({
               {/* Dynamic Trust Badge with stats */}
               <div className="pt-0.5">
                 <ClientTrustBadge
-                  trustTier={clientTrust?.trustTier ?? "new"}
+                  trustTier={mapToBadgeTier(clientTrust?.trustTier)}
                   totalTasksPosted={clientTrust?.totalTasksPosted}
                   totalSpentNgn={clientTrust?.totalSpentNgn}
                   size="md"
@@ -1434,7 +1754,7 @@ async function TaskDetailContent({
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
                   <span className="font-medium flex items-center gap-1.5">
                     <CreditCard className="w-3.5 h-3.5 text-slate-400" />
-                    Escrow Funding
+                    Escrow Track Record
                   </span>
                   {clientTrust?.isPaymentVerified ? (
                     <span className="font-bold text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1 text-[11px]">
@@ -1442,7 +1762,7 @@ async function TaskDetailContent({
                     </span>
                   ) : (
                     <span className="text-[11px] font-medium text-slate-500">
-                      Funded on Offer
+                      Funded on Offer Acceptance
                     </span>
                   )}
                 </div>
@@ -1466,7 +1786,7 @@ async function TaskDetailContent({
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
                   <span className="font-medium flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                    Location
+                    Base Location
                   </span>
                   <span className="font-bold text-slate-900 capitalize dark:text-white truncate max-w-35 text-right text-[11px]">
                     {clientLocationLabel}
@@ -1476,7 +1796,7 @@ async function TaskDetailContent({
             </div>
 
             {/* Escrow Reassurance Shield */}
-            <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs space-y-1 text-xs dark:border-navy-800 dark:bg-navy-900">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs space-y-1 text-xs dark:border-navy-800 dark:bg-navy-900">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
                 <ShieldAlert className="h-3.5 w-3.5 text-amber-500" />
                 <span>Task 4 Cash Safe Pay Shield</span>
@@ -1503,8 +1823,8 @@ export default function TaskDetailPage({
       fallback={
         <div className="min-h-screen bg-slate-50/70 p-6 animate-pulse dark:bg-navy-950">
           <div className="mx-auto max-w-6xl space-y-4">
-            <div className="h-32 rounded-xl bg-white p-6 shadow-xs dark:bg-navy-900" />
-            <div className="h-64 rounded-xl bg-white p-6 shadow-xs dark:bg-navy-900" />
+            <div className="h-32 rounded-2xl bg-white p-6 shadow-xs dark:bg-navy-900" />
+            <div className="h-64 rounded-2xl bg-white p-6 shadow-xs dark:bg-navy-900" />
           </div>
         </div>
       }

@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { users, tasks, userVerifications } from "@/db/schema";
-import { eq, and, or, sql } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 
 export interface ClientTrustProfile {
   id: string;
@@ -14,7 +14,7 @@ export interface ClientTrustProfile {
   totalTasksPosted: number;
   totalTasksCompleted: number;
   totalSpentNgn: number;
-  trustTier: "new" | "contact_verified" | "payment_verified" | "id_verified";
+  trustTier: "new" | "contact_verified" | "payment_verified" | "id_verified" | "fully_verified";
   trustLabel: string;
 }
 
@@ -57,16 +57,17 @@ export async function getClientTrustProfile(
       }
     }
 
-    // 3. Check for successful Escrow Funding / Transactions
+    // 3. Strictly check for REAL Successful Transactions or Funded Escrow
     let totalSpentNgn = 0;
     let isPaymentVerified = false;
 
     try {
-      // Direct database query without coupling to an unexported Drizzle table
+      // Check transactions table (case-insensitive for 'successful', 'paid', 'completed')
       const txResult = await db.execute(sql`
         SELECT amount 
         FROM transactions 
-        WHERE user_id = ${clientId} AND status = 'successful'
+        WHERE user_id = ${clientId} 
+          AND LOWER(status) IN ('successful', 'paid', 'completed', 'escrow_funded')
       `);
 
       const rows = Array.isArray(txResult)
@@ -74,46 +75,36 @@ export async function getClientTrustProfile(
         : ((txResult as { rows?: unknown[] })?.rows ?? []);
 
       if (rows.length > 0) {
-        isPaymentVerified = true;
-        totalSpentNgn = rows.reduce((acc: number, row: unknown) => {
+        const spent = rows.reduce((acc: number, row: unknown) => {
           const r = row as { amount?: number | string | null };
           return acc + (Number(r?.amount) || 0);
         }, 0);
+
+        if (spent > 0) {
+          isPaymentVerified = true;
+          totalSpentNgn = spent;
+        }
       }
     } catch {
-      // If transactions table is unavailable or empty, inspect funded task escrow states
-    }
-
-    // Fallback: If client has tasks that reached escrow or completion, mark payment verified
-    if (!isPaymentVerified) {
+      // If transactions table query fails, try escrow_transactions
       try {
-        const fundedTasks = await db
-          .select({
-            budgetMin: tasks.budgetMin,
-            budgetMax: tasks.budgetMax,
-            status: tasks.status,
-          })
-          .from(tasks)
-          .where(
-            and(
-              eq(tasks.customerId, clientId),
-              or(
-                eq(tasks.status, "assigned"),
-                eq(tasks.status, "in_progress"),
-                eq(tasks.status, "submitted_for_completion"),
-                eq(tasks.status, "completed")
-              )
-            )
-          );
+        const escrowResult = await db.execute(sql`
+          SELECT amount 
+          FROM escrow_transactions 
+          WHERE client_id = ${clientId} 
+            AND LOWER(status) IN ('funded', 'held', 'released', 'completed')
+        `);
 
-        if (fundedTasks.length > 0) {
+        const escrowRows = Array.isArray(escrowResult)
+          ? escrowResult
+          : ((escrowResult as { rows?: unknown[] })?.rows ?? []);
+
+        if (escrowRows.length > 0) {
           isPaymentVerified = true;
-          if (totalSpentNgn === 0) {
-            totalSpentNgn = fundedTasks.reduce((acc, t) => {
-              const b = Number(t.budgetMax || t.budgetMin || 0);
-              return acc + (Number.isNaN(b) ? 0 : b);
-            }, 0);
-          }
+          totalSpentNgn = escrowRows.reduce((acc: number, row: unknown) => {
+            const r = row as { amount?: number | string | null };
+            return acc + (Number(r?.amount) || 0);
+          }, 0);
         }
       } catch {
         isPaymentVerified = false;
@@ -145,19 +136,22 @@ export async function getClientTrustProfile(
       client.phone && client.phone.trim().length >= 10
     );
 
-    // 6. Calculate highest earned trust tier
+    // 6. Calculate highest earned trust tier accurately
     let trustTier: ClientTrustProfile["trustTier"] = "new";
     let trustLabel = "New Client";
 
-    if (isIdVerified) {
-      trustTier = "id_verified";
+    if (isIdVerified && isPaymentVerified) {
+      trustTier = "fully_verified";
       trustLabel = "ID & Payment Verified";
+    } else if (isIdVerified) {
+      trustTier = "id_verified";
+      trustLabel = "ID Verified";
     } else if (isPaymentVerified) {
       trustTier = "payment_verified";
       trustLabel = "Payment Verified";
     } else if (isPhoneVerified) {
       trustTier = "contact_verified";
-      trustLabel = "Contact Verified";
+      trustLabel = "Phone Verified";
     }
 
     return {

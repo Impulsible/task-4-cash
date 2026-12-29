@@ -553,7 +553,14 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
               </span>
 
               {clientTrust && (
-                <ClientTrustBadge trustTier={clientTrust.trustTier} size="sm" />
+                <ClientTrustBadge
+                  trustTier={
+                    clientTrust.trustTier === "fully_verified"
+                      ? "id_verified"
+                      : clientTrust.trustTier
+                  }
+                  size="sm"
+                />
               )}
 
               <span className="text-[10px] sm:text-[11px] font-medium text-slate-400 truncate">

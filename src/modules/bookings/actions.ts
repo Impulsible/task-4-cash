@@ -1,8 +1,13 @@
-﻿/* eslint-disable @typescript-eslint/no-explicit-any */
-"use server";
+﻿"use server";
 
 import { db } from "@/db";
-import { bookings, bookingEvents, tasks, applications, notifications } from "@/db/schema";
+import {
+  bookings,
+  bookingEvents,
+  tasks,
+  applications,
+  notifications,
+} from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { getCurrentUser } from "@/lib/auth/session";
 import { eq, and, ne } from "drizzle-orm";
@@ -20,7 +25,17 @@ export interface AcceptApplicationInput {
 
 interface ResolvedAuthUser {
   id: string;
-  [key: string]: any;
+  name?: string | null;
+  email?: string | null;
+  image?: string | null;
+  role?: string | null;
+}
+
+interface AuthUserRecord {
+  id?: string | number;
+  sub?: string | number;
+  userId?: string | number;
+  [key: string]: unknown;
 }
 
 /**
@@ -31,7 +46,13 @@ async function resolveAuthUser(): Promise<ResolvedAuthUser | null> {
   try {
     const user = await getCurrentUser();
     if (user?.id) {
-      return user;
+      return {
+        id: String(user.id),
+        name: user.name,
+        email: user.email,
+        image: user.image,
+        role: user.role,
+      };
     }
   } catch (err) {
     console.warn("[AUTH_SESSION_FALLBACK_ATTEMPT]:", err);
@@ -40,12 +61,15 @@ async function resolveAuthUser(): Promise<ResolvedAuthUser | null> {
   try {
     const session = await auth();
     if (session && session.user) {
-      const u = session.user as Record<string, any>;
+      const u = session.user as AuthUserRecord;
       const resolvedId = u.id || u.sub || u.userId;
       if (resolvedId) {
         return {
-          ...u,
           id: String(resolvedId),
+          name: typeof u.name === "string" ? u.name : null,
+          email: typeof u.email === "string" ? u.email : null,
+          image: typeof u.image === "string" ? u.image : null,
+          role: typeof u.role === "string" ? u.role : null,
         };
       }
     }
@@ -63,13 +87,21 @@ async function resolveAuthUser(): Promise<ResolvedAuthUser | null> {
  */
 export async function acceptApplicationAction(
   input: AcceptApplicationInput | string | FormData | unknown,
-): Promise<{ success: boolean; bookingId?: string; taskId?: string; error?: string }> {
+): Promise<{
+  success: boolean;
+  bookingId?: string;
+  taskId?: string;
+  error?: string;
+}> {
   try {
     // 1. Resolve User Session
     const user = await resolveAuthUser();
 
     if (!user || !user.id) {
-      return { success: false, error: "Your session has expired. Please sign in again." };
+      return {
+        success: false,
+        error: "Your session has expired. Please sign in again.",
+      };
     }
 
     const userId = user.id;
@@ -83,17 +115,27 @@ export async function acceptApplicationAction(
       applicationId = input.trim();
     } else if (input instanceof FormData) {
       applicationId = String(
-        input.get("applicationId") || input.get("application_id") || input.get("id") || "",
+        input.get("applicationId") ||
+          input.get("application_id") ||
+          input.get("id") ||
+          "",
       ).trim();
-      agreedScope = input.get("agreedScope") ? String(input.get("agreedScope")) : null;
+      agreedScope = input.get("agreedScope")
+        ? String(input.get("agreedScope"))
+        : null;
       scheduledDate = input.get("scheduledDate")
         ? new Date(String(input.get("scheduledDate")))
         : null;
     } else if (typeof input === "object" && input !== null) {
-      const obj = input as Record<string, any>;
-      applicationId = String(obj.applicationId || obj.application_id || obj.id || "").trim();
-      agreedScope = obj.agreedScope || null;
-      scheduledDate = obj.scheduledDate ? new Date(obj.scheduledDate) : null;
+      const obj = input as Record<string, unknown>;
+      applicationId = String(
+        obj.applicationId || obj.application_id || obj.id || "",
+      ).trim();
+      agreedScope =
+        typeof obj.agreedScope === "string" ? obj.agreedScope : null;
+      scheduledDate = obj.scheduledDate
+        ? new Date(String(obj.scheduledDate))
+        : null;
     }
 
     if (!applicationId) {
@@ -121,14 +163,18 @@ export async function acceptApplicationAction(
       .limit(1);
 
     if (!appRecord) {
-      return { success: false, error: "Quote not found or has been withdrawn." };
+      return {
+        success: false,
+        error: "Quote not found or has been withdrawn.",
+      };
     }
 
     // Ownership check: Verify caller is the client who posted the task
     if (appRecord.taskCustomerId !== userId) {
       return {
         success: false,
-        error: "Forbidden. You can only accept quotes for tasks posted by your account.",
+        error:
+          "Forbidden. You can only accept quotes for tasks posted by your account.",
       };
     }
 
@@ -144,11 +190,11 @@ export async function acceptApplicationAction(
     const finalScope =
       agreedScope || appRecord.proposal || "Standard service delivery";
 
-    // Format price cleanly for decimal/numeric/integer columns
-    const formattedPrice = String(appRecord.proposedPrice ?? "0");
+    // Booking and application prices are stored as integer minor/whole units.
+    const formattedPrice = appRecord.proposedPrice ?? 0;
 
     // 4. Atomic database transaction for core booking & task state
-    const createdBooking = await db.transaction(async (tx: any) => {
+    const createdBooking = await db.transaction(async (tx) => {
       // a. Mark accepted application
       await tx
         .update(applications)
@@ -222,19 +268,21 @@ export async function acceptApplicationAction(
       return newBooking;
     });
 
-    // 5. In-app notification for the Tasker (Dispatched safely after transaction commits)
+    // 5. In-app notification for the Tasker with direct link
     try {
       const notifText = `Your quote for "${appRecord.taskTitle}" was accepted. The client is now funding escrow.`;
       await db.insert(notifications).values({
         userId: appRecord.taskerId,
         title: "Congratulations! You have been hired",
         body: notifText,
-        message: notifText,
-        type: "task_assigned",
-        entityId: appRecord.taskId,
+        type: "quote",
+        data: {
+          entityId: createdBooking.id,
+          link: `/bookings/${createdBooking.id}`,
+        },
         isRead: false,
         createdAt: new Date(),
-      } as any);
+      });
     } catch (notifErr) {
       console.warn("Notification insert skipped:", notifErr);
     }
@@ -258,7 +306,9 @@ export async function acceptApplicationAction(
     return {
       success: false,
       error:
-        err instanceof Error ? err.message : "Failed to accept quote. Please try again.",
+        err instanceof Error
+          ? err.message
+          : "Failed to accept quote. Please try again.",
     };
   }
 }
@@ -279,12 +329,15 @@ export async function cancelBookingAction(
     const user = await resolveAuthUser();
 
     if (!user || !user.id) {
-      return { success: false, error: "Your session has expired. Please sign in again." };
+      return {
+        success: false,
+        error: "Your session has expired. Please sign in again.",
+      };
     }
 
     const userId = user.id;
 
-    // 1. Fetch booking record
+    // 1. Fetch booking record with task details
     const [bookingRecord] = await db
       .select({
         id: bookings.id,
@@ -292,8 +345,10 @@ export async function cancelBookingAction(
         customerId: bookings.customerId,
         taskerId: bookings.taskerId,
         status: bookings.status,
+        taskTitle: tasks.title,
       })
       .from(bookings)
+      .innerJoin(tasks, eq(bookings.taskId, tasks.id))
       .where(eq(bookings.id, bookingId))
       .limit(1);
 
@@ -326,9 +381,12 @@ export async function cancelBookingAction(
     }
 
     const cancelReasonText = reason?.trim() || "Cancelled by user";
+    const counterpartId = isClient
+      ? bookingRecord.taskerId
+      : bookingRecord.customerId;
 
-    // 2. Perform transaction to cancel booking and reopen task
-    await db.transaction(async (tx: any) => {
+    // 2. Perform transaction to cancel booking, update application and reopen task
+    await db.transaction(async (tx) => {
       await tx
         .update(bookings)
         .set({
@@ -351,6 +409,20 @@ export async function cancelBookingAction(
         })
         .where(eq(tasks.id, bookingRecord.taskId));
 
+      // Mark the accepted application as cancelled so it doesn't block future bids
+      await tx
+        .update(applications)
+        .set({
+          status: "cancelled",
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(applications.taskId, bookingRecord.taskId),
+            eq(applications.taskerId, bookingRecord.taskerId),
+          ),
+        );
+
       try {
         await tx.insert(bookingEvents).values({
           bookingId: bookingRecord.id,
@@ -367,7 +439,32 @@ export async function cancelBookingAction(
       }
     });
 
-    // 3. Revalidate path caches
+    // 3. Notify the other party about the cancellation
+    if (counterpartId) {
+      try {
+        const notifTitle = isClient
+          ? "Booking Cancelled by Client"
+          : "Booking Cancelled by Tasker";
+        const notifMessage = `Booking for "${bookingRecord.taskTitle}" has been cancelled. Reason: ${cancelReasonText}`;
+
+        await db.insert(notifications).values({
+          userId: counterpartId,
+          title: notifTitle,
+          body: notifMessage,
+          type: "task",
+          data: {
+            entityId: bookingRecord.taskId,
+            link: `/my-tasks/${bookingRecord.taskId}`,
+          },
+          isRead: false,
+          createdAt: new Date(),
+        });
+      } catch (notifErr) {
+        console.warn("Cancellation notification skipped:", notifErr);
+      }
+    }
+
+    // 4. Revalidate path caches
     revalidatePath(`/bookings/${bookingId}`);
     revalidatePath(`/my-tasks/${bookingRecord.taskId}`);
     revalidatePath("/bookings");
