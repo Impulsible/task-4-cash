@@ -35,6 +35,10 @@ interface AuthUserRecord {
   id?: string | number;
   sub?: string | number;
   userId?: string | number;
+  name?: string | null;
+  email?: string | null;
+  image?: string | null;
+  role?: string | null;
   [key: string]: unknown;
 }
 
@@ -61,7 +65,7 @@ async function resolveAuthUser(): Promise<ResolvedAuthUser | null> {
   try {
     const session = await auth();
     if (session && session.user) {
-      const u = session.user as AuthUserRecord;
+      const u = (session.user as unknown) as AuthUserRecord;
       const resolvedId = u.id || u.sub || u.userId;
       if (resolvedId) {
         return {
@@ -190,7 +194,7 @@ export async function acceptApplicationAction(
     const finalScope =
       agreedScope || appRecord.proposal || "Standard service delivery";
 
-    // Booking and application prices are stored as integer minor/whole units.
+    // Booking and application prices are stored as integer/numeric values
     const formattedPrice = appRecord.proposedPrice ?? 0;
 
     // 4. Atomic database transaction for core booking & task state
@@ -237,12 +241,11 @@ export async function acceptApplicationAction(
         })
         .returning();
 
-      // d. Update task status to assigned, set assignedToId and agreedPrice
+      // d. Update task status to assigned and set assignedToId
       await tx
         .update(tasks)
         .set({
           assignedToId: appRecord.taskerId,
-          agreedPrice: formattedPrice,
           status: "assigned",
           updatedAt: new Date(),
         })
@@ -392,7 +395,6 @@ export async function cancelBookingAction(
         .set({
           status: "cancelled",
           cancellationReason: cancelReasonText,
-          cancelledBy: userId,
           cancelledAt: new Date(),
           updatedAt: new Date(),
         })
@@ -404,16 +406,15 @@ export async function cancelBookingAction(
         .set({
           status: "open",
           assignedToId: null,
-          agreedPrice: null,
           updatedAt: new Date(),
         })
         .where(eq(tasks.id, bookingRecord.taskId));
 
-      // Mark the accepted application as cancelled so it doesn't block future bids
+      // Mark the accepted application as withdrawn so it frees up future bidding
       await tx
         .update(applications)
         .set({
-          status: "cancelled",
+          status: "withdrawn",
           updatedAt: new Date(),
         })
         .where(
