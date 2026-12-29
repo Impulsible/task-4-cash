@@ -84,6 +84,11 @@ export async function updateBasicProfileAction(
       ? formData.hourlyRate
       : Number(formData.hourlyRate) || 0;
 
+  const numericYears =
+    formData.yearsExperience != null
+      ? Number(formData.yearsExperience)
+      : undefined;
+
   try {
     await db.transaction(async (tx) => {
       // 1. Update user display name
@@ -134,7 +139,7 @@ export async function updateBasicProfileAction(
           .set({
             headline: formData.headline?.trim() || null,
             hourlyRate: numericRate,
-            yearsExperience: formData.yearsExperience ?? null,
+            yearsExperience: numericYears,
             languages: formData.languages?.length ? formData.languages : ["English"],
             updatedAt: new Date(),
           })
@@ -144,7 +149,7 @@ export async function updateBasicProfileAction(
           userId,
           headline: formData.headline?.trim() || null,
           hourlyRate: numericRate,
-          yearsExperience: formData.yearsExperience,
+          yearsExperience: numericYears,
           languages: formData.languages?.length ? formData.languages : ["English"],
           isVerified: false,
           updatedAt: new Date(),
