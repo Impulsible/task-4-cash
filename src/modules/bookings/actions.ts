@@ -1,5 +1,4 @@
-﻿// src/modules/bookings/actions.ts
-"use server";
+﻿"use server";
 
 import { db } from "@/db";
 import {
@@ -258,13 +257,12 @@ export async function acceptApplicationAction(
         })
         .returning();
 
-      // 4. Update Task with assigned tasker & agreed price
+      // 4. Update Task with assigned tasker
       await tx
         .update(tasks)
         .set({
           assignedToId: appRecord.taskerId,
           status: "assigned",
-          agreedPrice: formattedPrice,
           updatedAt: new Date(),
         })
         .where(eq(tasks.id, appRecord.taskId));
