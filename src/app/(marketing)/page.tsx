@@ -231,7 +231,7 @@ export default async function HomePage() {
                       {Icon && <Icon className="h-12 w-12 text-slate-600" />}
                     </div>
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-navy/90 via-navy/30 to-transparent" />
+                  <div className="absolute inset-0 bg-linear-to-t from-navy/90 via-navy/30 to-transparent" />
 
                   {Icon && (
                     <div className="absolute top-3.5 left-3.5">
