@@ -1,6 +1,5 @@
 ﻿import Link from "next/link";
 import Image from "next/image";
-import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db";
 import { categories, tasks } from "@/db/schema";
 import { eq, desc, asc } from "drizzle-orm";
@@ -90,10 +89,6 @@ function formatTaskBudget(
 }
 
 async function getHomepageCategories() {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("homepage", "categories");
-
   try {
     if (!db) return DEFAULT_HOMEPAGE_CATEGORIES;
 
@@ -119,10 +114,6 @@ async function getHomepageCategories() {
 }
 
 async function getRecentOpenTasks() {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag("homepage", "tasks");
-
   try {
     if (!db) return [];
 
