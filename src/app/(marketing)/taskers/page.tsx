@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { db } from "@/db";
-import { profiles, users, taskerProfiles } from "@/db/schema";
-import { eq, sql, isNotNull } from "drizzle-orm";
+import { profiles, users, taskerProfiles, reviews } from "@/db/schema";
+import { eq, isNotNull, inArray, desc } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { TaskersDirectoryView } from "@/components/marketing/taskers-directory-view";
 import type { TaskerCardProps } from "@/components/shared/tasker-card";
 
@@ -54,17 +55,17 @@ function parseSkills(skillsData: unknown): string[] {
 
 async function getTaskers(): Promise<TaskerCardProps[]> {
   try {
+    // 1. Fetch Tasker profiles
     const rows = await db
       .select({
         userId: users.id,
+        taskerProfileId: taskerProfiles.id,
         name: users.name,
         userImage: users.image,
         headline: taskerProfiles.headline,
         bio: profiles.bio,
         city: profiles.city,
         state: profiles.state,
-        averageRating: profiles.averageRating,
-        totalReviews: profiles.totalReviews,
         completedTasksCount: profiles.completedTasksCount,
         skills: profiles.skills,
         isTaskerVerified: taskerProfiles.isVerified,
@@ -76,23 +77,60 @@ async function getTaskers(): Promise<TaskerCardProps[]> {
       .innerJoin(taskerProfiles, eq(users.id, taskerProfiles.userId))
       .leftJoin(profiles, eq(users.id, profiles.userId))
       .where(isNotNull(users.name))
-      .orderBy(
-        sql`${profiles.averageRating} DESC NULLS LAST`,
-        sql`${profiles.completedTasksCount} DESC NULLS LAST`
-      )
       .limit(60);
 
     if (!rows || rows.length === 0) {
       return [];
     }
 
-    return rows.map((row) => {
-      const isVerified = Boolean(row.isTaskerVerified);
-      const totalReviews = Number(row.totalReviews) || 0;
+    // 2. Collect user IDs & profile IDs to query live reviews
+    const targetIds = Array.from(
+      new Set(
+        rows
+          .flatMap((r) => [r.userId, r.taskerProfileId])
+          .filter((id): id is string => Boolean(id))
+      )
+    );
 
-      // Rating is strictly 0 when no reviews have been awarded yet
-      const rawRating = row.averageRating ? parseFloat(String(row.averageRating)) : 0;
-      const rating = isNaN(rawRating) || totalReviews === 0 ? 0 : rawRating;
+    // 3. Aggregate live reviews directly from PostgreSQL
+    const reviewStatsMap = new Map<string, { avgRating: number; count: number }>();
+
+    if (targetIds.length > 0) {
+      try {
+        const reviewRows = await db
+          .select({
+            targetId: reviews.targetId,
+            avgRating: sql<number>`COALESCE(AVG(${reviews.rating})::numeric(2,1), 0.0)::float`,
+            reviewCount: sql<number>`COUNT(${reviews.id})::int`,
+          })
+          .from(reviews)
+          .where(inArray(reviews.targetId, targetIds))
+          .groupBy(reviews.targetId);
+
+        reviewRows.forEach((r) => {
+          if (r.targetId) {
+            reviewStatsMap.set(r.targetId, {
+              avgRating: Number(r.avgRating) || 0,
+              count: Number(r.reviewCount) || 0,
+            });
+          }
+        });
+      } catch (err) {
+        console.warn("Non-fatal reviews aggregation warning:", err);
+      }
+    }
+
+    // 4. Map taskers with real ratings
+    const taskers = rows.map((row) => {
+      const isVerified = Boolean(row.isTaskerVerified);
+
+      // Check stats by userId first, then profileId
+      const stats =
+        reviewStatsMap.get(row.userId) ??
+        (row.taskerProfileId ? reviewStatsMap.get(row.taskerProfileId) : undefined);
+
+      const totalReviews = stats?.count ?? 0;
+      const rating = totalReviews > 0 ? (stats?.avgRating ?? 0) : 0;
 
       // Exact Naira rate
       const rawRate = row.hourlyRate ? Number(row.hourlyRate) : null;
@@ -123,12 +161,20 @@ async function getTaskers(): Promise<TaskerCardProps[]> {
         isVerified,
         rating,
         reviewCount: totalReviews,
+        reviewsCount: totalReviews,
         completedTasksCount: Number(row.completedTasksCount) || 0,
         hourlyRate,
         startingRate: hourlyRate,
         yearsExperience: !isNaN(Number(yearsExp)) ? yearsExp : null,
         yearsOfExperience: !isNaN(Number(yearsExp)) ? yearsExp : null,
       };
+    });
+
+    // 5. Sort top rated and verified first
+    return taskers.sort((a, b) => {
+      if (b.rating !== a.rating) return b.rating - a.rating;
+      if (b.reviewCount !== a.reviewCount) return b.reviewCount - a.reviewCount;
+      return (b.completedTasksCount ?? 0) - (a.completedTasksCount ?? 0);
     });
   } catch (err) {
     console.error("Failed to load taskers list from database:", err);

@@ -27,7 +27,9 @@ type LoginValues = z.infer<typeof loginSchema>;
 export function LoginForm() {
   const searchParams = useSearchParams();
   const rawReturnTo =
-    searchParams?.get("returnTo") || searchParams?.get("redirect");
+    searchParams?.get("returnTo") ||
+    searchParams?.get("redirect") ||
+    searchParams?.get("callbackUrl");
 
   // Guard against redirecting back to login
   const returnTo =
@@ -57,7 +59,10 @@ export function LoginForm() {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify({
+          ...values,
+          returnTo: returnTo || undefined,
+        }),
       });
 
       const data = await response.json();
@@ -71,18 +76,25 @@ export function LoginForm() {
 
       setIsRedirecting(true);
 
-      const userRole = data.user?.role || data.role;
+      const userRole = (data.user?.role || data.role || "").toLowerCase();
+      const isAdmin =
+        userRole === "admin" ||
+        values.email.trim().toLowerCase() === "admin@task4cash.com.ng";
+
       let target = "/dashboard";
 
-      if (returnTo) {
+      // Super Admin priority
+      if (isAdmin) {
+        target = returnTo && returnTo.startsWith("/admin") ? returnTo : "/admin";
+      } else if (returnTo) {
         target = returnTo;
-      } else if (data.redirectUrl) {
-        target = data.redirectUrl;
+      } else if (data.redirectUrl || data.redirectTo) {
+        target = data.redirectUrl || data.redirectTo;
       } else if (userRole === "tasker") {
         target = "/tasker/dashboard";
       }
 
-      window.location.assign(target);
+      window.location.replace(target);
     } catch {
       setServerError(
         "An unexpected network error occurred. Please check your connection.",
@@ -217,7 +229,7 @@ export function LoginForm() {
           {isRedirecting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Redirecting to your dashboard...</span>
+              <span>Redirecting...</span>
             </>
           ) : isSubmitting ? (
             <>
@@ -254,4 +266,5 @@ export function LoginForm() {
     </div>
   );
 }
+
 export default LoginForm;

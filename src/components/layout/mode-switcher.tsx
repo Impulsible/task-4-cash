@@ -1,143 +1,180 @@
 "use client";
 
-import React, { Suspense, useState, useTransition } from "react";
-import { useRouter, usePathname } from "next/navigation";
-import { Briefcase, HardHat, ArrowRightLeft } from "lucide-react";
+import React, { useState, useTransition, useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { switchModeAction } from "@/actions/mode.actions";
+import {
+  UserMode,
+  MODE_COOKIE_NAME,
+  MODE_COOKIE_MAX_AGE,
+} from "@/lib/constants/mode";
+import { Briefcase, User, Loader2 } from "lucide-react";
 
 export interface ModeSwitcherProps {
-  currentMode?: "customer" | "tasker";
-  variant?: "segmented" | "button" | "compact";
+  currentMode?: "client" | "customer" | "tasker" | string;
+  initialMode?: "client" | "customer" | "tasker" | string;
+  mode?: "client" | "customer" | "tasker" | string;
   className?: string;
+  variant?: "pill" | "dropdown" | "compact";
+  redirectToDashboard?: boolean;
 }
 
-function ModeSwitcherInner({
-  currentMode = "customer",
-  variant = "segmented",
+function normalizeMode(val?: string | null): UserMode {
+  if (!val) return "client";
+  const lower = val.toLowerCase().trim();
+  if (lower === "tasker" || lower === "worker" || lower === "pro") return "tasker";
+  return "client";
+}
+
+export function ModeSwitcher({
+  currentMode,
+  initialMode,
+  mode,
   className = "",
+  variant = "pill",
+  redirectToDashboard = true,
 }: ModeSwitcherProps) {
-  const router = useRouter();
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
 
-  const [activeMode, setActiveMode] = useState<"customer" | "tasker">(() => {
-    if (
-      pathname?.startsWith("/tasker") ||
-      pathname?.startsWith("/my-applications")
-    ) {
-      return "tasker";
-    }
-    return currentMode;
-  });
+  // 1. Resolve initial mode from props -> cookie -> pathname
+  const getEffectiveMode = (): UserMode => {
+    const rawProp = currentMode || initialMode || mode;
+    if (rawProp) return normalizeMode(rawProp);
 
-  const handleSwitch = (targetMode: "customer" | "tasker") => {
-    if (targetMode === activeMode && !isPending) return;
+    if (typeof window !== "undefined") {
+      const match = document.cookie.match(
+        new RegExp("(^|; )" + MODE_COOKIE_NAME + "=([^;]*)")
+      );
+      if (match && match[2]) {
+        return normalizeMode(decodeURIComponent(match[2]));
+      }
+    }
+
+    if (pathname?.startsWith("/tasker")) return "tasker";
+    return "client";
+  };
+
+  const [activeMode, setActiveMode] = useState<UserMode>(() => getEffectiveMode());
+
+  // Sync state if incoming props or pathname change
+  useEffect(() => {
+    setActiveMode(getEffectiveMode());
+  }, [currentMode, initialMode, mode, pathname]);
+
+  const handleModeSwitch = (targetModeRaw: "client" | "customer" | "tasker") => {
+    const targetMode = normalizeMode(targetModeRaw);
+
+    // If already in target mode, don't re-trigger
+    if (activeMode === targetMode && !isPending) {
+      if (redirectToDashboard) {
+        const dest = targetMode === "tasker" ? "/tasker/dashboard" : "/dashboard";
+        if (pathname !== dest) {
+          window.location.href = dest;
+        }
+      }
+      return;
+    }
 
     setActiveMode(targetMode);
 
-    try {
-      document.cookie = `task4cash_role=${targetMode}; path=/; max-age=2592000; SameSite=Lax`;
-      document.cookie = `session_user_role=${targetMode}; path=/; max-age=2592000; SameSite=Lax`;
-    } catch {
-      // Ignore cookie errors
+    // 1. Instantly write cookies to document.cookie with root path=/
+    if (typeof document !== "undefined") {
+      const roleVal = targetMode === "client" ? "customer" : "tasker";
+      document.cookie = `${MODE_COOKIE_NAME}=${targetMode}; path=/; max-age=${MODE_COOKIE_MAX_AGE}; SameSite=Lax`;
+      document.cookie = `task4cash_role=${roleVal}; path=/; max-age=${MODE_COOKIE_MAX_AGE}; SameSite=Lax`;
+      document.cookie = `session_user_role=${roleVal}; path=/; max-age=${MODE_COOKIE_MAX_AGE}; SameSite=Lax`;
     }
 
-    startTransition(() => {
-      const destination =
-        targetMode === "tasker" ? "/tasker/dashboard" : "/dashboard";
-      router.push(destination);
-      router.refresh();
+    // 2. Perform server action and hard redirect so Next.js SSR sees the cookie
+    startTransition(async () => {
+      try {
+        await switchModeAction(targetMode);
+      } catch (err) {
+        console.warn("Background switchModeAction sync error:", err);
+      } finally {
+        const destination =
+          targetMode === "tasker" ? "/tasker/dashboard" : "/dashboard";
+
+        if (redirectToDashboard) {
+          window.location.href = destination;
+        } else {
+          window.location.reload();
+        }
+      }
     });
   };
 
-  if (variant === "button") {
-    const isCustomer = activeMode === "customer";
+  if (variant === "compact") {
     return (
       <button
         type="button"
-        onClick={() => handleSwitch(isCustomer ? "tasker" : "customer")}
         disabled={isPending}
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all shadow-2xs ${
-          isCustomer
-            ? "bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
-            : "bg-emerald-50 text-emerald-900 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
-        } ${isPending ? "opacity-70 cursor-wait" : "cursor-pointer"} ${className}`}
-        title={
-          isCustomer ? "Switch to tasker Pro Portal" : "Switch to Customer View"
+        onClick={() =>
+          handleModeSwitch(activeMode === "client" ? "tasker" : "client")
         }
+        className={`inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 shadow-xs transition hover:border-emerald-500 hover:text-emerald-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 ${className}`}
       >
-        <ArrowRightLeft
-          className={`w-3.5 h-3.5 ${isPending ? "animate-spin" : ""}`}
-        />
-        <span>
-          {isCustomer ? "Switch to tasker Pro" : "Switch to Customer View"}
-        </span>
+        {isPending ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+        ) : activeMode === "tasker" ? (
+          <Briefcase className="h-3.5 w-3.5 text-emerald-600" />
+        ) : (
+          <User className="h-3.5 w-3.5 text-blue-600" />
+        )}
+        <span>{activeMode === "tasker" ? "Tasker Mode" : "Client Mode"}</span>
       </button>
     );
   }
 
   return (
     <div
-      className={`inline-flex items-center p-0.5 sm:p-1 bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-full shadow-inner ${className}`}
       role="group"
-      aria-label="User Portal Mode Switcher"
+      aria-label="User workspace mode switcher"
+      className={`relative inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200/80 dark:bg-slate-800/80 dark:border-slate-700/80 ${className}`}
     >
+      {/* Client / Customer Tab */}
       <button
         type="button"
-        onClick={() => handleSwitch("customer")}
         disabled={isPending}
-        className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold transition-all duration-200 cursor-pointer ${
-          activeMode === "customer"
-            ? "bg-white dark:bg-slate-900 text-emerald-800 dark:text-emerald-400 shadow-xs border border-slate-200/60 dark:border-slate-700 font-extrabold"
-            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700/60"
+        onClick={() => handleModeSwitch("client")}
+        className={`relative z-10 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+          activeMode === "client"
+            ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white"
+            : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
         }`}
       >
-        <Briefcase className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600 dark:text-emerald-400" />
+        {isPending && activeMode === "client" ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600 dark:text-blue-400" />
+        ) : (
+          <User
+            className={`h-3.5 w-3.5 ${
+              activeMode === "client" ? "text-blue-600 dark:text-blue-400" : ""
+            }`}
+          />
+        )}
         <span>Client</span>
       </button>
 
+      {/* Tasker / Earning Tab */}
       <button
         type="button"
-        onClick={() => handleSwitch("tasker")}
         disabled={isPending}
-        className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold transition-all duration-200 cursor-pointer ${
+        onClick={() => handleModeSwitch("tasker")}
+        className={`relative z-10 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
           activeMode === "tasker"
-            ? "bg-emerald-800 dark:bg-emerald-700 text-white shadow-xs font-extrabold"
-            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700/60"
+            ? "bg-emerald-600 text-white shadow-xs"
+            : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
         }`}
       >
-        <HardHat className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400" />
-        <span>Start Earning</span>
-        {activeMode !== "tasker" && (
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse ml-0.5" />
+        {isPending && activeMode === "tasker" ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
+        ) : (
+          <Briefcase className="h-3.5 w-3.5" />
         )}
+        <span>Tasker</span>
       </button>
     </div>
-  );
-}
-
-function ModeSwitcherFallback({
-  variant = "segmented",
-  className = "",
-}: ModeSwitcherProps) {
-  if (variant === "button") {
-    return (
-      <div
-        className={`inline-flex h-7 w-36 sm:w-40 animate-pulse rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 ${className}`}
-      />
-    );
-  }
-  return (
-    <div
-      className={`inline-flex h-7 w-40 sm:w-44 animate-pulse rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 ${className}`}
-    />
-  );
-}
-
-export function ModeSwitcher(props: ModeSwitcherProps) {
-  return (
-    <Suspense fallback={<ModeSwitcherFallback {...props} />}>
-      <ModeSwitcherInner {...props} />
-    </Suspense>
   );
 }
 

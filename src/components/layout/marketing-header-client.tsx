@@ -3,18 +3,24 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { signOut } from "next-auth/react";
 import { BrandLogo } from "@/components/brand/brand-logo";
+import { ModeSwitcher } from "@/components/layout/mode-switcher";
 import {
   Menu,
   X,
   Plus,
+  Search,
   Briefcase,
   LayoutDashboard,
   ChevronRight,
   ShieldCheck,
   ArrowRight,
   LogIn,
+  LogOut,
   Sparkles,
+  Loader2,
+  Shield,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -38,12 +44,39 @@ const NAV_LINKS: NavItem[] = [
   { href: "/how-it-works", label: "How It Works" },
 ];
 
-export function MarketingHeaderClient({ user }: { user: HeaderUser | null }) {
+interface MarketingHeaderClientProps {
+  user: HeaderUser | null;
+  initialMode?: "client" | "tasker";
+}
+
+export function MarketingHeaderClient({
+  user,
+  initialMode = "client",
+}: MarketingHeaderClientProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [scrolled, setScrolled] = React.useState(false);
+  const [isSigningOut, setIsSigningOut] = React.useState(false);
   const pathname = usePathname();
 
   const isAuthenticated = Boolean(user && user.id);
+  const isAdmin =
+    user?.role === "admin" ||
+    user?.email?.toLowerCase() === "admin@task4cash.com.ng";
+  const isTasker = !isAdmin && initialMode === "tasker";
+
+  // Dynamic Dashboard routing based on user role
+  const dashboardHref = isAdmin
+    ? "/admin"
+    : isTasker
+      ? "/tasker/dashboard"
+      : "/dashboard";
+
+  const dashboardLabel = isAdmin
+    ? "Admin Console"
+    : isTasker
+      ? "Workspace"
+      : "Dashboard";
+
   const postTaskHref = isAuthenticated
     ? "/tasks/create"
     : "/login?redirect=/tasks/create";
@@ -55,7 +88,19 @@ export function MarketingHeaderClient({ user }: { user: HeaderUser | null }) {
         .slice(0, 2)
         .join("")
         .toUpperCase()
-    : "U";
+    : "AD";
+
+  const handleSignOut = async () => {
+    setIsSigningOut(true);
+    try {
+      await signOut({ callbackUrl: "/" });
+    } catch {
+      window.location.href = "/";
+    } finally {
+      setIsSigningOut(false);
+      setMobileMenuOpen(false);
+    }
+  };
 
   React.useEffect(() => {
     const handleScroll = () => {
@@ -87,7 +132,7 @@ export function MarketingHeaderClient({ user }: { user: HeaderUser | null }) {
         )}
       >
         <div className="mx-auto flex h-16 sm:h-18 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          {/* 1. Single Unified Brand Logo */}
+          {/* 1. Brand Logo */}
           <div className="flex shrink-0 items-center">
             <BrandLogo size="md" />
           </div>
@@ -155,28 +200,55 @@ export function MarketingHeaderClient({ user }: { user: HeaderUser | null }) {
                 </Link>
               </>
             ) : (
-              <Link
-                href="/dashboard"
-                prefetch={false}
-                className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2 text-xs xl:text-sm font-bold text-emerald-900 shadow-2xs transition-all duration-150 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200 min-h-11 justify-center"
-              >
-                <div className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[10px] font-black flex items-center justify-center shrink-0">
-                  {userInitials}
-                </div>
-                <LayoutDashboard className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
-                <span>Dashboard</span>
-              </Link>
+              <>
+                {/* Mode Switcher is for regular users only */}
+                {!isAdmin && <ModeSwitcher currentMode={initialMode} />}
+
+                {/* Dashboard / Admin Console Link */}
+                <Link
+                  href={dashboardHref}
+                  prefetch={false}
+                  className={cn(
+                    "inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs xl:text-sm font-bold shadow-2xs transition-all duration-150 min-h-11 justify-center",
+                    isAdmin
+                      ? "border border-emerald-600/30 bg-[#087F5B] text-white hover:bg-emerald-700"
+                      : "border border-emerald-200 bg-emerald-50/80 text-emerald-900 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
+                  )}
+                >
+                  {isAdmin ? (
+                    <ShieldCheck className="h-4 w-4 text-emerald-200" />
+                  ) : (
+                    <div className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[10px] font-black flex items-center justify-center shrink-0">
+                      {userInitials}
+                    </div>
+                  )}
+                  <span>{dashboardLabel}</span>
+                </Link>
+              </>
             )}
 
-            {/* Post a Task Button */}
-            <Link
-              href={postTaskHref}
-              prefetch={false}
-              className="group relative inline-flex items-center justify-center gap-1.5 xl:gap-2 whitespace-nowrap rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 xl:px-4.5 py-2 xl:py-2.5 text-xs xl:text-sm font-black uppercase tracking-wider text-white shadow-md shadow-emerald-600/20 active:scale-[0.98] transition-all min-h-11"
-            >
-              <Plus className="h-3.5 w-3.5 text-white transition-transform duration-200 group-hover:rotate-90" />
-              <span>Post a Task</span>
-            </Link>
+            {/* Context-Aware Primary Action Button */}
+            {!isAdmin && (
+              isTasker ? (
+                <Link
+                  href="/tasks"
+                  prefetch={false}
+                  className="group relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs xl:text-sm font-bold text-white shadow-xs shadow-emerald-600/20 active:scale-[0.98] transition-all min-h-11"
+                >
+                  <Search className="h-3.5 w-3.5 text-white transition-transform duration-200 group-hover:scale-110" />
+                  <span>Find Tasks</span>
+                </Link>
+              ) : (
+                <Link
+                  href={postTaskHref}
+                  prefetch={false}
+                  className="group relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs xl:text-sm font-bold text-white shadow-xs shadow-emerald-600/20 active:scale-[0.98] transition-all min-h-11"
+                >
+                  <Plus className="h-3.5 w-3.5 text-white transition-transform duration-200 group-hover:rotate-90" />
+                  <span>Post a Task</span>
+                </Link>
+              )
+            )}
           </div>
 
           {/* 4. Mobile Menu Hamburger */}
@@ -208,29 +280,46 @@ export function MarketingHeaderClient({ user }: { user: HeaderUser | null }) {
           />
 
           <div className="fixed inset-x-0 top-16 sm:top-18 z-50 max-h-[calc(100dvh-4.5rem)] overflow-y-auto border-b border-slate-200 bg-white px-5 py-6 shadow-2xl dark:border-navy-800 dark:bg-navy-950 animate-in slide-in-from-top-2 duration-200">
-            {/* Banner */}
-            <div className="mb-5 rounded-2xl bg-navy-950 p-4 text-white shadow-md border border-navy-800">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400">
-                <ShieldCheck className="h-4 w-4" />
-                <span>Verified Lagos Marketplace</span>
+            {/* Authenticated User Banner */}
+            {isAuthenticated && (
+              <div className="mb-4 space-y-3">
+                <div className="flex items-center justify-between rounded-xl bg-slate-50 p-3 border border-slate-200/80 dark:bg-navy-900/80 dark:border-navy-800">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={cn(
+                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-black text-white shadow-2xs",
+                        isAdmin ? "bg-[#087F5B]" : "bg-emerald-600"
+                      )}
+                    >
+                      {isAdmin ? <Shield className="h-5 w-5" /> : userInitials}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-bold text-navy-950 dark:text-white">
+                        {user?.name || (isAdmin ? "Super Admin" : "Task4Cash User")}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        {user?.email || ""}
+                      </p>
+                    </div>
+                  </div>
+                  {isAdmin && (
+                    <span className="shrink-0 rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-black uppercase text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
+                      ADMIN
+                    </span>
+                  )}
+                </div>
+
+                {/* Role Switcher only shown to regular users */}
+                {!isAdmin && (
+                  <div className="flex items-center justify-between rounded-xl bg-slate-50 dark:bg-navy-900/60 p-2.5 border border-slate-200 dark:border-navy-800">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      Switch Role:
+                    </span>
+                    <ModeSwitcher currentMode={initialMode} />
+                  </div>
+                )}
               </div>
-              <p className="mt-1 font-heading text-sm font-black text-white">
-                Need something done in Lagos?
-              </p>
-              <p className="mt-0.5 text-xs text-slate-300">
-                Post your task in 2 minutes &amp; get bids from verified taskers.
-              </p>
-              <Link
-                href={postTaskHref}
-                prefetch={false}
-                onClick={() => setMobileMenuOpen(false)}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 py-2.5 text-xs font-bold text-white shadow-sm transition-all min-h-11"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Post a Task Now</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
+            )}
 
             {/* Navigation Links */}
             <div className="space-y-1">
@@ -272,23 +361,26 @@ export function MarketingHeaderClient({ user }: { user: HeaderUser | null }) {
                   );
                 })}
 
-                <Link
-                  href="/register?role=tasker"
-                  prefetch={false}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-between rounded-xl border border-amber-500/25 bg-amber-50/60 px-3.5 py-2.5 text-sm font-bold text-navy-950 transition-colors hover:bg-amber-100/60 dark:border-amber-500/20 dark:bg-amber-950/20 dark:text-amber-300 min-h-11"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-400">
-                      <Briefcase className="h-4 w-4" />
+                {/* Hide "Become a Tasker" from Super Admin */}
+                {!isTasker && !isAdmin && (
+                  <Link
+                    href="/register?role=tasker"
+                    prefetch={false}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center justify-between rounded-xl border border-amber-500/25 bg-amber-50/60 px-3.5 py-2.5 text-sm font-bold text-navy-950 transition-colors hover:bg-amber-100/60 dark:border-amber-500/20 dark:bg-amber-950/20 dark:text-amber-300 min-h-11"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/20 text-amber-700 dark:text-amber-400">
+                        <Briefcase className="h-4 w-4" />
+                      </div>
+                      <span>Become a Tasker</span>
                     </div>
-                    <span>Become a Tasker</span>
-                  </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-black uppercase text-navy-950 shadow-2xs">
-                    <Sparkles className="h-2.5 w-2.5" />
-                    Earn Cash
-                  </span>
-                </Link>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-black uppercase text-navy-950 shadow-2xs">
+                      <Sparkles className="h-2.5 w-2.5" />
+                      Earn Cash
+                    </span>
+                  </Link>
+                )}
               </nav>
             </div>
 
@@ -315,15 +407,47 @@ export function MarketingHeaderClient({ user }: { user: HeaderUser | null }) {
                   </Link>
                 </>
               ) : (
-                <Link
-                  href="/dashboard"
-                  prefetch={false}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-navy-950 py-2.5 text-sm font-bold text-white shadow-xs min-h-11"
-                >
-                  <LayoutDashboard className="h-4 w-4 text-emerald-400" />
-                  <span>Go to Dashboard</span>
-                </Link>
+                <>
+                  {/* Dashboard / Admin Console Link */}
+                  <Link
+                    href={dashboardHref}
+                    prefetch={false}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={cn(
+                      "flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold text-white shadow-xs min-h-11 transition-colors",
+                      isAdmin
+                        ? "bg-[#087F5B] hover:bg-emerald-700"
+                        : "bg-navy-950 hover:bg-navy-900 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                    )}
+                  >
+                    {isAdmin ? (
+                      <ShieldCheck className="h-4 w-4 text-white" />
+                    ) : (
+                      <LayoutDashboard className="h-4 w-4 text-emerald-400 dark:text-white" />
+                    )}
+                    <span>Go to {dashboardLabel}</span>
+                  </Link>
+
+                  {/* Sign Out Button */}
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    disabled={isSigningOut}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50/80 py-2.5 text-sm font-bold text-red-700 shadow-2xs transition-colors hover:bg-red-100 hover:border-red-300 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300 dark:hover:bg-red-950/50 min-h-11 cursor-pointer disabled:opacity-60"
+                  >
+                    {isSigningOut ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin text-red-600 dark:text-red-400" />
+                        <span>Signing out...</span>
+                      </>
+                    ) : (
+                      <>
+                        <LogOut className="h-4 w-4 text-red-600 dark:text-red-400" />
+                        <span>Sign Out</span>
+                      </>
+                    )}
+                  </button>
+                </>
               )}
             </div>
           </div>

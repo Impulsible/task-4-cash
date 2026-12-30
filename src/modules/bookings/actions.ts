@@ -1,4 +1,5 @@
-﻿"use server";
+﻿// src/modules/bookings/actions.ts
+"use server";
 
 import { db } from "@/db";
 import {
@@ -13,8 +14,9 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { eq, and, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { rejectApplicationAction as rejectAppAction } from "@/modules/applications/actions";
+import { validatePreEscrowContent } from "@/lib/security/anti-circumvention";
+import { recordEscrowSettlement } from "@/modules/ledger/service";
 
-// Re-export rejectApplicationAction for backward compatibility
 export const rejectApplicationAction = rejectAppAction;
 
 export interface AcceptApplicationInput {
@@ -42,10 +44,6 @@ interface AuthUserRecord {
   [key: string]: unknown;
 }
 
-/**
- * Resilient helper to resolve the authenticated user ID across
- * both session cookie decoders and Auth.js handlers with strict null checks.
- */
 async function resolveAuthUser(): Promise<ResolvedAuthUser | null> {
   try {
     const user = await getCurrentUser();
@@ -65,7 +63,7 @@ async function resolveAuthUser(): Promise<ResolvedAuthUser | null> {
   try {
     const session = await auth();
     if (session && session.user) {
-      const u = (session.user as unknown) as AuthUserRecord;
+      const u = session.user as unknown as AuthUserRecord;
       const resolvedId = u.id || u.sub || u.userId;
       if (resolvedId) {
         return {
@@ -85,9 +83,7 @@ async function resolveAuthUser(): Promise<ResolvedAuthUser | null> {
 }
 
 /**
- * Server action to accept a Tasker's quote/application.
- * Creates an 'awaiting_payment' booking, marks application 'accepted',
- * auto-rejects other pending bids, and transitions task to 'assigned'.
+ * 1. Accept a Tasker's Quote and Initialize Escrow Booking
  */
 export async function acceptApplicationAction(
   input: AcceptApplicationInput | string | FormData | unknown,
@@ -95,10 +91,10 @@ export async function acceptApplicationAction(
   success: boolean;
   bookingId?: string;
   taskId?: string;
+  redirectUrl?: string;
   error?: string;
 }> {
   try {
-    // 1. Resolve User Session
     const user = await resolveAuthUser();
 
     if (!user || !user.id) {
@@ -110,7 +106,6 @@ export async function acceptApplicationAction(
 
     const userId = user.id;
 
-    // 2. Parse Input Parameters (Handles string, object, or FormData)
     let applicationId = "";
     let agreedScope: string | null = null;
     let scheduledDate: Date | null = null;
@@ -146,7 +141,19 @@ export async function acceptApplicationAction(
       return { success: false, error: "Application ID is required." };
     }
 
-    // 3. Fetch application and task
+    if (agreedScope) {
+      const scopeCheck = validatePreEscrowContent(agreedScope);
+      if (!scopeCheck.isValid || !scopeCheck.isClean) {
+        return {
+          success: false,
+          error:
+            scopeCheck.error ||
+            scopeCheck.errorMessage ||
+            "Agreed scope cannot contain direct contact details or external payment methods.",
+        };
+      }
+    }
+
     const [appRecord] = await db
       .select({
         id: applications.id,
@@ -173,7 +180,6 @@ export async function acceptApplicationAction(
       };
     }
 
-    // Ownership check: Verify caller is the client who posted the task
     if (appRecord.taskCustomerId !== userId) {
       return {
         success: false,
@@ -189,17 +195,28 @@ export async function acceptApplicationAction(
       };
     }
 
+    const otherApplicants = await db
+      .select({
+        id: applications.id,
+        taskerId: applications.taskerId,
+      })
+      .from(applications)
+      .where(
+        and(
+          eq(applications.taskId, appRecord.taskId),
+          ne(applications.id, applicationId),
+          eq(applications.status, "pending"),
+        ),
+      );
+
     const bookingScheduledDate =
       scheduledDate || appRecord.taskDueDate || new Date();
     const finalScope =
       agreedScope || appRecord.proposal || "Standard service delivery";
+    const formattedPrice = Math.round(Number(appRecord.proposedPrice ?? 0));
 
-    // Booking and application prices are stored as integer/numeric values
-    const formattedPrice = appRecord.proposedPrice ?? 0;
-
-    // 4. Atomic database transaction for core booking & task state
     const createdBooking = await db.transaction(async (tx) => {
-      // a. Mark accepted application
+      // 1. Mark accepted quote
       await tx
         .update(applications)
         .set({
@@ -208,7 +225,7 @@ export async function acceptApplicationAction(
         })
         .where(eq(applications.id, applicationId));
 
-      // b. Auto-reject competing pending bids
+      // 2. Reject other competing quotes
       await tx
         .update(applications)
         .set({
@@ -223,7 +240,7 @@ export async function acceptApplicationAction(
           ),
         );
 
-      // c. Create new booking awaiting escrow payment
+      // 3. Create Escrow Booking record
       const [newBooking] = await tx
         .insert(bookings)
         .values({
@@ -241,22 +258,24 @@ export async function acceptApplicationAction(
         })
         .returning();
 
-      // d. Update task status to assigned and set assignedToId
+      // 4. Update Task with assigned tasker & agreed price
       await tx
         .update(tasks)
         .set({
           assignedToId: appRecord.taskerId,
           status: "assigned",
+          agreedPrice: formattedPrice,
           updatedAt: new Date(),
         })
         .where(eq(tasks.id, appRecord.taskId));
 
-      // e. Record audit event
+      // 5. Log audit event
       try {
         await tx.insert(bookingEvents).values({
           bookingId: newBooking.id,
           actorId: userId,
-          eventType: "booking_created",
+          eventType: "booking.created",
+          description: `Tasker hired. Escrow payment of ${newBooking.currency} ${formattedPrice.toLocaleString()} awaiting deposit.`,
           metadata: {
             applicationId: appRecord.id,
             price: formattedPrice,
@@ -271,38 +290,53 @@ export async function acceptApplicationAction(
       return newBooking;
     });
 
-    // 5. In-app notification for the Tasker with direct link
+    // Notify Hired Tasker & Unselected Applicants
     try {
-      const notifText = `Your quote for "${appRecord.taskTitle}" was accepted. The client is now funding escrow.`;
       await db.insert(notifications).values({
         userId: appRecord.taskerId,
-        title: "Congratulations! You have been hired",
-        body: notifText,
+        title: "Congratulations! You have been hired 🎉",
+        body: `Your quote for "${appRecord.taskTitle}" was accepted. The client is now funding escrow.`,
         type: "quote",
         data: {
           entityId: createdBooking.id,
           link: `/bookings/${createdBooking.id}`,
+          taskId: appRecord.taskId,
         },
         isRead: false,
         createdAt: new Date(),
       });
+
+      if (otherApplicants.length > 0) {
+        const rejectionNotifications = otherApplicants.map((applicant) => ({
+          userId: applicant.taskerId,
+          title: "Task Update",
+          body: `Another tasker was selected for "${appRecord.taskTitle}". Keep exploring other open tasks!`,
+          type: "quote_rejected",
+          data: {
+            entityId: appRecord.taskId,
+            link: "/tasks",
+            taskId: appRecord.taskId,
+          },
+          isRead: false,
+          createdAt: new Date(),
+        }));
+
+        await db.insert(notifications).values(rejectionNotifications);
+      }
     } catch (notifErr) {
       console.warn("Notification insert skipped:", notifErr);
     }
 
-    // 6. Invalidate caches
     revalidatePath(`/my-tasks/${appRecord.taskId}`);
-    revalidatePath(`/my-tasks/${appRecord.taskId}/applicants`);
-    revalidatePath(`/tasks/${appRecord.taskId}`);
     revalidatePath(`/bookings/${createdBooking.id}`);
-    revalidatePath("/bookings");
-    revalidatePath("/my-tasks");
     revalidatePath("/dashboard");
+    revalidatePath("/tasker/dashboard");
 
     return {
       success: true,
       bookingId: createdBooking.id,
       taskId: appRecord.taskId,
+      redirectUrl: `/checkout/escrow?bookingId=${createdBooking.id}`,
     };
   } catch (err: unknown) {
     console.error("Error accepting application:", err);
@@ -317,8 +351,173 @@ export async function acceptApplicationAction(
 }
 
 /**
- * Server action to cancel a booking with structured audit reasons.
- * Allowed for the client or assigned tasker.
+ * 🛡️ 2. DUAL CONFIRMATION & ESCROW SETTLEMENT ENGINE
+ * Both Tasker and Client must indicate work is done.
+ * When the second party confirms, the 90/10 double-entry ledger settlement executes automatically.
+ */
+export async function confirmWorkDoneAction(
+  bookingId: string,
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const user = await resolveAuthUser();
+    if (!user || !user.id) {
+      return { success: false, error: "Unauthorized session" };
+    }
+
+    const [booking] = await db
+      .select()
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .limit(1);
+
+    if (!booking) return { success: false, error: "Booking not found" };
+
+    const isClient = booking.customerId === user.id;
+    const isTasker = booking.taskerId === user.id;
+
+    if (!isClient && !isTasker) {
+      return {
+        success: false,
+        error: "You are not a participant in this booking.",
+      };
+    }
+
+    if (booking.status === "completed") {
+      return { success: true };
+    }
+
+    if (booking.status === "cancelled") {
+      return {
+        success: false,
+        error: "Cannot confirm completion on a cancelled booking.",
+      };
+    }
+
+    if (booking.status === "awaiting_payment") {
+      return {
+        success: false,
+        error: "Escrow must be funded before completing work.",
+      };
+    }
+
+    // 1. Fetch current confirmation events
+    const existingEvents = await db
+      .select({ eventType: bookingEvents.eventType })
+      .from(bookingEvents)
+      .where(eq(bookingEvents.bookingId, bookingId));
+
+    let hasTaskerConfirmed = existingEvents.some(
+      (e) =>
+        e.eventType === "work.tasker_confirmed" ||
+        e.eventType === "booking.tasker_marked_completed",
+    );
+
+    let hasClientConfirmed = existingEvents.some(
+      (e) =>
+        e.eventType === "work.client_confirmed" ||
+        e.eventType === "booking.client_confirmed" ||
+        e.eventType === "booking.payout_released",
+    );
+
+    // 2. Process Tasker Confirmation
+    if (isTasker) {
+      if (!hasTaskerConfirmed) {
+        await db.insert(bookingEvents).values({
+          bookingId,
+          actorId: user.id,
+          eventType: "work.tasker_confirmed",
+          description:
+            "Tasker confirmed work is finished. Awaiting client inspection.",
+          createdAt: new Date(),
+        });
+        hasTaskerConfirmed = true;
+
+        // Notify client
+        await db.insert(notifications).values({
+          userId: booking.customerId,
+          title: "Job Finished — Please Inspect",
+          body: "Your tasker has marked this task as complete. Please inspect their work and approve payout release.",
+          type: "booking",
+          data: {
+            entityId: booking.id,
+            link: `/bookings/${booking.id}`,
+            taskId: booking.taskId,
+          },
+          isRead: false,
+          createdAt: new Date(),
+        });
+      }
+    }
+
+    // 3. Process Client Confirmation
+    if (isClient) {
+      if (!hasClientConfirmed) {
+        await db.insert(bookingEvents).values({
+          bookingId,
+          actorId: user.id,
+          eventType: "work.client_confirmed",
+          description: "Client approved task completion and authorized payout release.",
+          createdAt: new Date(),
+        });
+        hasClientConfirmed = true;
+
+        // Notify tasker
+        await db.insert(notifications).values({
+          userId: booking.taskerId,
+          title: "Client Approved Task Completion 👍",
+          body: "The client has inspected and approved your work.",
+          type: "booking",
+          data: {
+            entityId: booking.id,
+            link: `/bookings/${booking.id}`,
+            taskId: booking.taskId,
+          },
+          isRead: false,
+          createdAt: new Date(),
+        });
+      }
+    }
+
+    // 4. If BOTH have confirmed -> Trigger Double-Entry Escrow Settlement (90% Tasker / 10% Platform)
+    if (hasTaskerConfirmed && hasClientConfirmed) {
+      await recordEscrowSettlement(bookingId);
+    }
+
+    revalidatePath(`/bookings/${bookingId}`);
+    revalidatePath("/dashboard");
+    revalidatePath("/tasker/dashboard");
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to confirm work completion",
+    };
+  }
+}
+
+/**
+ * Tasker marks the job as finished (triggers dual confirmation).
+ */
+export async function markTaskCompleteAction(
+  bookingId: string,
+): Promise<{ success: boolean; error?: string }> {
+  return confirmWorkDoneAction(bookingId);
+}
+
+/**
+ * Client releases Escrow payout / approves completion (triggers dual confirmation).
+ */
+export async function releaseEscrowPayoutAction(
+  bookingId: string,
+): Promise<{ success: boolean; error?: string }> {
+  return confirmWorkDoneAction(bookingId);
+}
+
+/**
+ * 3. Cancel Booking Action
  */
 export async function cancelBookingAction(
   bookingId: string,
@@ -340,7 +539,6 @@ export async function cancelBookingAction(
 
     const userId = user.id;
 
-    // 1. Fetch booking record with task details
     const [bookingRecord] = await db
       .select({
         id: bookings.id,
@@ -388,7 +586,6 @@ export async function cancelBookingAction(
       ? bookingRecord.taskerId
       : bookingRecord.customerId;
 
-    // 2. Perform transaction to cancel booking, update application and reopen task
     await db.transaction(async (tx) => {
       await tx
         .update(bookings)
@@ -400,7 +597,6 @@ export async function cancelBookingAction(
         })
         .where(eq(bookings.id, bookingId));
 
-      // Reopen task so the client can select another quote or invite new taskers
       await tx
         .update(tasks)
         .set({
@@ -410,7 +606,6 @@ export async function cancelBookingAction(
         })
         .where(eq(tasks.id, bookingRecord.taskId));
 
-      // Mark the accepted application as withdrawn so it frees up future bidding
       await tx
         .update(applications)
         .set({
@@ -428,7 +623,8 @@ export async function cancelBookingAction(
         await tx.insert(bookingEvents).values({
           bookingId: bookingRecord.id,
           actorId: userId,
-          eventType: "booking_cancelled",
+          eventType: "booking.cancelled",
+          description: `Booking cancelled: ${cancelReasonText}`,
           metadata: {
             reason: cancelReasonText,
             cancelledByRole: isClient ? "client" : "tasker",
@@ -440,7 +636,6 @@ export async function cancelBookingAction(
       }
     });
 
-    // 3. Notify the other party about the cancellation
     if (counterpartId) {
       try {
         const notifTitle = isClient
@@ -465,12 +660,9 @@ export async function cancelBookingAction(
       }
     }
 
-    // 4. Revalidate path caches
     revalidatePath(`/bookings/${bookingId}`);
-    revalidatePath(`/my-tasks/${bookingRecord.taskId}`);
-    revalidatePath("/bookings");
-    revalidatePath("/my-tasks");
     revalidatePath("/dashboard");
+    revalidatePath("/tasker/dashboard");
 
     return { success: true };
   } catch (err: unknown) {
@@ -482,6 +674,5 @@ export async function cancelBookingAction(
   }
 }
 
-// Aliases
 export const hireTaskerAction = acceptApplicationAction;
 export const acceptQuoteAction = acceptApplicationAction;

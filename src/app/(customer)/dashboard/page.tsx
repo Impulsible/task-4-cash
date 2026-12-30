@@ -43,6 +43,7 @@ import {
   Phone,
   HardHat,
   Users,
+  ShieldAlert,
 } from "lucide-react";
 
 export const metadata = {
@@ -106,7 +107,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     canEdit: false,
     accent: "bg-blue-500",
     actionClass: "bg-blue-600 hover:bg-blue-500 text-white shadow-xs",
-    guidance: "Lock agreed funds in escrow so the Tasker can start work.",
+    guidance: "Lock agreed funds in escrow to unlock phone calls and start work.",
   },
   in_progress: {
     label: "In Progress",
@@ -549,7 +550,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-[#087F5B] dark:text-emerald-300">
                 <ShieldCheck className="h-3 w-3 shrink-0" />
-                <span>Escrow Protected</span>
+                <span>100% Escrow Protected</span>
               </span>
 
               {clientTrust && (
@@ -647,7 +648,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                   )}
                 </p>
 
-                {/* Quick Task Switcher Chips if multiple tasks have offers */}
+                {/* Quick Task Switcher Chips */}
                 {tasksWithOffers.length > 1 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
                     {tasksWithOffers.slice(0, 3).map((task) => {
@@ -903,6 +904,13 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                 );
                 const hasOffers = quotesCount > 0 && !hasAssignedTasker;
 
+                // Escrow is only funded once task moves to in_progress or completion
+                const isEscrowFunded = [
+                  "in_progress",
+                  "submitted_for_completion",
+                  "completed",
+                ].includes(t.status);
+
                 let config = STATUS_CONFIG[t.status] ?? STATUS_CONFIG.draft;
                 if (hasOffers) {
                   config = STATUS_CONFIG.reviewing_applications;
@@ -1039,7 +1047,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                         </div>
                       </div>
 
-                      {/* ── ASSIGNED TASKER VISIBILITY ── */}
+                      {/* ── ASSIGNED TASKER VISIBILITY (ESCROW GATED) ── */}
                       {hasAssignedTasker ? (
                         <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-50/50 p-2.5 sm:p-3 dark:border-emerald-800/40 dark:bg-emerald-950/30">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -1078,7 +1086,8 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
-                            {t.taskerPhone && (
+                            {/* ANTI-CIRCUMVENTION LOCK: Phone calls are only available AFTER escrow is funded */}
+                            {isEscrowFunded && t.taskerPhone ? (
                               <a
                                 href={`tel:${t.taskerPhone}`}
                                 className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 shadow-xs hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 min-h-11"
@@ -1086,7 +1095,16 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                                 <Phone className="h-3 w-3 text-[#087F5B]" />
                                 <span>Call</span>
                               </a>
+                            ) : (
+                              <div
+                                title="Fund escrow to unlock direct phone calls & off-app contact"
+                                className="inline-flex items-center gap-1 rounded-lg border border-amber-200/80 bg-amber-50/80 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300"
+                              >
+                                <Lock className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+                                <span>Phone locked until funded</span>
+                              </div>
                             )}
+
                             <Link
                               href={`/my-tasks/${t.id}`}
                               className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1 rounded-lg bg-[#087F5B] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#066347] shadow-xs min-h-11"

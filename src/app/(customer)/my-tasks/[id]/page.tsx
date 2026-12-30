@@ -29,7 +29,6 @@ import {
   ShieldCheck,
   Lock,
 } from "lucide-react";
-
 interface PageProps {
   params: Promise<{ id: string }>;
 }
@@ -86,12 +85,19 @@ async function TaskDetailContent({
     redirect("/dashboard");
   }
 
-  // Check if booking exists
+  // Check if booking exists and determine Escrow status
   const [booking] = await db
     .select()
     .from(bookings)
     .where(eq(bookings.taskId, taskId))
     .limit(1);
+
+  const isEscrowFunded = Boolean(
+    booking &&
+    ["confirmed", "in_progress", "completed"].includes(
+      String(booking.status).toLowerCase(),
+    ),
+  );
 
   // Fetch proposals with actual ratings and metrics
   const rawApplicants = await db
@@ -125,37 +131,61 @@ async function TaskDetailContent({
     .where(eq(applications.taskId, taskId))
     .orderBy(desc(applications.createdAt));
 
-  const applicants: ApplicantData[] = rawApplicants.map((app) => ({
-    id: app.id,
-    taskId: app.taskId,
-    taskerId: app.taskerId,
-    taskerName: app.taskerName || "Tasker",
-    taskerImage: app.taskerAvatar,
-    proposedPrice: Number(app.proposedPrice) || 0,
-    currency: app.currency || "NGN",
-    proposal: app.proposal,
-    estimatedDuration: app.estimatedDuration,
-    status: app.status as ApplicantData["status"],
-    createdAt: app.createdAt,
-    tasker: {
-      userId: app.taskerId,
-      name: app.taskerName || "Tasker",
-      avatarUrl: app.taskerAvatar,
-      city: app.taskerCity,
-      state: app.taskerState || "Lagos",
-      lga: app.taskerCity,
-      bio: app.taskerBio,
-      headline: app.headline,
-      hourlyRate: app.hourlyRate ? Number(app.hourlyRate) : null,
-      averageRating:
-        app.averageRating != null ? Number(app.averageRating) : null,
-      totalReviews: app.totalReviews != null ? Number(app.totalReviews) : 0,
-      completedTasksCount:
-        app.completedTasksCount != null ? Number(app.completedTasksCount) : 0,
-      isVerified: Boolean(app.isVerified),
-      skills: app.skills || [],
-    },
-  }));
+  // 🛡️ ANTI-CIRCUMVENTION: Dynamically mask phone numbers and WhatsApp in proposal pitches & bios
+  const applicants: ApplicantData[] = rawApplicants.map((app) => {
+    const isThisAppAccepted =
+      app.status === "accepted" &&
+      booking &&
+      booking.taskerId === app.taskerId &&
+      isEscrowFunded;
+
+    const sanitizedProposal = maskMessageContent(
+      app.proposal || "",
+      isThisAppAccepted,
+    ).cleanContent;
+
+    const sanitizedBio = maskMessageContent(
+      app.taskerBio || "",
+      isThisAppAccepted,
+    ).cleanContent;
+
+    const sanitizedHeadline = maskMessageContent(
+      app.headline || "",
+      isThisAppAccepted,
+    ).cleanContent;
+
+    return {
+      id: app.id,
+      taskId: app.taskId,
+      taskerId: app.taskerId,
+      taskerName: app.taskerName || "Tasker",
+      taskerImage: app.taskerAvatar,
+      proposedPrice: Number(app.proposedPrice) || 0,
+      currency: app.currency || "NGN",
+      proposal: sanitizedProposal,
+      estimatedDuration: app.estimatedDuration,
+      status: app.status as ApplicantData["status"],
+      createdAt: app.createdAt,
+      tasker: {
+        userId: app.taskerId,
+        name: app.taskerName || "Tasker",
+        avatarUrl: app.taskerAvatar,
+        city: app.taskerCity,
+        state: app.taskerState || "Lagos",
+        lga: app.taskerCity,
+        bio: sanitizedBio,
+        headline: sanitizedHeadline,
+        hourlyRate: app.hourlyRate ? Number(app.hourlyRate) : null,
+        averageRating:
+          app.averageRating != null ? Number(app.averageRating) : null,
+        totalReviews: app.totalReviews != null ? Number(app.totalReviews) : 0,
+        completedTasksCount:
+          app.completedTasksCount != null ? Number(app.completedTasksCount) : 0,
+        isVerified: Boolean(app.isVerified),
+        skills: app.skills || [],
+      },
+    };
+  });
 
   const acceptedApplicant = applicants.find((a) => {
     const st = a.status?.toLowerCase();
@@ -178,11 +208,11 @@ async function TaskDetailContent({
 
   const hasAgreedPrice = Boolean(
     agreedPrice !== null &&
-      agreedPrice > 0 &&
-      (isAssigned || acceptedApplicant || booking),
+    agreedPrice > 0 &&
+    (isAssigned || acceptedApplicant || booking),
   );
 
-  const ESCROW_FEE_RATE = 0.10;
+  const ESCROW_FEE_RATE = 0.1;
   const escrowFee: number =
     agreedPrice !== null ? Math.round(agreedPrice * ESCROW_FEE_RATE) : 0;
   const netPayout: number =
@@ -251,9 +281,13 @@ async function TaskDetailContent({
               </Button>
             )}
             {booking && (
-              <Button asChild size="sm" className="gap-1.5 min-h-11 sm:min-h-9 bg-[#087F5B] hover:bg-[#066347]">
+              <Button
+                asChild
+                size="sm"
+                className="gap-1.5 min-h-11 sm:min-h-9 bg-[#087F5B] hover:bg-[#066347]"
+              >
                 <Link href={`/bookings/${booking.id}`}>
-                  View Booking
+                  View Booking Workspace
                   <ExternalLink className="h-3.5 w-3.5" />
                 </Link>
               </Button>
@@ -278,7 +312,9 @@ async function TaskDetailContent({
               {hasAgreedPrice && (
                 <Lock className="h-3 w-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
               )}
-              <span>{hasAgreedPrice ? "Agreed Job Price" : "Client Budget"}</span>
+              <span>
+                {hasAgreedPrice ? "Agreed Job Price" : "Client Budget"}
+              </span>
             </span>
             <span className="text-base font-bold text-slate-900 dark:text-slate-100">
               {hasAgreedPrice && agreedPrice !== null
@@ -287,7 +323,8 @@ async function TaskDetailContent({
             </span>
             {hasAgreedPrice && agreedPrice !== null && (
               <span className="block mt-0.5 text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">
-                Net Payout: ₦{netPayout.toLocaleString()} (10% fee: ₦{escrowFee.toLocaleString()})
+                Net Payout: ₦{netPayout.toLocaleString()} (10% fee: ₦
+                {escrowFee.toLocaleString()})
               </span>
             )}
           </div>
@@ -333,9 +370,10 @@ async function TaskDetailContent({
           <span className="font-semibold text-emerald-700 dark:text-emerald-300">
             10% Escrow Protection:
           </span>{" "}
-          When you accept a quote, funds are locked securely in escrow. A 10% platform
-          escrow fee is deducted, and 90% net take-home payout is released to the tasker
-          only after you inspect and approve the completed job.
+          When you accept a quote, funds are locked securely in escrow. A 10%
+          platform escrow fee is deducted, and 90% net take-home payout is
+          released to the tasker only after you inspect and approve the
+          completed job.
         </div>
       </div>
 
@@ -397,4 +435,47 @@ export default function CustomerTaskDetailPage({ params }: PageProps) {
       <TaskDetailContent params={params} />
     </Suspense>
   );
+}
+
+function maskMessageContent(
+  content: string,
+  isThisAppAccepted: boolean,
+): { cleanContent: string } {
+  if (isThisAppAccepted || !content) {
+    return { cleanContent: content };
+  }
+
+  let cleanContent = content;
+
+  // Hide direct URLs, including WhatsApp and social-media links.
+  cleanContent = cleanContent.replace(
+    /\b(?:https?:\/\/|www\.)[^\s<]+/gi,
+    "[Link Hidden]",
+  );
+
+  // Hide email addresses.
+  cleanContent = cleanContent.replace(
+    /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,
+    "[Email Hidden]",
+  );
+
+  // Hide Nigerian phone numbers, with or without country code and separators.
+  cleanContent = cleanContent.replace(
+    /(?:\+?234[-.\s]?[789]\d(?:[-.\s]?\d){7,9}|0[789]\d(?:[-.\s]?\d){7,9}|\+?[1-9]\d(?:[-.\s]?\d){8,12})\b/g,
+    "[Phone Number Hidden]",
+  );
+
+  // Mask WhatsApp-specific text when written without a link or phone number.
+  cleanContent = cleanContent.replace(
+    /\b(?:wa\.me|whatsapp(?:\.com)?|whats app)\b/gi,
+    "[Messaging App Hidden]",
+  );
+
+  // Social handles are also a common way to move a conversation off-platform.
+  cleanContent = cleanContent.replace(
+    /(?<!\w)@[A-Z0-9_]{2,}(?!\w)/gi,
+    "[Social Handle Hidden]",
+  );
+
+  return { cleanContent };
 }

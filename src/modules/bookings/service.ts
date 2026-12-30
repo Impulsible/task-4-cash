@@ -98,11 +98,6 @@ export async function createBookingFromApplication(
         currency: application.currency ?? "NGN",
         scheduledDate: parsedScheduledDate,
         status: "awaiting_payment",
-        snapshot: {
-          taskTitle: task.title,
-          originalDescription: task.description,
-          hiredAt: new Date().toISOString(),
-        },
       })
       .returning();
 
@@ -145,7 +140,7 @@ export async function createBookingFromApplication(
       bookingId: booking.id,
       actorId: task.customerId,
       eventType: "booking.created",
-      description: `tasker hired. Escrow payment of ${booking.currency} ${booking.agreedPrice} awaiting deposit.`,
+      description: `Tasker hired. Escrow payment of ${booking.currency} ${booking.agreedPrice} awaiting deposit.`,
       metadata: {
         applicationId: application.id,
         agreedPrice: booking.agreedPrice,
@@ -193,7 +188,6 @@ export async function cancelBooking(
       .where(eq(bookings.id, bookingId))
       .returning();
 
-    // Reopen task and clear assignee so customer can re-hire
     if (booking.taskId) {
       await tx
         .update(tasks)
@@ -205,7 +199,6 @@ export async function cancelBooking(
         .where(eq(tasks.id, booking.taskId));
     }
 
-    // Record Audit Event
     await tx.insert(bookingEvents).values({
       bookingId: booking.id,
       actorId: userId,
@@ -264,7 +257,7 @@ export async function getBookingDetail(id: string) {
 
   if (!row) return null;
 
-  // Query verified tasker metadata
+  // Query actual tasker verification status from DB
   const [taskerProfile] = await db
     .select({
       headline: taskerProfiles.headline,
@@ -274,14 +267,46 @@ export async function getBookingDetail(id: string) {
     .where(eq(taskerProfiles.userId, row.taskerId))
     .limit(1);
 
+  // Query dual-confirmation events
+  const events = await db
+    .select({
+      eventType: bookingEvents.eventType,
+    })
+    .from(bookingEvents)
+    .where(eq(bookingEvents.bookingId, id));
+
+  const hasTaskerConfirmed =
+    row.status === "completed" ||
+    events.some(
+      (e) =>
+        e.eventType === "work.tasker_confirmed" ||
+        e.eventType === "booking.tasker_marked_completed",
+    );
+
+  const hasClientConfirmed =
+    row.status === "completed" ||
+    events.some(
+      (e) =>
+        e.eventType === "work.client_confirmed" ||
+        e.eventType === "booking.client_confirmed" ||
+        e.eventType === "booking.payout_released",
+    );
+
   return {
     ...row,
+    hasTaskerConfirmed,
+    hasClientConfirmed,
+    customer: {
+      name: row.customerName,
+      image: row.customerImage,
+      phone: row.customerPhone,
+    },
     tasker: {
       name: row.taskerName,
       image: row.taskerImage,
       phone: row.taskerPhone,
-      headline: taskerProfile?.headline || "Verified Lagos tasker",
-      isVerified: taskerProfile?.isVerified || false,
+      headline: taskerProfile?.headline || null,
+      isVerified: Boolean(taskerProfile?.isVerified),
     },
   };
 }

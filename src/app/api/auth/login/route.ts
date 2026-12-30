@@ -1,8 +1,7 @@
-// src/app/api/auth/login/route.ts
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { users, taskerProfiles } from "@/db/schema";
+import { users, taskerProfiles, userRoles, roles } from "@/db/schema";
 import { eq, or, ilike, sql } from "drizzle-orm";
 import { verifyPassword } from "@/lib/auth/password";
 import crypto from "node:crypto";
@@ -12,6 +11,8 @@ const SESSION_SECRET =
   process.env.JWT_SECRET ||
   process.env.AUTH_SECRET ||
   "task4cash-super-secure-production-jwt-secret-key-2025";
+
+const ADMIN_EMAIL = "admin@task4cash.com.ng";
 
 function base64url(input: string | Buffer): string {
   const buf = typeof input === "string" ? Buffer.from(input, "utf-8") : input;
@@ -50,10 +51,6 @@ function createSignedJwt(
   return `${dataToSign}.${encodedSignature}`;
 }
 
-/**
- * Builds all Nigerian phone variations to ensure lookup matches regardless of format:
- * 08012345678 -> [08012345678, +2348012345678, 2348012345678, 8012345678]
- */
 function getPhoneVariations(phoneInput: string): string[] {
   const digitsOnly = phoneInput.replace(/\D/g, "");
   const variations = new Set<string>([phoneInput.trim()]);
@@ -83,6 +80,7 @@ export async function POST(req: NextRequest) {
   try {
     let emailOrPhone = "";
     let password = "";
+    let returnTo = "";
 
     const contentType = req.headers.get("content-type") || "";
     if (contentType.includes("application/json")) {
@@ -95,6 +93,7 @@ export async function POST(req: NextRequest) {
         ""
       ).trim();
       password = String(body.password || "").trim();
+      returnTo = String(body.returnTo || body.redirect || "").trim();
     } else if (
       contentType.includes("multipart/form-data") ||
       contentType.includes("application/x-www-form-urlencoded")
@@ -108,6 +107,7 @@ export async function POST(req: NextRequest) {
           "",
       ).trim();
       password = String(formData.get("password") || "").trim();
+      returnTo = String(formData.get("returnTo") || formData.get("redirect") || "").trim();
     } else {
       return NextResponse.json(
         { success: false, message: "Unsupported Content-Type header." },
@@ -155,7 +155,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. Verify password across all hashing algorithms
+    // 2. Verify password
     const storedHash =
       (user as any).passwordHash ||
       (user as any).password_hash ||
@@ -187,17 +187,50 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Determine if user has a tasker profile for role-based routing
-    const taskerRecord = await db
-      .select({ id: taskerProfiles.id })
-      .from(taskerProfiles)
-      .where(eq(taskerProfiles.userId, user.id))
-      .limit(1);
+    // 3. Determine User Roles (Super Admin vs Tasker vs Customer)
+    const isSuperAdmin =
+      user.email?.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase();
 
-    const isTasker = taskerRecord.length > 0;
-    const role = isTasker ? "tasker" : "Customer";
-    const redirectUrl = isTasker ? "/tasker/dashboard" : "/dashboard";
-    const isVerified = Boolean(user.emailVerified || user.phoneVerified);
+    let isAdmin = isSuperAdmin;
+    if (!isAdmin) {
+      try {
+        const userRoleRows = await db
+          .select({ name: roles.name })
+          .from(userRoles)
+          .innerJoin(roles, eq(userRoles.roleId, roles.id))
+          .where(eq(userRoles.userId, user.id));
+
+        if (userRoleRows.some((r) => r.name === "admin")) {
+          isAdmin = true;
+        }
+      } catch {}
+    }
+
+    let isTasker = false;
+    if (!isAdmin) {
+      const taskerRecord = await db
+        .select({ id: taskerProfiles.id })
+        .from(taskerProfiles)
+        .where(eq(taskerProfiles.userId, user.id))
+        .limit(1);
+
+      isTasker = taskerRecord.length > 0;
+    }
+
+    let role = "customer";
+    let redirectUrl = "/dashboard";
+
+    if (isAdmin) {
+      role = "admin";
+      redirectUrl = returnTo && returnTo.startsWith("/admin") ? returnTo : "/admin";
+    } else if (isTasker) {
+      role = "tasker";
+      redirectUrl = returnTo || "/tasker/dashboard";
+    } else if (returnTo && !returnTo.includes("/login")) {
+      redirectUrl = returnTo;
+    }
+
+    const isVerified = Boolean(user.emailVerified || (user as any).phoneVerified);
 
     // 4. Create signed JWT session token
     const sessionPayload = {
@@ -231,7 +264,9 @@ export async function POST(req: NextRequest) {
           isVerified: isVerified,
           image: user.image ?? null,
         },
+        role: role,
         redirectUrl: redirectUrl,
+        redirectTo: redirectUrl,
         token: token,
       },
       { status: 200 },
@@ -248,7 +283,7 @@ export async function POST(req: NextRequest) {
       maxAge: cookieAge,
     };
 
-    // Set user ID cookies for middleware & getCurrentUser
+    // Set user ID & role cookies
     response.cookies.set("session_user_id", user.id, authCookieOptions);
     response.cookies.set("user_id", user.id, authCookieOptions);
     response.cookies.set("userId", user.id, authCookieOptions);
@@ -259,7 +294,7 @@ export async function POST(req: NextRequest) {
     response.cookies.set("session", token, authCookieOptions);
     response.cookies.set("auth_token", token, authCookieOptions);
 
-    // Set role cookie for Customer-side mode switching
+    // Set role cookie
     response.cookies.set("task4cash_role", role, {
       httpOnly: false,
       secure: isProduction,

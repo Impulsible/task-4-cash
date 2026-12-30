@@ -1,4 +1,5 @@
-﻿'use server';
+﻿// src/modules/tasks/actions.ts
+'use server';
 
 import { revalidatePath, updateTag } from 'next/cache';
 import { getCurrentUser } from '@/lib/auth/session';
@@ -11,6 +12,7 @@ import {
   deleteTask,
   deleteDraft,
 } from './service';
+import { validatePreEscrowContent } from '@/lib/security/anti-circumvention';
 
 export async function createTaskAction(prevState: unknown, formData: FormData) {
   try {
@@ -23,6 +25,19 @@ export async function createTaskAction(prevState: unknown, formData: FormData) {
     formData.forEach((value, key) => {
       rawData[key] = value;
     });
+
+    // 🛡️ ANTI-CIRCUMVENTION: Prevent phone/WhatsApp/email in task posts
+    const title = typeof rawData.title === 'string' ? rawData.title : '';
+    const description = typeof rawData.description === 'string' ? rawData.description : '';
+    const location = typeof rawData.location === 'string' ? rawData.location : '';
+
+    const contentCheck = validatePreEscrowContent(title, description, location);
+    if (!contentCheck.isClean) {
+      return {
+        success: false,
+        error: contentCheck.errorMessage,
+      };
+    }
 
     // Parse image URLs if supplied
     const rawMedia = rawData.mediaUrls;
@@ -73,6 +88,19 @@ export async function updateTaskAction(taskId: string, prevState: unknown, formD
     formData.forEach((value, key) => {
       rawData[key] = value;
     });
+
+    // 🛡️ ANTI-CIRCUMVENTION: Prevent phone/WhatsApp/email in task updates
+    const title = typeof rawData.title === 'string' ? rawData.title : '';
+    const description = typeof rawData.description === 'string' ? rawData.description : '';
+    const location = typeof rawData.location === 'string' ? rawData.location : '';
+
+    const contentCheck = validatePreEscrowContent(title, description, location);
+    if (!contentCheck.isClean) {
+      return {
+        success: false,
+        error: contentCheck.errorMessage,
+      };
+    }
 
     const rawMedia = rawData.mediaUrls;
     if (typeof rawMedia === 'string' && rawMedia.trim().length > 0) {

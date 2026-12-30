@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { revalidateTag } from "next/cache";
 import { db } from "@/db";
-import { users, profiles, taskerProfiles } from "@/db/schema";
+import { users, profiles, taskerProfiles, userRoles, roles } from "@/db/schema";
 import { sql, ilike, or, eq } from "drizzle-orm";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
@@ -34,10 +34,6 @@ const ALL_AUTH_COOKIES = [
   "__Host-authjs.csrf-token",
 ];
 
-/**
- * Universal Next.js 16 Safe Revalidation Helper
- * Compatible with Next.js 16 (requires profile parameter) and Next.js 15.
- */
 function safeRevalidateTag(tag: string): void {
   try {
     (revalidateTag as any)(tag, "default");
@@ -91,12 +87,13 @@ export interface ActionResult {
   error?: string;
   message?: string;
   redirectTo?: string;
+  role?: string;
   devVerificationUrl?: string;
   devResetUrl?: string;
 }
 
 /**
- * 1. Log In Action
+ * 1. Log In Action (With Super Admin & Tasker Detection)
  */
 export async function loginAction(formData: FormData): Promise<ActionResult> {
   const email = (
@@ -157,7 +154,27 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
       };
     }
 
-    // Determine user role by checking both taskerProfiles and profiles tables
+    // A. Check if User is Super Admin
+    const isSuperAdminEmail =
+      user.email?.toLowerCase() === "admin@task4cash.com.ng";
+
+    let hasAdminRole = isSuperAdminEmail || (user as any).role === "admin";
+
+    if (!hasAdminRole) {
+      try {
+        const adminRoleRows = await db
+          .select({ name: roles.name })
+          .from(userRoles)
+          .innerJoin(roles, eq(userRoles.roleId, roles.id))
+          .where(eq(userRoles.userId, user.id));
+
+        if (adminRoleRows.some((r) => r.name === "admin")) {
+          hasAdminRole = true;
+        }
+      } catch {}
+    }
+
+    // B. Check if User is a Tasker
     const [taskerProfileRow] = await db
       .select({ id: taskerProfiles.id })
       .from(taskerProfiles)
@@ -171,15 +188,24 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
       .limit(1);
 
     const isTasker = Boolean(taskerProfileRow || userProfileRow?.isTasker);
-    const role = isTasker ? "tasker" : "customer";
 
-    // Determine target destination
-    let finalRedirect = isTasker ? "/tasker/dashboard" : "/dashboard";
+    // C. Assign Final Role & Route Destination
+    let role = "customer";
+    let finalRedirect = "/dashboard";
+
+    if (hasAdminRole) {
+      role = "admin";
+      finalRedirect = "/admin";
+    } else if (isTasker) {
+      role = "tasker";
+      finalRedirect = "/tasker/dashboard";
+    }
+
     if (explicitRedirect && !explicitRedirect.includes("/login")) {
       finalRedirect = explicitRedirect;
     }
 
-    // Set secure authentication cookies
+    // D. Set secure authentication cookies
     const cookieStore = await cookies();
     const isProduction = process.env.NODE_ENV === "production";
     const cookieOptions = {
@@ -205,7 +231,7 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
       maxAge: 60 * 60 * 24 * 7,
     });
 
-    return { success: true, redirectTo: finalRedirect };
+    return { success: true, redirectTo: finalRedirect, role };
   } catch (err: unknown) {
     console.error("[Auth Login Database Error]:", err);
     return {
@@ -216,7 +242,7 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
 }
 
 /**
- * 2. Register Action (Automatically picks up tasker registration)
+ * 2. Register Action
  */
 export async function registerAction(
   formData: FormData,
@@ -281,7 +307,6 @@ export async function registerAction(
     const passwordHash = hashWithScrypt(password);
     const userId = crypto.randomUUID();
 
-    // 1. Insert into users table
     const [newUser] = await db
       .insert(users)
       .values({
@@ -296,7 +321,6 @@ export async function registerAction(
 
     const finalUserId = newUser?.id || userId;
 
-    // 2. Automatically create main user profile
     try {
       await db.insert(profiles).values({
         userId: finalUserId,
@@ -315,23 +339,21 @@ export async function registerAction(
       console.warn("[Auth Register Profile Warning]:", profileErr);
     }
 
-    // 3. If registered as tasker, create the taskerProfile record (awaiting NIN verification)
     if (isTasker) {
       try {
         await db.insert(taskerProfiles).values({
           id: crypto.randomUUID(),
           userId: finalUserId,
-          headline: `${name} (Verified tasker Pro)`,
-          bio: "tasker on Task 4 Cash awaiting final NIN / BVN document verification.",
+          headline: `${name} (Verified Tasker Pro)`,
+          bio: "Tasker on Task 4 Cash awaiting final NIN / BVN document verification.",
           hourlyRate: 15000,
           currency: "NGN",
           isAvailable: true,
-          isVerified: false, // Remains unverified until NIN/BVN approved
+          isVerified: false,
           badgeLevel: "starter",
           yearsExperience: 1,
         } as any);
 
-        // Invalidate Next.js 16 cache tags using the safe helper
         safeRevalidateTag("taskers");
         safeRevalidateTag("profiles");
       } catch (taskerErr) {
@@ -339,7 +361,6 @@ export async function registerAction(
       }
     }
 
-    // 4. Set Session Cookies
     const cookieStore = await cookies();
     const isProduction = process.env.NODE_ENV === "production";
     const cookieOptions = {
@@ -376,7 +397,7 @@ export async function registerAction(
 }
 
 /**
- * 3. Log Out Action (Purges all session cookies completely)
+ * 3. Log Out Action
  */
 export async function logoutAction(): Promise<void> {
   const cookieStore = await cookies();
@@ -396,9 +417,7 @@ export async function logoutAction(): Promise<void> {
         expires: new Date(0),
         httpOnly: false,
       });
-    } catch {
-      // Continue clearing remaining cookies
-    }
+    } catch {}
   }
 
   redirect("/login");

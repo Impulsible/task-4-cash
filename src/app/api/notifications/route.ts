@@ -1,8 +1,9 @@
+// src/app/api/notifications/route.ts
 import { NextResponse } from "next/server";
 import { connection } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/db";
-import { tasks, applications, users } from "@/db/schema";
+import { notifications as notifTable, tasks, applications, users } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 
 interface ExtendedUser {
@@ -27,17 +28,42 @@ function isNextInternalError(error: unknown): boolean {
 
 export async function GET() {
   try {
-    // Declares dynamic request-time execution in Next.js 16 with cacheComponents
     await connection();
 
     const user = await getCurrentUser();
-    if (!user) {
+    if (!user || !user.id) {
       return NextResponse.json({ notifications: [] }, { status: 200 });
     }
 
-    const notifications = [];
+    const resultList = [];
 
-    // 1. If user is a Customer: Fetch recent applications received on their tasks
+    // 1. Direct user notifications from notifications table
+    const dbNotifs = await db
+      .select()
+      .from(notifTable)
+      .where(eq(notifTable.userId, user.id))
+      .orderBy(desc(notifTable.createdAt))
+      .limit(25);
+
+    for (const r of dbNotifs) {
+      const rawData = (r.data || {}) as Record<string, unknown>;
+      resultList.push({
+        id: String(r.id),
+        title: r.title,
+        message: r.body,
+        timestamp: r.createdAt
+          ? new Date(r.createdAt).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "Recently",
+        link: typeof rawData.link === "string" ? rawData.link : "/notifications",
+        read: Boolean(r.isRead),
+        type: r.type,
+      });
+    }
+
+    // 2. If Customer: Fetch recent applications received on their tasks if not already stored
     const customerTasks = await db
       .select({
         id: tasks.id,
@@ -63,68 +89,28 @@ export async function GET() {
           .limit(3);
 
         for (const q of quotesOnTask) {
-          notifications.push({
-            id: `quote-${q.applicationId}`,
-            title: `New Offer on "${t.title}"`,
-            message: `${q.taskerName || "A tasker"} submitted a quote of ₦${Number(q.price).toLocaleString()} for your task.`,
-            timestamp: q.createdAt
-              ? new Date(q.createdAt).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
-              : "Recently",
-            link: `/tasks/${t.id}`,
-            read: false,
-            type: "quote_received" as const,
-          });
+          const exists = resultList.some((n) => n.id.includes(q.applicationId));
+          if (!exists) {
+            resultList.push({
+              id: `quote-${q.applicationId}`,
+              title: `New Offer on "${t.title}"`,
+              message: `${q.taskerName || "A Tasker"} submitted a quote of ₦${Number(q.price).toLocaleString()} for your task.`,
+              timestamp: q.createdAt
+                ? new Date(q.createdAt).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })
+                : "Recently",
+              link: `/tasks/${t.id}`,
+              read: false,
+              type: "quote_received" as const,
+            });
+          }
         }
       }
     }
 
-    // 2. If user is a Tasker: Fetch their submitted applications and statuses
-    const extendedUser = user as typeof user & ExtendedUser;
-    const userRole = extendedUser.role;
-    const isTasker = extendedUser.isTasker;
-
-    if (userRole === "tasker" || isTasker) {
-      const taskerQuotes = await db
-        .select({
-          applicationId: applications.id,
-          price: applications.proposedPrice,
-          status: applications.status,
-          createdAt: applications.createdAt,
-          taskTitle: tasks.title,
-          taskId: tasks.id,
-        })
-        .from(applications)
-        .leftJoin(tasks, eq(applications.taskId, tasks.id))
-        .where(eq(applications.taskerId, user.id))
-        .orderBy(desc(applications.createdAt))
-        .limit(4);
-
-      for (const tq of taskerQuotes) {
-        notifications.push({
-          id: `tasker-quote-${tq.applicationId}`,
-          title: `Quote ${tq.status === "accepted" ? "Accepted!" : "Submitted"}`,
-          message: `Your quote of ₦${Number(tq.price).toLocaleString()} for "${tq.taskTitle || "Task"}" is ${
-            tq.status === "accepted"
-              ? "accepted! Customer hired you."
-              : "currently under customer review."
-          }`,
-          timestamp: tq.createdAt
-            ? new Date(tq.createdAt).toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-            : "Recently",
-          link: `/my-applications`,
-          read: tq.status !== "accepted",
-          type: "quote_status" as const,
-        });
-      }
-    }
-
-    return NextResponse.json({ notifications }, { status: 200 });
+    return NextResponse.json({ notifications: resultList }, { status: 200 });
   } catch (error) {
     if (isNextInternalError(error)) {
       throw error;

@@ -1,4 +1,3 @@
-// src/modules/profile/actions.ts
 "use server";
 
 import { getCurrentUser } from "@/lib/auth/session";
@@ -6,6 +5,7 @@ import { db } from "@/db";
 import { users, profiles, taskerProfiles } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { validatePreEscrowContent } from "@/lib/security/anti-circumvention";
 
 export type PortfolioMediaType = "image" | "video" | "document";
 
@@ -67,7 +67,7 @@ function inferMediaType(
 }
 
 /**
- * Updates basic profile and tasker profile details.
+ * Updates basic profile and tasker profile details with anti-circumvention gating.
  * Preserves verification status (does not reset isVerified to false on edit).
  */
 export async function updateBasicProfileAction(
@@ -79,6 +79,22 @@ export async function updateBasicProfileAction(
   }
 
   const userId = user.id;
+
+  // ANTI-CIRCUMVENTION VALIDATION
+  const contentValidation = validatePreEscrowContent(
+    formData.name,
+    formData.headline,
+    formData.bio,
+  );
+  if (!contentValidation.isValid) {
+    return {
+      success: false,
+      error:
+        contentValidation.errorMessage ||
+        "Direct contact details (phone, email, social handles) are not permitted on public profiles.",
+    };
+  }
+
   const numericRate =
     typeof formData.hourlyRate === "number"
       ? formData.hourlyRate
@@ -177,7 +193,7 @@ export async function updateBasicProfileAction(
 }
 
 /**
- * Updates tasker skills list with deduplication and sanitization.
+ * Updates tasker skills list with deduplication, sanitization, and contact validation.
  */
 export async function updateSkillsAction(skills: string[]) {
   const user = await getCurrentUser();
@@ -195,6 +211,17 @@ export async function updateSkillsAction(skills: string[]) {
           .filter(Boolean),
       ),
     );
+
+    // Validate that skills do not contain disguised contact numbers
+    for (const skill of cleanedSkills) {
+      const check = validatePreEscrowContent(skill);
+      if (!check.isValid) {
+        return {
+          success: false,
+          error: "Skills cannot contain contact details or external links.",
+        };
+      }
+    }
 
     // 1. Upsert skills in profiles
     const [existing] = await db
@@ -250,7 +277,7 @@ export async function updateSkillsAction(skills: string[]) {
 }
 
 /**
- * Saves multi-media portfolio items (photos, videos, project docs)
+ * Saves multi-media portfolio items (photos, videos, project docs) with anti-circumvention protection.
  */
 export async function updatePortfolioAction(portfolio: PortfolioInputItem[]) {
   const user = await getCurrentUser();
@@ -260,7 +287,24 @@ export async function updatePortfolioAction(portfolio: PortfolioInputItem[]) {
 
   const userId = user.id;
 
-  // Sanitize and structure each portfolio item
+  // Sanitize and validate each portfolio item against circumvention
+  for (const item of portfolio) {
+    const check = validatePreEscrowContent(
+      item.title || "",
+      item.description || "",
+      item.url || "",
+      item.attachmentUrl || "",
+    );
+    if (!check.isValid) {
+      return {
+        success: false,
+        error:
+          check.errorMessage ||
+          "Portfolio items cannot contain direct phone numbers, email addresses, or off-platform payment links.",
+      };
+    }
+  }
+
   const formattedPortfolio = portfolio
     .filter(
       (item) =>

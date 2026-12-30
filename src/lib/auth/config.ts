@@ -31,16 +31,37 @@ export const authConfig: NextAuthConfig = {
           .innerJoin(roles, eq(userRoles.roleId, roles.id))
           .where(eq(userRoles.userId, user.id as string));
 
-        token.roles = userRoleRows.map((r) => r.roleName);
+        const roleNames = userRoleRows.map((r) => r.roleName);
+
+        // Guarantee 'admin' role if matching the official admin email
+        if (
+          user.email?.toLowerCase() === 'admin@task4cash.com.ng' &&
+          !roleNames.includes('admin')
+        ) {
+          roleNames.push('admin');
+        }
+
+        token.roles = roleNames;
+        token.role = roleNames.includes('admin')
+          ? 'admin'
+          : roleNames[0] || 'customer';
       }
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.id as string;
-        (session.user as any).roles = token.roles ?? [];
+        (session.user as any).roles = (token.roles as string[]) ?? [];
+        (session.user as any).role =
+          (token.role as string) ??
+          ((token.roles as string[])?.includes('admin') ? 'admin' : 'customer');
       }
       return session;
+    },
+    async redirect({ url, baseUrl }) {
+      if (url.startsWith('/')) return `${baseUrl}${url}`;
+      if (new URL(url).origin === baseUrl) return url;
+      return baseUrl;
     },
   },
   providers: [
@@ -59,7 +80,7 @@ export const authConfig: NextAuthConfig = {
         const [user] = await db
           .select()
           .from(users)
-          .where(eq(users.email, email.toLowerCase()))
+          .where(eq(users.email, email.toLowerCase().trim()))
           .limit(1);
 
         if (!user || !user.passwordHash) return null;

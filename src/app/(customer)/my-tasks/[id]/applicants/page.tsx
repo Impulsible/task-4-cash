@@ -27,6 +27,7 @@ import {
   CheckCircle2,
   Lock,
 } from "lucide-react";
+import { maskMessageContent } from "@/lib/security/anti-circumvention";
 
 interface ApplicantsPageProps {
   params: Promise<{ id: string }>;
@@ -88,14 +89,21 @@ async function ApplicantsContent({
     redirect("/dashboard");
   }
 
-  // Check if booking exists for agreed contract price
+  // Check if booking exists and determine if escrow has been securely funded
   const [booking] = await db
     .select()
     .from(bookings)
     .where(eq(bookings.taskId, taskId))
     .limit(1);
 
-  // 1. Fetch real applicant data joining users, profiles, and taskerProfiles
+  const isEscrowFunded = Boolean(
+    booking &&
+    ["confirmed", "in_progress", "completed"].includes(
+      String(booking.status).toLowerCase(),
+    ),
+  );
+
+  // 1. Fetch real applicant data with revision count and rejection reason
   const rawApplicants = await db
     .select({
       id: applications.id,
@@ -106,6 +114,8 @@ async function ApplicantsContent({
       proposal: applications.proposal,
       estimatedDuration: applications.estimatedDuration,
       status: applications.status,
+      revisionCount: sql<number>`coalesce(applications.revision_count, 0)`,
+      rejectionReason: sql<string | null>`applications.rejection_reason`,
       createdAt: applications.createdAt,
       taskerName: sql<string>`coalesce(${users.name}, 'Tasker')`,
       taskerAvatar: users.image,
@@ -127,38 +137,67 @@ async function ApplicantsContent({
     .where(eq(applications.taskId, taskId))
     .orderBy(desc(applications.createdAt));
 
-  // 2. Map dynamically without hardcoded ratings or fake flags
-  const applicants: ApplicantData[] = rawApplicants.map((app) => ({
-    id: app.id,
-    taskId: app.taskId,
-    taskerId: app.taskerId,
-    taskerName: app.taskerName || "Tasker",
-    taskerImage: app.taskerAvatar,
-    proposedPrice: Number(app.proposedPrice) || 0,
-    currency: app.currency || "NGN",
-    proposal: app.proposal,
-    estimatedDuration: app.estimatedDuration,
-    status: app.status as ApplicantData["status"],
-    createdAt: app.createdAt,
-    tasker: {
-      userId: app.taskerId,
-      name: app.taskerName || "Tasker",
-      avatarUrl: app.taskerAvatar,
-      city: app.taskerCity,
-      state: app.taskerState || "Lagos",
-      lga: app.taskerCity,
-      bio: app.taskerBio,
-      headline: app.headline,
-      hourlyRate: app.hourlyRate ? Number(app.hourlyRate) : null,
-      averageRating:
-        app.averageRating != null ? Number(app.averageRating) : null,
-      totalReviews: app.totalReviews != null ? Number(app.totalReviews) : 0,
-      completedTasksCount:
-        app.completedTasksCount != null ? Number(app.completedTasksCount) : 0,
-      isVerified: Boolean(app.isVerified),
-      skills: app.skills || [],
-    },
-  }));
+  // 2. Map dynamically and sanitize proposal texts / bios against contact leakage
+  const applicants: (ApplicantData & {
+    revisionCount?: number;
+    rejectionReason?: string | null;
+  })[] = rawApplicants.map((app) => {
+    const isThisAppAccepted =
+      app.status === "accepted" &&
+      booking &&
+      booking.taskerId === app.taskerId &&
+      isEscrowFunded;
+
+    // 🛡️ ANTI-CIRCUMVENTION: Mask contact info until Escrow is funded
+    const sanitizedProposal = maskMessageContent(
+      app.proposal || "",
+      isThisAppAccepted,
+    ).cleanContent;
+
+    const sanitizedBio = maskMessageContent(
+      app.taskerBio || "",
+      isThisAppAccepted,
+    ).cleanContent;
+
+    const sanitizedHeadline = maskMessageContent(
+      app.headline || "",
+      isThisAppAccepted,
+    ).cleanContent;
+
+    return {
+      id: app.id,
+      taskId: app.taskId,
+      taskerId: app.taskerId,
+      taskerName: app.taskerName || "Tasker",
+      taskerImage: app.taskerAvatar,
+      proposedPrice: Number(app.proposedPrice) || 0,
+      currency: app.currency || "NGN",
+      proposal: sanitizedProposal,
+      estimatedDuration: app.estimatedDuration,
+      status: app.status as ApplicantData["status"],
+      revisionCount: Number(app.revisionCount || 0),
+      rejectionReason: app.rejectionReason,
+      createdAt: app.createdAt,
+      tasker: {
+        userId: app.taskerId,
+        name: app.taskerName || "Tasker",
+        avatarUrl: app.taskerAvatar,
+        city: app.taskerCity,
+        state: app.taskerState || "Lagos",
+        lga: app.taskerCity,
+        bio: sanitizedBio,
+        headline: sanitizedHeadline,
+        hourlyRate: app.hourlyRate ? Number(app.hourlyRate) : null,
+        averageRating:
+          app.averageRating != null ? Number(app.averageRating) : null,
+        totalReviews: app.totalReviews != null ? Number(app.totalReviews) : 0,
+        completedTasksCount:
+          app.completedTasksCount != null ? Number(app.completedTasksCount) : 0,
+        isVerified: Boolean(app.isVerified),
+        skills: app.skills || [],
+      },
+    };
+  });
 
   const acceptedApplicant = applicants.find((a) => {
     const st = a.status?.toLowerCase();
@@ -192,11 +231,11 @@ async function ApplicantsContent({
 
   const hasAgreedPrice = Boolean(
     agreedPrice !== null &&
-      agreedPrice > 0 &&
-      (isAssigned || acceptedApplicant || booking),
+    agreedPrice > 0 &&
+    (isAssigned || acceptedApplicant || booking),
   );
 
-  const ESCROW_FEE_RATE = 0.10;
+  const ESCROW_FEE_RATE = 0.1;
   const escrowFee: number =
     agreedPrice !== null ? Math.round(agreedPrice * ESCROW_FEE_RATE) : 0;
   const netPayout: number =
@@ -263,7 +302,8 @@ async function ApplicantsContent({
                   ₦{agreedPrice.toLocaleString()}
                 </p>
                 <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 font-medium">
-                  10% Escrow Fee: ₦{escrowFee.toLocaleString()} | Tasker Net: ₦{netPayout.toLocaleString()}
+                  10% Escrow Fee: ₦{escrowFee.toLocaleString()} | Tasker Net: ₦
+                  {netPayout.toLocaleString()}
                 </p>
               </div>
             ) : (
@@ -322,9 +362,10 @@ async function ApplicantsContent({
           <span className="font-semibold text-emerald-700 dark:text-emerald-300">
             10% Escrow Protection Guarantee:
           </span>{" "}
-          When you accept a quote, your payment is secured in escrow. A 10% platform
-          escrow fee is deducted, and 90% net take-home payout is released to the tasker
-          only after you inspect and approve the completed task.
+          When you accept a quote, your payment is secured in escrow. A 10%
+          platform escrow fee is deducted, and 90% net take-home payout is
+          released to the tasker only after you inspect and approve the
+          completed task.
         </div>
       </div>
 

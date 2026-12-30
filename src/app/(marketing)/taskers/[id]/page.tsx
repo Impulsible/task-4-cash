@@ -6,8 +6,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { connection } from "next/server";
 import { db } from "@/db";
-import { users, profiles, taskerProfiles, reviews } from "@/db/schema";
-import { eq, desc } from "drizzle-orm";
+import { users, profiles, taskerProfiles, reviews, bookings, tasks } from "@/db/schema";
+import { eq, or, and, desc, inArray, sql } from "drizzle-orm";
 import {
   ShieldCheck,
   ShieldAlert,
@@ -21,8 +21,10 @@ import {
   PlusCircle,
   ChevronRight,
   Calendar,
+  PhoneCall,
 } from "lucide-react";
 import { TaskerShareButton } from "@/components/shared/tasker-share-button";
+import { maskContactInfo as maskMessageContent } from "@/lib/security/anti-circumvention";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,6 +60,30 @@ function parseSkills(skills: unknown): string[] {
   return [];
 }
 
+/**
+ * Validates that an external proof URL is not a disguised WhatsApp, Telegram, Instagram, or Snapchat link
+ */
+function isSafeExternalProofUrl(url?: string): boolean {
+  if (!url) return false;
+  const lower = url.toLowerCase().trim();
+  if (
+    lower.startsWith("tel:") ||
+    lower.startsWith("mailto:") ||
+    lower.startsWith("whatsapp:") ||
+    lower.includes("wa.me") ||
+    lower.includes("whatsapp.com") ||
+    lower.includes("t.me") ||
+    lower.includes("telegram.me") ||
+    lower.includes("instagram.com") ||
+    lower.includes("snapchat.com") ||
+    lower.includes("snap.com") ||
+    lower.includes("facebook.com")
+  ) {
+    return false;
+  }
+  return lower.startsWith("http://") || lower.startsWith("https://");
+}
+
 async function getTaskerProfile(id: string) {
   if (!id || !UUID_REGEX.test(id)) {
     return null;
@@ -67,6 +93,7 @@ async function getTaskerProfile(id: string) {
     const [row] = await db
       .select({
         userId: users.id,
+        taskerProfileId: taskerProfiles.id,
         name: users.name,
         image: users.image,
         createdAt: users.createdAt,
@@ -75,8 +102,6 @@ async function getTaskerProfile(id: string) {
         state: profiles.state,
         skills: profiles.skills,
         portfolio: profiles.portfolio,
-        averageRating: profiles.averageRating,
-        totalReviews: profiles.totalReviews,
         completedTasksCount: profiles.completedTasksCount,
         headline: taskerProfiles.headline,
         hourlyRate: taskerProfiles.hourlyRate,
@@ -88,7 +113,7 @@ async function getTaskerProfile(id: string) {
       .from(users)
       .leftJoin(profiles, eq(users.id, profiles.userId))
       .leftJoin(taskerProfiles, eq(users.id, taskerProfiles.userId))
-      .where(eq(users.id, id))
+      .where(or(eq(users.id, id), eq(taskerProfiles.id, id)))
       .limit(1);
 
     return row ?? null;
@@ -98,10 +123,120 @@ async function getTaskerProfile(id: string) {
   }
 }
 
-async function getTaskerReviews(id: string) {
-  if (!id || !UUID_REGEX.test(id)) {
+/**
+ * Computes live completed tasks across funded bookings, assigned tasks, and verified reviews
+ */
+async function getTaskerCompletedTasksCount(
+  targetIds: string[],
+  fallbackProfileCount: number = 0,
+): Promise<number> {
+  const validIds = targetIds.filter((tid) => Boolean(tid && UUID_REGEX.test(tid)));
+  if (validIds.length === 0) return Number(fallbackProfileCount) || 0;
+
+  let liveBookingsCount = 0;
+  let liveTasksCount = 0;
+  let reviewCount = 0;
+
+  // 1. Check funded & active/completed bookings
+  try {
+    const [bookingRow] = await db
+      .select({
+        count: sql<number>`COUNT(DISTINCT ${bookings.id})::int`,
+      })
+      .from(bookings)
+      .where(
+        and(
+          inArray(bookings.taskerId, validIds),
+          or(
+            eq(bookings.status, "confirmed"),
+            eq(bookings.status, "in_progress"),
+            eq(bookings.status, "submitted"),
+            eq(bookings.status, "completed"),
+          ),
+        ),
+      );
+    liveBookingsCount = Number(bookingRow?.count) || 0;
+  } catch {
+    // Graceful fallback
+  }
+
+  // 2. Check tasks table for assigned & completed tasks
+  try {
+    const [taskRow] = await db
+      .select({
+        count: sql<number>`COUNT(DISTINCT ${tasks.id})::int`,
+      })
+      .from(tasks)
+      .where(
+        and(
+          inArray(tasks.assignedToId, validIds),
+          or(
+            eq(tasks.status, "completed"),
+            eq(tasks.status, "closed"),
+            eq(tasks.status, "in_progress"),
+            eq(tasks.status, "assigned"),
+          ),
+        ),
+      );
+    liveTasksCount = Number(taskRow?.count) || 0;
+  } catch {
+    // Graceful fallback
+  }
+
+  // 3. Every verified review represents at least 1 completed task
+  try {
+    const [revRow] = await db
+      .select({
+        count: sql<number>`COUNT(DISTINCT ${reviews.id})::int`,
+      })
+      .from(reviews)
+      .where(inArray(reviews.targetId, validIds));
+    reviewCount = Number(revRow?.count) || 0;
+  } catch {
+    // Graceful fallback
+  }
+
+  return Math.max(
+    Number(fallbackProfileCount) || 0,
+    liveBookingsCount,
+    liveTasksCount,
+    reviewCount,
+  );
+}
+
+async function getTaskerRatingStats(targetIds: string[]) {
+  const validIds = targetIds.filter((tid) => Boolean(tid && UUID_REGEX.test(tid)));
+  if (validIds.length === 0) return { avgRating: 0, totalReviews: 0 };
+
+  try {
+    const [stats] = await db
+      .select({
+        avgRating: sql<number>`COALESCE(AVG(${reviews.rating})::numeric(2,1), 0.0)::float`,
+        totalReviews: sql<number>`COUNT(${reviews.id})::int`,
+      })
+      .from(reviews)
+      .where(inArray(reviews.targetId, validIds));
+
+    return {
+      avgRating: Number(stats?.avgRating) || 0,
+      totalReviews: Number(stats?.totalReviews) || 0,
+    };
+  } catch (err) {
+    console.warn("Could not aggregate tasker reviews:", err);
+    return { avgRating: 0, totalReviews: 0 };
+  }
+}
+
+async function getTaskerReviews(targetIds: string[]) {
+  const validIds = targetIds.filter((tid) => Boolean(tid && UUID_REGEX.test(tid)));
+  if (validIds.length === 0) {
     return [];
   }
+
+  const reviewerCol =
+    (reviews as unknown as { reviewerId?: typeof reviews.id }).reviewerId ??
+    (reviews as unknown as { authorId?: typeof reviews.id }).authorId ??
+    reviews.id;
 
   try {
     return await db
@@ -114,12 +249,12 @@ async function getTaskerReviews(id: string) {
         authorImage: users.image,
       })
       .from(reviews)
-      .leftJoin(users, eq(reviews.authorId, users.id))
-      .where(eq(reviews.targetId, id))
+      .leftJoin(users, eq(reviewerCol, users.id))
+      .where(inArray(reviews.targetId, validIds))
       .orderBy(desc(reviews.createdAt))
       .limit(10);
   } catch (err) {
-    console.error(`Error querying tasker reviews [${id}]:`, err);
+    console.error(`Error querying tasker reviews [${validIds.join(",")}]:`, err);
     return [];
   }
 }
@@ -136,28 +271,37 @@ export async function generateMetadata({
     return {
       title: "Tasker Profile | Task 4 Cash",
       description:
-        "Hire vetted local taskers with escrow protection on Task 4 Cash.",
+        "Hire vetted local taskers with escrow protection on Task 4 Cash Lagos.",
     };
   }
 
-  const displayName = row.name || "Tasker";
-  const headline =
-    row.headline || (row.isVerified ? "Verified Tasker on Task 4 Cash" : "Tasker on Task 4 Cash");
-  const completedText = row.completedTasksCount
-    ? `${row.completedTasksCount} jobs completed. `
+  const targetIds = [row.userId, row.taskerProfileId].filter(
+    (val): val is string => Boolean(val && UUID_REGEX.test(val)),
+  );
+  
+  const [stats, completedTasksCount] = await Promise.all([
+    getTaskerRatingStats(targetIds),
+    getTaskerCompletedTasksCount(targetIds, row.completedTasksCount || 0),
+  ]);
+
+  const rawName = row.name || "Tasker";
+  const rawHeadline = row.headline || "Verified Lagos Tasker";
+  const sanitizedHeadline = maskMessageContent(rawHeadline, false);
+  const completedText = completedTasksCount > 0
+    ? `${completedTasksCount} job${completedTasksCount === 1 ? "" : "s"} completed. `
     : "";
   const ratingText =
-    row.totalReviews && Number(row.totalReviews) > 0
-      ? `Rated ${Number(row.averageRating).toFixed(1)}/5 (${row.totalReviews} reviews). `
+    stats.totalReviews > 0
+      ? `Rated ${stats.avgRating.toFixed(1)}/5 (${stats.totalReviews} review${stats.totalReviews === 1 ? "" : "s"}). `
       : "";
 
   return {
-    title: `${displayName} — ${headline} | Task 4 Cash`,
-    description: `Hire ${displayName} in ${row.city || row.state || "Nigeria"}. ${completedText}${ratingText}100% Escrow Protected.`,
+    title: `${rawName} — ${sanitizedHeadline} | Task 4 Cash`,
+    description: `Hire ${rawName} in ${row.city || row.state || "Lagos, Nigeria"}. ${completedText}${ratingText}100% Escrow Protected.`,
     openGraph: {
-      title: `${displayName} — ${headline} | Task 4 Cash`,
-      description: `Hire ${displayName} on Task 4 Cash with secure escrow protection.`,
-      images: row.image ? [{ url: row.image, alt: displayName }] : [],
+      title: `${rawName} — ${sanitizedHeadline} | Task 4 Cash`,
+      description: `Hire ${rawName} on Task 4 Cash with secure escrow protection.`,
+      images: row.image ? [{ url: row.image, alt: rawName }] : [],
     },
   };
 }
@@ -168,11 +312,25 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
   const row = await getTaskerProfile(id);
   if (!row) notFound();
 
-  const recentReviews = await getTaskerReviews(id);
+  const targetIds = [row.userId, row.taskerProfileId].filter(
+    (val): val is string => Boolean(val && UUID_REGEX.test(val)),
+  );
+
+  const [recentReviews, stats, completedTasks] = await Promise.all([
+    getTaskerReviews(targetIds),
+    getTaskerRatingStats(targetIds),
+    getTaskerCompletedTasksCount(targetIds, row.completedTasksCount || 0),
+  ]);
 
   const displayName = row.name?.trim() || "Tasker";
   const avatarUrl = row.image || null;
   const isVerified = Boolean(row.isVerified);
+
+  // ANTI-CIRCUMVENTION: Mask any contact details in bio and headline
+  const sanitizedBio = row.bio ? maskMessageContent(row.bio, false) : "";
+  const sanitizedHeadline = row.headline
+    ? maskMessageContent(row.headline, false)
+    : "";
 
   const initials =
     displayName
@@ -183,15 +341,13 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
       .slice(0, 2)
       .toUpperCase() || "TK";
 
-  const totalReviewsCount = Number(row.totalReviews) || 0;
-  const hasRealReviews = totalReviewsCount > 0 && recentReviews.length > 0;
-  const numericRating = hasRealReviews ? Number(row.averageRating) || 0 : 0;
-  const completedTasks = Number(row.completedTasksCount) || 0;
+  const totalReviewsCount = stats.totalReviews;
+  const hasRealReviews = totalReviewsCount > 0 && stats.avgRating > 0;
+  const numericRating = hasRealReviews ? stats.avgRating : 0;
 
-  // Real criteria for Tasker Pro: Identity verified + >= 10 tasks + >= 4.8 rating
-  const isTaskerPro = isVerified && completedTasks >= 10 && numericRating >= 4.8;
+  const isTaskerPro =
+    isVerified && completedTasks >= 10 && numericRating >= 4.8;
 
-  // Honest experience & tier computation
   const experienceDisplay = (() => {
     if (row.yearsExperience && Number(row.yearsExperience) > 0) {
       const yrs = Number(row.yearsExperience);
@@ -205,7 +361,7 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
 
   const locationParts = [row.city?.trim(), row.state?.trim()].filter(Boolean);
   const locationLabel =
-    locationParts.length > 0 ? locationParts.join(", ") : "Nigeria";
+    locationParts.length > 0 ? locationParts.join(", ") : "Lagos, Nigeria";
 
   const skillList: string[] = parseSkills(row.skills);
   const portfolioList: PortfolioItem[] = Array.isArray(row.portfolio)
@@ -250,11 +406,10 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
                   )}
                 </div>
 
-                {/* Avatar Badge */}
                 {isVerified ? (
                   <span
                     title="NIN & BVN Verified by Admin"
-                    className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white ring-4 ring-white dark:ring-slate-900"
+                    className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#087F5B] text-white ring-4 ring-white dark:ring-slate-900"
                   >
                     <ShieldCheck className="h-3.5 w-3.5" />
                   </span>
@@ -274,10 +429,9 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
                     {displayName}
                   </h1>
 
-                  {/* Status Pill */}
                   {isVerified ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60">
-                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-[#087F5B] border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60">
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#087F5B]" />
                       <span>NIN &amp; BVN Verified</span>
                     </span>
                   ) : (
@@ -288,9 +442,9 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
                   )}
                 </div>
 
-                {row.headline && (
+                {sanitizedHeadline && (
                   <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">
-                    {row.headline}
+                    {sanitizedHeadline}
                   </p>
                 )}
 
@@ -311,9 +465,11 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
               </div>
             </div>
 
-            {/* Share Profile Button */}
             <div className="self-end sm:self-start">
-              <TaskerShareButton name={displayName} headline={row.headline} />
+              <TaskerShareButton
+                name={displayName}
+                headline={sanitizedHeadline}
+              />
             </div>
           </div>
 
@@ -349,7 +505,6 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
               </p>
             </div>
 
-            {/* Dynamically Computed Experience / Level */}
             <div className="text-center sm:text-left">
               <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Experience
@@ -363,34 +518,39 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
               <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Starting Rate
               </span>
-              <p className="mt-1 text-base font-black text-emerald-700 dark:text-emerald-400">
+              <p className="mt-1 text-base font-black text-[#087F5B] dark:text-emerald-400">
                 {formattedRate}
               </p>
             </div>
           </div>
 
-          {/* Trust Notice for Unverified Profiles */}
           {!isVerified && (
             <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
               <div className="flex items-start gap-3">
                 <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
                 <div className="text-xs text-amber-900 dark:text-amber-200">
-                  <span className="font-bold">Identity Verification in Progress: </span>
-                  This tasker&apos;s NIN/BVN documents are undergoing administrative review. Your booking is always protected under the 
-                  <strong className="text-emerald-700 dark:text-emerald-400"> Task 4 Cash Escrow Guarantee</strong>—funds are only released after you inspect and approve the job.
+                  <span className="font-bold">
+                    Identity Verification in Progress:{" "}
+                  </span>
+                  This tasker&apos;s NIN/BVN documents are undergoing
+                  administrative review. Your booking is always protected under
+                  the{" "}
+                  <strong className="text-[#087F5B] dark:text-emerald-400">
+                    Task 4 Cash 10% Escrow Guarantee
+                  </strong>{" "}
+                  —funds are held securely and released only after you inspect and approve the job.
                 </div>
               </div>
             </div>
           )}
 
-          {/* About / Bio */}
-          {row.bio ? (
+          {sanitizedBio ? (
             <div className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 About Tasker
               </h2>
               <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-                {row.bio}
+                {sanitizedBio}
               </p>
             </div>
           ) : (
@@ -404,7 +564,6 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
             </div>
           )}
 
-          {/* Trade Skills */}
           {skillList.length > 0 && (
             <div className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -416,7 +575,7 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
                     key={skill}
                     className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 border border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#087F5B]" />
                     <span>{skill}</span>
                   </span>
                 ))}
@@ -424,7 +583,6 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
             </div>
           )}
 
-          {/* Languages */}
           {languageList.length > 0 && (
             <div className="mt-6 border-t border-slate-100 pt-6 dark:border-slate-800">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -436,47 +594,59 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
             </div>
           )}
 
-          {/* Portfolio Projects */}
           {portfolioList.length > 0 && (
             <div className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 Portfolio &amp; Completed Projects
               </h2>
               <div className="mt-3 space-y-3">
-                {portfolioList.map((item, i) => (
-                  <div
-                    key={i}
-                    className="flex items-start justify-between rounded-2xl border border-slate-100 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40"
-                  >
-                    <div className="space-y-1">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                        {item.title || "Completed Job"}
-                      </h3>
-                      {item.description && (
-                        <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                          {item.description}
-                        </p>
+                {portfolioList.map((item, i) => {
+                  const safeProofLink = isSafeExternalProofUrl(item.url)
+                    ? item.url
+                    : null;
+                  const itemTitle = maskMessageContent(
+                    item.title || "Completed Job",
+                    false,
+                  );
+                  const itemDesc = item.description
+                    ? maskMessageContent(item.description, false)
+                    : null;
+
+                  return (
+                    <div
+                      key={i}
+                      className="flex items-start justify-between rounded-2xl border border-slate-100 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40"
+                    >
+                      <div className="space-y-1">
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                          {itemTitle}
+                        </h3>
+                        {itemDesc && (
+                          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                            {itemDesc}
+                          </p>
+                        )}
+                      </div>
+                      {safeProofLink && (
+                        <a
+                          href={safeProofLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-[#087F5B] hover:underline dark:text-emerald-400"
+                        >
+                          <span>View Proof</span>
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
                       )}
                     </div>
-                    {item.url && (
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-emerald-600 hover:underline dark:text-emerald-400"
-                      >
-                        <span>View Proof</span>
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
         </div>
 
-        {/* Customer Reviews Section */}
+        {/* Client Reviews Section with Client Avatar */}
         <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <div>
@@ -498,67 +668,85 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
             )}
           </div>
 
-          {hasRealReviews ? (
+          {hasRealReviews && recentReviews.length > 0 ? (
             <div className="mt-6 space-y-4 divide-y divide-slate-100 dark:divide-slate-800">
-              {recentReviews.map((r) => (
-                <div key={r.id} className="pt-4 first:pt-0 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
-                        {(r.authorName || "C").charAt(0).toUpperCase()}
-                      </div>
-                      <div>
-                        <p className="font-bold text-slate-900 dark:text-white">
-                          {r.authorName || "Verified Client"}
-                        </p>
-                        <div className="flex text-amber-400">
-                          {Array.from({ length: 5 }).map((_, idx) => (
-                            <Star
-                              key={idx}
-                              className={`h-3 w-3 ${
-                                idx < r.rating
-                                  ? "fill-amber-400 text-amber-400"
-                                  : "text-slate-200 dark:text-slate-700"
-                              }`}
+              {recentReviews.map((r) => {
+                const sanitizedComment = r.comment
+                  ? maskMessageContent(r.comment, false)
+                  : "";
+                const clientInitial = (r.authorName || "C").charAt(0).toUpperCase();
+
+                return (
+                  <div key={r.id} className="pt-4 first:pt-0 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2.5">
+                        <div className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-slate-100 text-xs font-bold text-slate-800 shadow-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                          {r.authorImage ? (
+                            <Image
+                              src={r.authorImage}
+                              alt={r.authorName || "Client"}
+                              width={32}
+                              height={32}
+                              className="h-full w-full object-cover"
                             />
-                          ))}
+                          ) : (
+                            <span>{clientInitial}</span>
+                          )}
+                        </div>
+
+                        <div>
+                          <p className="font-bold text-slate-900 dark:text-white">
+                            {r.authorName || "Verified Client"}
+                          </p>
+                          <div className="flex text-amber-400">
+                            {Array.from({ length: 5 }).map((_, idx) => (
+                              <Star
+                                key={idx}
+                                className={`h-3 w-3 ${
+                                  idx < r.rating
+                                    ? "fill-amber-400 text-amber-400"
+                                    : "text-slate-200 dark:text-slate-700"
+                                }`}
+                              />
+                            ))}
+                          </div>
                         </div>
                       </div>
+
+                      {r.createdAt && (
+                        <span className="text-[11px] text-slate-400">
+                          {new Date(r.createdAt).toLocaleDateString("en-NG", {
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </span>
+                      )}
                     </div>
 
-                    {r.createdAt && (
-                      <span className="text-[11px] text-slate-400">
-                        {new Date(r.createdAt).toLocaleDateString("en-NG", {
-                          month: "short",
-                          year: "numeric",
-                        })}
-                      </span>
+                    {sanitizedComment && (
+                      <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 italic">
+                        &ldquo;{sanitizedComment}&rdquo;
+                      </p>
                     )}
                   </div>
-
-                  {r.comment && (
-                    <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 italic">
-                      &ldquo;{r.comment}&rdquo;
-                    </p>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="mt-6 rounded-2xl border border-dashed border-slate-200 p-8 text-center dark:border-slate-800">
               <MessageSquare className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" />
               <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                No public reviews yet. Be the first to hire {displayName} and leave a review.
+                No public reviews yet. Be the first to hire {displayName} and
+                leave a review.
               </p>
             </div>
           )}
         </div>
       </div>
 
-      {/* Right Column (4 cols): Sticky Hire Panel & Dynamic Credentials */}
+      {/* Right Column (4 cols): Sticky Hire Panel & Credentials */}
       <aside className="space-y-6 lg:col-span-4">
         <div className="sticky top-24 space-y-6">
-          {/* Booking Action Card */}
           <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-baseline justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
               <div>
@@ -570,16 +758,15 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
                 </span>
               </div>
 
-              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-black uppercase text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                Escrow Protected
+              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-black uppercase text-[#087F5B] dark:bg-emerald-950/60 dark:text-emerald-300">
+                10% Escrow Protected
               </span>
             </div>
 
-            {/* Action Buttons */}
             <div className="mt-5 space-y-2.5">
               <Link
                 href={`/post-task?tasker=${row.userId}`}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-[0.98]"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#087F5B] px-4 py-3 text-sm font-bold text-white shadow-xs transition-all hover:bg-[#066347] active:scale-[0.98]"
               >
                 <PlusCircle className="h-4 w-4" />
                 <span>Hire {displayName.split(" ")[0]}</span>
@@ -594,26 +781,37 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
               </Link>
             </div>
 
-            {/* Escrow Guarantee Highlight */}
-            <div className="mt-5 rounded-2xl bg-emerald-50/70 p-4 text-xs dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40">
+            <div className="mt-5 rounded-2xl bg-slate-50 p-3.5 text-xs border border-slate-200/80 dark:bg-slate-800/40 dark:border-slate-700/60 space-y-2">
+              <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                <PhoneCall className="h-3.5 w-3.5 text-[#087F5B] dark:text-emerald-400" />
+                <span>Direct Contact Policy</span>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                Tasker telephone numbers and direct call options unlock
+                automatically inside your workspace once escrow is funded.
+              </p>
+            </div>
+
+            <div className="mt-3 rounded-2xl bg-emerald-50/70 p-4 text-xs dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40">
               <div className="flex items-center gap-2 font-bold text-emerald-900 dark:text-emerald-200">
-                <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                <span>Escrow Guarantee</span>
+                <Lock className="h-4 w-4 text-[#087F5B] dark:text-emerald-400" />
+                <span>10% Escrow Protection</span>
               </div>
               <p className="mt-1 text-[11px] leading-relaxed text-emerald-800 dark:text-emerald-300">
-                Your funds are held securely in escrow. Payment is only released to {displayName.split(" ")[0]} after you review and approve the finished job.
+                Your payment is held safely in escrow under our standard 10% platform fee / 90% net tasker payout model. Funds are only released to{" "}
+                {displayName.split(" ")[0]} after you review and approve the
+                completed job.
               </p>
             </div>
           </div>
 
-          {/* DYNAMIC Trust & Security Credentials Card */}
           <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 Trust &amp; Credentials
               </h3>
               {isVerified ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-[#087F5B] dark:bg-emerald-950/60 dark:text-emerald-300">
                   <ShieldCheck className="h-3 w-3" />
                   {isTaskerPro ? "Tasker Pro" : "Verified Tasker"}
                 </span>
@@ -626,10 +824,9 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
             </div>
 
             <div className="mt-4 space-y-3.5">
-              {/* DYNAMIC: NIN / BVN check status */}
               {isVerified ? (
                 <div className="flex items-start gap-2.5 text-xs">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#087F5B] dark:text-emerald-400" />
                   <div>
                     <span className="font-bold text-slate-900 dark:text-white">
                       NIN &amp; BVN Cleared
@@ -653,9 +850,8 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
                 </div>
               )}
 
-              {/* Service Territory Location */}
               <div className="flex items-start gap-2.5 text-xs">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#087F5B] dark:text-emerald-400" />
                 <div>
                   <span className="font-medium text-slate-800 dark:text-slate-200">
                     {locationLabel}
@@ -666,9 +862,8 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
                 </div>
               </div>
 
-              {/* 100% Escrow Protection Guarantee */}
               <div className="flex items-start gap-2.5 text-xs">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#087F5B] dark:text-emerald-400" />
                 <div>
                   <span className="font-medium text-slate-800 dark:text-slate-200">
                     100% Escrow Payment Safety
@@ -717,7 +912,6 @@ export default function TaskerProfilePage({
   return (
     <div className="min-h-screen bg-slate-50/50 py-8 sm:py-10 dark:bg-slate-950">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* Breadcrumb Navigation */}
         <nav
           aria-label="Breadcrumb"
           className="mb-6 flex items-center gap-1.5 text-xs font-semibold text-slate-500"

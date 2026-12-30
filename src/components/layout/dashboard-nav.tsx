@@ -1,9 +1,8 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import Link from "next/link";
+import Image from "next/image";
 import {
   LayoutDashboard,
   PlusCircle,
-  Briefcase,
   Settings,
   LogOut,
   ListTodo,
@@ -29,7 +28,7 @@ export function DashboardNav({ user }: DashboardNavProps) {
       : "C";
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-navy-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-navy-800 transition-colors">
+    <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* Left: Brand Logo & Customer Portal Badge */}
         <div className="flex items-center gap-3">
@@ -49,7 +48,7 @@ export function DashboardNav({ user }: DashboardNavProps) {
         <nav className="hidden lg:flex items-center gap-1 text-xs font-bold">
           <Link
             href="/dashboard"
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100/80 dark:bg-navy-800 text-navy-900 dark:text-white transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100/80 dark:bg-slate-800 text-slate-900 dark:text-white transition-colors"
           >
             <LayoutDashboard className="w-4 h-4 text-emerald-600" />
             <span>Dashboard</span>
@@ -57,10 +56,10 @@ export function DashboardNav({ user }: DashboardNavProps) {
 
           <Link
             href="/tasks"
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-navy-800/60 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
           >
             <ListTodo className="w-4 h-4 text-slate-400" />
-            <span>Browse taskers</span>
+            <span>Browse Tasks</span>
           </Link>
         </nav>
 
@@ -75,31 +74,34 @@ export function DashboardNav({ user }: DashboardNavProps) {
           </Link>
 
           {/* User Profile Pill & Dropdown */}
-          <div className="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-navy-800">
+          <div className="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-800">
             <Link
               href="/profile"
-              className="flex items-center gap-2 p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-navy-800 transition-colors"
+              className="flex items-center gap-2 p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               {user.image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={user.image}
-                  alt={user.name || "Customer"}
-                  className="w-8 h-8 rounded-lg object-cover ring-2 ring-emerald-500/20"
-                />
+                <div className="relative w-8 h-8 rounded-lg overflow-hidden ring-2 ring-emerald-500/20">
+                  <Image
+                    src={user.image}
+                    alt={user.name || "Customer"}
+                    fill
+                    className="object-cover"
+                    sizes="32px"
+                  />
+                </div>
               ) : (
                 <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shadow-xs">
                   {userInitial}
                 </div>
               )}
-              <span className="hidden xl:inline-block text-xs font-bold text-navy-900 dark:text-white max-w-25 truncate">
+              <span className="hidden xl:inline-block text-xs font-bold text-slate-900 dark:text-white max-w-25 truncate">
                 {user.name?.split(" ")[0] || "Customer"}
               </span>
             </Link>
 
             <Link
               href="/settings"
-              className="p-2 rounded-xl text-slate-400 hover:text-navy-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-navy-800 transition-colors"
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               title="Account Settings"
             >
               <Settings className="w-4 h-4" />
@@ -119,7 +121,7 @@ export function DashboardNav({ user }: DashboardNavProps) {
       </div>
 
       {/* Mobile Mode Switcher Bar */}
-      <div className="md:hidden border-t border-slate-100 dark:border-navy-800/80 px-4 py-2 flex items-center justify-between bg-slate-50/60 dark:bg-navy-950/40">
+      <div className="md:hidden border-t border-slate-100 dark:border-slate-800 px-4 py-2 flex items-center justify-between bg-slate-50/60 dark:bg-slate-950/40">
         <span className="text-[11px] font-bold text-slate-500">
           Active Mode:
         </span>
@@ -128,3 +130,5 @@ export function DashboardNav({ user }: DashboardNavProps) {
     </header>
   );
 }
+
+export default DashboardNav;

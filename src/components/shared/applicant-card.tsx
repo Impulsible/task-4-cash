@@ -1,5 +1,4 @@
-﻿/* eslint-disable @typescript-eslint/no-unused-vars */
-"use client";
+﻿"use client";
 
 import * as React from "react";
 import { useState, useTransition } from "react";
@@ -18,9 +17,13 @@ import {
   ArrowRight,
   Lock,
   X,
+  Info,
+  RotateCcw,
+  AlertCircle,
+  MessageSquare,
 } from "lucide-react";
-import { rejectApplicationAction } from "@/modules/applications/actions";
-import { acceptApplicationAction } from "@/modules/bookings/actions";
+import { rejectApplicationAction } from "@/actions/quote.actions";
+import { acceptApplicationAction } from "@/actions/quote.actions";
 
 export interface ApplicantData {
   id: string;
@@ -37,6 +40,8 @@ export interface ApplicantData {
     | "withdrawn"
     | "expired"
     | string;
+  revisionCount?: number | null;
+  rejectionReason?: string | null;
   createdAt?: string | Date | null;
 
   // Real Tasker / User DB fields
@@ -80,8 +85,11 @@ interface ApplicantCardProps {
   applicant: ApplicantData;
   taskTitle?: string;
   taskBudgetDisplay?: string;
+  isTaskAssigned?: boolean;
   isTaskAssignedOrClosed?: boolean;
 }
+
+type DeclineReason = "price_too_high" | "timing_mismatch" | "not_a_fit" | "other";
 
 function parseSkills(skills: unknown): string[] {
   if (Array.isArray(skills)) {
@@ -110,7 +118,7 @@ function parseSkills(skills: unknown): string[] {
 export function ApplicantCard({
   applicant,
   taskTitle = "Task Request",
-  taskBudgetDisplay,
+  isTaskAssigned = false,
   isTaskAssignedOrClosed = false,
 }: ApplicantCardProps) {
   const router = useRouter();
@@ -119,8 +127,14 @@ export function ApplicantCard({
   const [declineModalOpen, setDeclineModalOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // Decline dialog state
+  const [declineReason, setDeclineReason] = useState<DeclineReason>("price_too_high");
+  const [declineFeedback, setDeclineFeedback] = useState("");
+
   const [isPendingAccept, startAcceptTransition] = useTransition();
   const [isPendingDecline, startDeclineTransition] = useTransition();
+
+  const isAssigned = isTaskAssigned || isTaskAssignedOrClosed;
 
   // Dynamic Data Computation
   const name =
@@ -183,25 +197,50 @@ export function ApplicantCard({
 
   const baseRateNum = baseRateRaw ? Number(baseRateRaw) : null;
 
-  const priceFormatted = Number(applicant.proposedPrice || 0).toLocaleString();
+  const rawProposedPrice = Number(applicant.proposedPrice || 0);
+  const priceFormatted = rawProposedPrice.toLocaleString();
   const currencySymbol = applicant.currency === "USD" ? "$" : "₦";
 
+  // 10% Platform Escrow Fee Breakdown
+  const ESCROW_FEE_RATE = 0.10;
+  const escrowFeeAmount = Math.round(rawProposedPrice * ESCROW_FEE_RATE);
+  const netTaskerPayout = Math.max(0, rawProposedPrice - escrowFeeAmount);
+
+  const revisionCount = Number(applicant.revisionCount || 0);
   const isPending = applicant.status === "pending";
   const isAccepted = applicant.status === "accepted";
   const isRejected = applicant.status === "rejected";
   const isWithdrawn = applicant.status === "withdrawn";
 
+  // Rejection reason labels
+  const getRejectionReasonBadge = () => {
+    switch (applicant.rejectionReason) {
+      case "price_too_high":
+        return "Declined: Budget Exceeded";
+      case "timing_mismatch":
+        return "Declined: Schedule Conflict";
+      case "not_a_fit":
+        return "Declined: Not a Fit";
+      case "competitor_selected":
+        return "Another Tasker Hired";
+      default:
+        return "Declined";
+    }
+  };
+
   // Hire Confirmation
   const handleConfirmHire = () => {
     setActionError(null);
     startAcceptTransition(async () => {
-      const res = await acceptApplicationAction({
-        applicationId: applicant.id,
-      });
+      const formData = new FormData();
+      formData.append("taskId", applicant.taskId);
+      formData.append("applicationId", applicant.id);
 
-      if (res.success && res.bookingId) {
+      const res = await acceptApplicationAction(formData);
+
+      if (res.success) {
         setHireModalOpen(false);
-        router.push(`/bookings/${res.bookingId}`);
+        router.refresh();
       } else {
         setActionError(
           res.error || "Failed to accept quote. Please try again.",
@@ -214,7 +253,15 @@ export function ApplicantCard({
   const handleConfirmDecline = () => {
     setActionError(null);
     startDeclineTransition(async () => {
-      const res = await rejectApplicationAction(applicant.id);
+      const formData = new FormData();
+      formData.append("taskId", applicant.taskId);
+      formData.append("applicationId", applicant.id);
+      formData.append("reason", declineReason);
+      if (declineFeedback.trim()) {
+        formData.append("feedback", declineFeedback.trim());
+      }
+
+      const res = await rejectApplicationAction(formData);
 
       if (res.success) {
         setDeclineModalOpen(false);
@@ -230,7 +277,7 @@ export function ApplicantCard({
   return (
     <>
       <div className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-4.5 sm:p-6 shadow-xs transition hover:border-emerald-200 hover:shadow-md dark:border-slate-800/90 dark:bg-slate-900">
-        {/* Top Header: Avatar, Name, Rating & Status */}
+        {/* Top Header: Avatar, Name, Badges & Status */}
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="flex items-start gap-3.5">
             {/* Avatar */}
@@ -261,12 +308,20 @@ export function ApplicantCard({
                 {isVerified ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60">
                     <ShieldCheck className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
-                    NIN &amp; BVN Verified
+                    Verified
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60">
                     <Clock className="h-3 w-3 text-amber-600 dark:text-amber-400" />
                     Unverified
+                  </span>
+                )}
+
+                {/* 🏷️ REVISED OFFER BADGE */}
+                {revisionCount > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 border border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/60">
+                    <RotateCcw className="h-2.5 w-2.5" />
+                    Revised Offer {revisionCount > 1 ? `(${revisionCount})` : ""}
                   </span>
                 )}
               </div>
@@ -349,7 +404,7 @@ export function ApplicantCard({
           <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 p-2.5 text-xs text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
             <Lock className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
             <span className="text-[11px] font-medium leading-tight">
-              <strong className="font-semibold">Escrow Protected:</strong> Payment held safely in escrow until you approve the finished job.
+              <strong className="font-semibold">Escrow Protected:</strong> 10% platform fee held in escrow until you approve the completed task.
             </span>
           </div>
         )}
@@ -378,7 +433,6 @@ export function ApplicantCard({
 
         {/* Action Bar */}
         <div className="mt-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800/80">
-          {/* Quick Profile View Link */}
           <button
             type="button"
             onClick={() => setProfileModalOpen(true)}
@@ -390,11 +444,14 @@ export function ApplicantCard({
 
           {/* Status-Aware Action Group */}
           <div className="flex items-center gap-2">
-            {isPending && !isTaskAssignedOrClosed && (
+            {isPending && !isAssigned && (
               <>
                 <button
                   type="button"
-                  onClick={() => setDeclineModalOpen(true)}
+                  onClick={() => {
+                    setActionError(null);
+                    setDeclineModalOpen(true);
+                  }}
                   className="inline-flex min-h-11 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/60 px-3.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 hover:border-rose-300 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300 dark:hover:bg-rose-900/50 cursor-pointer"
                 >
                   <XCircle className="h-3.5 w-3.5" />
@@ -403,7 +460,10 @@ export function ApplicantCard({
 
                 <button
                   type="button"
-                  onClick={() => setHireModalOpen(true)}
+                  onClick={() => {
+                    setActionError(null);
+                    setHireModalOpen(true);
+                  }}
                   className="inline-flex min-h-11 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 text-xs sm:text-sm font-bold text-white shadow-xs shadow-emerald-950/20 transition hover:bg-emerald-700 active:scale-[0.98] cursor-pointer"
                 >
                   <CheckCircle2 className="h-4 w-4" />
@@ -420,9 +480,9 @@ export function ApplicantCard({
             )}
 
             {isRejected && (
-              <span className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-slate-100 px-3.5 text-xs font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                <XCircle className="h-4 w-4" />
-                Declined
+              <span className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-slate-100 px-3.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <XCircle className="h-4 w-4 text-slate-400" />
+                <span>{getRejectionReasonBadge()}</span>
               </span>
             )}
 
@@ -435,7 +495,7 @@ export function ApplicantCard({
         </div>
       </div>
 
-      {/* ── MODAL 1: In-Context Profile Quick View (Navigates directly in same tab) ── */}
+      {/* ── MODAL 1: In-Context Profile Quick View ── */}
       {profileModalOpen && (
         <div
           role="dialog"
@@ -568,16 +628,6 @@ export function ApplicantCard({
               )}
             </div>
 
-            {/* Escrow Reassurance Modal Callout for Unverified Tasker */}
-            {!isVerified && (
-              <div className="mt-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">
-                <Lock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <span className="text-xs font-medium leading-snug">
-                  <strong className="font-semibold">Escrow Protection:</strong> Payment held safely in escrow until you approve the finished job.
-                </span>
-              </div>
-            )}
-
             {/* About / Bio */}
             <div className="mt-5">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
@@ -618,7 +668,7 @@ export function ApplicantCard({
               )}
             </div>
 
-            {/* Footer / Full Profile Link (Directed to page in SAME TAB) */}
+            {/* Footer */}
             <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
               <Link
                 href={`/taskers/${applicant.taskerId}`}
@@ -640,7 +690,7 @@ export function ApplicantCard({
         </div>
       )}
 
-      {/* ── MODAL 2: Hire Confirmation Dialog with Escrow Guarantee ── */}
+      {/* ── MODAL 2: Hire Confirmation Dialog with 10% Escrow Fee Breakdown ── */}
       {hireModalOpen && (
         <div
           role="dialog"
@@ -663,22 +713,41 @@ export function ApplicantCard({
                   Hire {name}?
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Accept quote of {currencySymbol}
-                  {priceFormatted}
+                  Accept contract quote for {taskTitle}
                 </p>
               </div>
             </div>
 
-            <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 dark:border-emerald-900/50 dark:bg-emerald-950/30">
-              <div className="flex items-start gap-2">
-                <Lock className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
-                <p className="text-[11px] text-emerald-900 dark:text-emerald-200 leading-relaxed font-medium">
-                  <strong>Escrow Protection:</strong> Accepting this quote will
-                  assign the task and generate your booking invoice. Funds are
-                  held safely in escrow and only released when you approve
-                  completed work.
-                </p>
+            {/* Financial Breakdown Table */}
+            <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/30 text-xs space-y-2">
+              <div className="flex items-center justify-between text-slate-700 dark:text-slate-300">
+                <span>Agreed Job Quote (Deposit Amount)</span>
+                <span className="font-bold text-slate-900 dark:text-white">
+                  {currencySymbol}{priceFormatted}
+                </span>
               </div>
+              <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1">
+                  <span>Platform Escrow Fee (10%)</span>
+                  <Info className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                </span>
+                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                  {currencySymbol}{escrowFeeAmount.toLocaleString()}
+                </span>
+              </div>
+              <div className="border-t border-emerald-200/80 dark:border-emerald-900/60 pt-2 flex items-center justify-between font-bold text-slate-900 dark:text-white">
+                <span>Tasker Take-Home Payout (90%)</span>
+                <span className="text-sm text-[#087F5B] dark:text-emerald-400">
+                  {currencySymbol}{netTaskerPayout.toLocaleString()}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-start gap-2 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+              <Lock className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <span>
+                Funds will be deposited into Escrow and only released when you inspect and approve the completed job.
+              </span>
             </div>
 
             {actionError && (
@@ -706,10 +775,10 @@ export function ApplicantCard({
                 {isPendingAccept ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Creating Booking...</span>
+                    <span>Assigning Tasker...</span>
                   </>
                 ) : (
-                  <span>Confirm &amp; Continue</span>
+                  <span>Confirm &amp; Proceed to Escrow</span>
                 )}
               </button>
             </div>
@@ -717,7 +786,7 @@ export function ApplicantCard({
         </div>
       )}
 
-      {/* ── MODAL 3: Decline Quote Dialog ── */}
+      {/* ── MODAL 3: Decline Quote Dialog with Negotiation Options ── */}
       {declineModalOpen && (
         <div
           role="dialog"
@@ -730,29 +799,127 @@ export function ApplicantCard({
             aria-hidden="true"
           />
 
-          <div className="relative w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900 z-10">
+          <div className="relative w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900 z-10">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
                 <XCircle className="h-6 w-6" />
               </div>
               <div>
                 <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-                  Decline Quote?
+                  Decline Quote from {name}?
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Decline quote from {name}
+                  Select a reason to guide the tasker or invite a counter-offer.
                 </p>
               </div>
             </div>
 
-            <p className="mt-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              This will mark {name}&apos;s bid as declined. You can continue
-              reviewing other applicants for your task.
-            </p>
+            {/* Reason Selection Radio Group */}
+            <div className="mt-4 space-y-2.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Reason for Declining
+              </label>
+
+              <div className="space-y-2">
+                {/* Option 1: Price too high (Allows revision) */}
+                <label className={`flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition ${
+                  declineReason === "price_too_high"
+                    ? "border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20 dark:border-emerald-500"
+                    : "border-slate-200 dark:border-slate-800 hover:border-slate-300"
+                }`}>
+                  <input
+                    type="radio"
+                    name="declineReason"
+                    value="price_too_high"
+                    checked={declineReason === "price_too_high"}
+                    onChange={() => setDeclineReason("price_too_high")}
+                    className="mt-0.5 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                        Price is too high
+                      </span>
+                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 dark:bg-emerald-950 px-1.5 py-0.2 rounded">
+                        Allows Counter-Offer
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Invites {name} to submit a lower counter-offer that fits your budget.
+                    </p>
+                  </div>
+                </label>
+
+                {/* Option 2: Schedule conflict */}
+                <label className={`flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition ${
+                  declineReason === "timing_mismatch"
+                    ? "border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20 dark:border-emerald-500"
+                    : "border-slate-200 dark:border-slate-800 hover:border-slate-300"
+                }`}>
+                  <input
+                    type="radio"
+                    name="declineReason"
+                    value="timing_mismatch"
+                    checked={declineReason === "timing_mismatch"}
+                    onChange={() => setDeclineReason("timing_mismatch")}
+                    className="mt-0.5 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <div>
+                    <span className="text-xs font-bold text-slate-900 dark:text-white">
+                      Timing / Schedule conflict
+                    </span>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      The tasker&apos;s timeline or availability does not match your schedule.
+                    </p>
+                  </div>
+                </label>
+
+                {/* Option 3: Not a good fit (Permanent) */}
+                <label className={`flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition ${
+                  declineReason === "not_a_fit"
+                    ? "border-rose-400 bg-rose-50/40 dark:bg-rose-950/20 dark:border-rose-500"
+                    : "border-slate-200 dark:border-slate-800 hover:border-slate-300"
+                }`}>
+                  <input
+                    type="radio"
+                    name="declineReason"
+                    value="not_a_fit"
+                    checked={declineReason === "not_a_fit"}
+                    onChange={() => setDeclineReason("not_a_fit")}
+                    className="mt-0.5 text-rose-600 focus:ring-rose-500"
+                  />
+                  <div>
+                    <span className="text-xs font-bold text-slate-900 dark:text-white">
+                      Not a good fit / Permanently dismiss
+                    </span>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Permanently closes this offer. The tasker will not be able to re-quote on this task.
+                    </p>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            {/* Optional Feedback Note */}
+            <div className="mt-3.5">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1 mb-1">
+                <MessageSquare className="h-3 w-3" />
+                <span>Optional Note to Tasker</span>
+              </label>
+              <textarea
+                value={declineFeedback}
+                onChange={(e) => setDeclineFeedback(e.target.value)}
+                placeholder="e.g. My maximum budget is ₦20,000 for this task..."
+                rows={2}
+                maxLength={300}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-hidden dark:border-slate-800 dark:bg-slate-800/60 dark:text-white"
+              />
+            </div>
 
             {actionError && (
-              <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700 font-semibold">
-                {actionError}
+              <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700 font-semibold flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{actionError}</span>
               </div>
             )}
 

@@ -35,7 +35,8 @@ export const profiles = pgTable(
       .default([])
       .notNull(),
     isTasker: boolean("is_tasker").default(false).notNull(),
-    isCustomer: boolean("is_Customer").default(true).notNull(),
+    // Fixed: change "is_Customer" to lowercase "is_customer"
+    isCustomer: boolean("is_customer").default(true).notNull(),
     completedTasksCount: integer("completed_tasks_count").default(0).notNull(),
     averageRating: text("average_rating").default("0").notNull(),
     totalReviews: integer("total_reviews").default(0).notNull(),

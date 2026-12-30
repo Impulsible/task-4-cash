@@ -72,7 +72,8 @@ async function MyTasksBadgeAsync() {
           ne(tasks.status, "cancelled"),
           ne(tasks.status, "completed"),
         ),
-      );
+      )
+      .catch(() => [{ total: 0 }]);
     activeCount = Number(result?.total ?? 0);
   } catch {
     activeCount = 0;
@@ -98,7 +99,7 @@ export function CustomerHeader() {
     <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-4">
-          {/* Logo & Desktop Mode Switcher render instantly in 0ms */}
+          {/* Logo & Desktop Mode Switcher */}
           <div className="flex items-center gap-2 sm:gap-5 min-w-0 shrink-0">
             <Link
               href="/"
@@ -126,7 +127,7 @@ export function CustomerHeader() {
         </div>
       </div>
 
-      {/* Mobile Sub-Header: ModeSwitcher on left, My Tasks Badge on right */}
+      {/* Mobile Sub-Header */}
       <div className="sm:hidden flex items-center justify-between border-t border-slate-100 dark:border-slate-800 px-4 py-2 bg-white dark:bg-slate-900 gap-2.5 min-w-0">
         <div className="shrink-0">
           <ModeSwitcher currentMode="customer" />

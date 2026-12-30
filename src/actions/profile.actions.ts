@@ -1,4 +1,3 @@
-// src/actions/profile.actions.ts
 "use server";
 
 import { revalidatePath } from "next/cache";
@@ -6,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/db";
 import { users, profiles, taskerProfiles } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { validatePreEscrowContent } from "@/lib/security/anti-circumvention";
 
 /**
  * Updates the user's profile photo in users table and ensures a profile record exists.
@@ -67,13 +67,13 @@ export async function updateProfilePhotoAction(avatarUrl: string) {
 }
 
 /**
- * Updates personal and tasker trade profile details.
+ * Updates personal and tasker trade profile details with anti-circumvention protection.
  */
 export async function updateProfileDetailsAction(formData: FormData) {
   try {
     const user = await getCurrentUser();
     if (!user) {
-      return { success: false, error: "Unauthorized" };
+      return { success: false, error: "Unauthorized. Please sign in." };
     }
 
     const name = String(formData.get("name") || "").trim();
@@ -88,8 +88,17 @@ export async function updateProfileDetailsAction(formData: FormData) {
       return { success: false, error: "Full name is required." };
     }
 
+    // ANTI-CIRCUMVENTION VALIDATION: Block phone numbers, emails, and off-platform keywords in public bio & headline
+    const contentCheck = validatePreEscrowContent(bio, headline, name);
+    if (!contentCheck.isValid) {
+      return {
+        success: false,
+        error: contentCheck.errorMessage || "Profile details cannot include direct phone numbers, email addresses, or off-platform payment terms.",
+      };
+    }
+
     await db.transaction(async (tx) => {
-      // 1. Update users table
+      // 1. Update users table (Private telephone stored securely for platform verification)
       await tx
         .update(users)
         .set({

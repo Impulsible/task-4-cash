@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users, taskerProfiles } from "@/db/schema";
 
+export const ADMIN_EMAIL = "admin@task4cash.com.ng";
+
 export interface SessionUser {
   id: string;
   name: string | null;
@@ -135,6 +137,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
         id: users.id,
         email: users.email,
         name: users.name,
+        phone: users.phone,
         image: users.image,
       })
       .from(users)
@@ -145,32 +148,44 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
       return null;
     }
 
-    // Check if tasker profile exists (DB authoritative source)
+    // 1. Check if Super Admin
+    const isSuperAdmin =
+      foundUser.email?.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase();
+
+    // 2. Check if tasker profile exists (DB authoritative source)
     let taskerProfileId: string | null = null;
     let isTaskerByDb = false;
 
-    try {
-      const [profile] = await db
-        .select({ id: taskerProfiles.id })
-        .from(taskerProfiles)
-        .where(eq(taskerProfiles.userId, foundUser.id))
-        .limit(1);
+    if (!isSuperAdmin) {
+      try {
+        const [profile] = await db
+          .select({ id: taskerProfiles.id })
+          .from(taskerProfiles)
+          .where(eq(taskerProfiles.userId, foundUser.id))
+          .limit(1);
 
-      if (profile) {
-        taskerProfileId = profile.id;
-        isTaskerByDb = true;
+        if (profile) {
+          taskerProfileId = profile.id;
+          isTaskerByDb = true;
+        }
+      } catch {
+        // Fallback smoothly if query fails
       }
-    } catch {
-      // If tasker_profiles query fails or is not yet migrated, fall back smoothly
     }
 
-    // Fallback to cookie role if DB check is neutral
+    // 3. Fallback to cookie role
     const roleCookie =
-      cookieStore.get("session_user_role")?.value ||
-      cookieStore.get("task4cash_role")?.value;
+      cookieStore.get("session_user_role")?.value?.toLowerCase() ||
+      cookieStore.get("task4cash_role")?.value?.toLowerCase();
 
-    const isTasker = isTaskerByDb || roleCookie === "tasker";
-    const finalRole = isTasker ? "tasker" : roleCookie || "customer";
+    let finalRole = "customer";
+    if (isSuperAdmin || roleCookie === "admin") {
+      finalRole = "admin";
+    } else if (isTaskerByDb || roleCookie === "tasker") {
+      finalRole = "tasker";
+    }
+
+    const isTasker = finalRole === "tasker";
 
     return {
       id: foundUser.id,
@@ -178,7 +193,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
         foundUser.name ??
         (foundUser.email ? foundUser.email.split("@")[0] : "User"),
       email: foundUser.email ?? null,
-      phone: null,
+      phone: foundUser.phone ?? null,
       role: finalRole,
       image: foundUser.image ?? null,
       isTasker,
