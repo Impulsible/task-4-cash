@@ -1,9 +1,7 @@
-﻿export const instant = false;
-
-import * as React from "react";
+﻿import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { redirect, RedirectType } from "next/navigation";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { desc, eq, and, sql, ilike, or, inArray } from "drizzle-orm";
 import { db } from "@/db";
@@ -45,6 +43,7 @@ import {
   Phone,
   HardHat,
   Users,
+  ShieldAlert,
 } from "lucide-react";
 
 export const metadata = {
@@ -205,9 +204,8 @@ function formatClientBudget(
 }
 
 function getCategoryColor(name?: string | null): string {
-  if (!name) {
+  if (!name)
     return "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700";
-  }
   const n = name.toLowerCase();
   if (n.includes("clean") || n.includes("janitor")) {
     return "bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border-sky-200 dark:border-sky-800";
@@ -267,20 +265,6 @@ function getTodayLabel(): string {
   }
 }
 
-function safeFormatDate(val?: Date | string | null): string {
-  if (!val) return "Recent";
-  try {
-    const parsed = new Date(val);
-    if (Number.isNaN(parsed.getTime())) return "Recent";
-    return parsed.toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "short",
-    });
-  } catch {
-    return "Recent";
-  }
-}
-
 interface DashboardPageProps {
   searchParams: Promise<{
     tab?: string;
@@ -288,17 +272,11 @@ interface DashboardPageProps {
   }>;
 }
 
-interface DashboardContentProps {
-  user: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
-  searchParams: {
-    tab?: string;
-    q?: string;
-  };
-}
+async function DashboardContent({ searchParams }: DashboardPageProps) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
 
-async function DashboardContent({ user, searchParams }: DashboardContentProps) {
-  const { tab = "all", q = "" } = searchParams;
-  const trimmedQ = q.trim();
+  const { tab = "all", q = "" } = await searchParams;
 
   const conditions = [eq(tasks.customerId, user.id)];
 
@@ -316,16 +294,17 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
     conditions.push(eq(tasks.status, "completed"));
   }
 
-  if (trimmedQ) {
+  if (q.trim()) {
     conditions.push(
       or(
-        ilike(tasks.title, `%${trimmedQ}%`),
-        ilike(tasks.city, `%${trimmedQ}%`),
+        ilike(tasks.title, `%${q.trim()}%`),
+        ilike(tasks.city, `%${q.trim()}%`),
       )!,
     );
   }
 
-  const [existingTaskerProfile, clientTrust, myTasks, counts] = await Promise.all([
+  // 1. Dual role verification & Client Trust Profile Fetch
+  const [existingTaskerProfile, clientTrust] = await Promise.all([
     db
       .select({ id: taskerProfiles.id })
       .from(taskerProfiles)
@@ -333,42 +312,40 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
       .limit(1)
       .then((rows) => rows[0]),
     getClientTrustProfile(user.id),
-    db
-      .select({
-        id: tasks.id,
-        title: tasks.title,
-        status: tasks.status,
-        budgetMin: tasks.budgetMin,
-        budgetMax: tasks.budgetMax,
-        city: tasks.city,
-        state: tasks.state,
-        locationType: tasks.locationType,
-        createdAt: tasks.createdAt,
-        categoryName: categories.name,
-        assignedToId: tasks.assignedToId,
-        taskerName: users.name,
-        taskerImage: users.image,
-        taskerPhone: users.phone,
-        taskerHeadline: taskerProfiles.headline,
-        taskerVerified: taskerProfiles.isVerified,
-      })
-      .from(tasks)
-      .leftJoin(categories, eq(tasks.categoryId, categories.id))
-      .leftJoin(users, eq(tasks.assignedToId, users.id))
-      .leftJoin(taskerProfiles, eq(tasks.assignedToId, taskerProfiles.userId))
-      .where(and(...conditions))
-      .orderBy(desc(tasks.createdAt))
-      .limit(50),
-    db
-      .select({ status: tasks.status, count: sql<number>`count(*)::int` })
-      .from(tasks)
-      .where(eq(tasks.customerId, user.id))
-      .groupBy(tasks.status),
   ]);
 
   const isDualRoleUser =
     Boolean(existingTaskerProfile) || user.role === "tasker";
 
+  // 2. Fetch Client Tasks
+  const myTasks = await db
+    .select({
+      id: tasks.id,
+      title: tasks.title,
+      status: tasks.status,
+      budgetMin: tasks.budgetMin,
+      budgetMax: tasks.budgetMax,
+      city: tasks.city,
+      state: tasks.state,
+      locationType: tasks.locationType,
+      createdAt: tasks.createdAt,
+      categoryName: categories.name,
+      assignedToId: tasks.assignedToId,
+      taskerName: users.name,
+      taskerImage: users.image,
+      taskerPhone: users.phone,
+      taskerHeadline: taskerProfiles.headline,
+      taskerVerified: taskerProfiles.isVerified,
+    })
+    .from(tasks)
+    .leftJoin(categories, eq(tasks.categoryId, categories.id))
+    .leftJoin(users, eq(tasks.assignedToId, users.id))
+    .leftJoin(taskerProfiles, eq(tasks.assignedToId, taskerProfiles.userId))
+    .where(and(...conditions))
+    .orderBy(desc(tasks.createdAt))
+    .limit(50);
+
+  // 3. Optimized Application Counts for Client's tasks only
   const quotesCountMap = new Map<string, number>();
   const userTaskIds = myTasks.map((t) => t.id);
 
@@ -393,9 +370,16 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
     }
   }
 
+  // 4. Status counts aggregation
+  const counts = await db
+    .select({ status: tasks.status, count: sql<number>`count(*)::int` })
+    .from(tasks)
+    .where(eq(tasks.customerId, user.id))
+    .groupBy(tasks.status);
+
   const countMap: Record<string, number> = {};
   counts.forEach((c) => {
-    countMap[c.status] = Number(c.count) || 0;
+    countMap[c.status] = c.count;
   });
 
   const totalTasks = Object.values(countMap).reduce((a, b) => a + b, 0);
@@ -406,6 +390,7 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
   const approvalCount = countMap["submitted_for_completion"] ?? 0;
   const completedCount = countMap["completed"] ?? 0;
 
+  // Filter tasks that have pending proposals awaiting review
   const tasksWithOffers = myTasks.filter(
     (t) =>
       (!t.assignedToId ||
@@ -425,14 +410,14 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
   const initial = (firstName.charAt(0) || "C").toUpperCase();
 
   const tabHref = (id: string) => {
-    const base = id === "all" ? "/dashboard" : `/dashboard?tab=${encodeURIComponent(id)}`;
-    if (!trimmedQ) return base;
+    const base = id === "all" ? "/dashboard" : `/dashboard?tab=${id}`;
+    if (!q.trim()) return base;
     const sep = base.includes("?") ? "&" : "?";
-    return `${base}${sep}q=${encodeURIComponent(trimmedQ)}`;
+    return `${base}${sep}q=${encodeURIComponent(q.trim())}`;
   };
 
   const clearSearchHref =
-    tab === "all" ? "/dashboard" : `/dashboard?tab=${encodeURIComponent(tab)}`;
+    tab === "all" ? "/dashboard" : `/dashboard?tab=${tab}`;
 
   const TABS = [
     { id: "all", label: "All Tasks", count: totalTasks },
@@ -447,42 +432,42 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
       id: "all",
       label: "Total Posted",
       value: totalTasks,
-      sub: "Manage in My Tasks",
+      sub: "All-time listings",
       icon: Briefcase,
       iconCls:
-        "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300",
+        "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300",
       valueCls: "text-slate-900 dark:text-white",
-      barCls: "bg-slate-400 dark:bg-slate-500",
-      href: "/my-tasks",
-      active: false,
+      barCls: "bg-slate-400",
+      href: "/dashboard",
+      active: tab === "all",
       ring: "border-slate-900 dark:border-white ring-2 ring-slate-900/10 dark:ring-white/10",
     },
     {
       id: "open",
       label: "Accepting Quotes",
       value: openCount,
-      sub: "Compare quotes",
+      sub: "Awaiting hire",
       icon: Clock,
       iconCls:
         "bg-emerald-50 dark:bg-emerald-950/60 text-[#087F5B] dark:text-emerald-400",
       valueCls: "text-[#087F5B] dark:text-emerald-400",
       barCls: "bg-[#087F5B]",
-      href: "/my-tasks?tab=open",
-      active: false,
+      href: "/dashboard?tab=open",
+      active: tab === "open",
       ring: "border-emerald-500 ring-2 ring-emerald-500/20",
     },
     {
       id: "in_progress",
       label: "Active Taskers",
       value: inProgressCount,
-      sub: "In Escrow workspace",
+      sub: "Working in escrow",
       icon: Lock,
       iconCls:
         "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400",
       valueCls: "text-indigo-600 dark:text-indigo-400",
       barCls: "bg-indigo-500",
-      href: "/my-tasks?tab=in_progress",
-      active: false,
+      href: "/dashboard?tab=in_progress",
+      active: tab === "in_progress",
       ring: "border-indigo-500 ring-2 ring-indigo-500/20",
     },
     {
@@ -492,11 +477,11 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
       sub: "Closed & released",
       icon: CheckCircle2,
       iconCls:
-        "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300",
+        "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300",
       valueCls: "text-slate-900 dark:text-white",
       barCls: "bg-emerald-600",
-      href: "/my-tasks?tab=completed",
-      active: false,
+      href: "/dashboard?tab=completed",
+      active: tab === "completed",
       ring: "border-emerald-600 ring-2 ring-emerald-600/20",
     },
   ];
@@ -505,46 +490,44 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
     <div className="mx-auto max-w-7xl w-full space-y-4 sm:space-y-6 lg:space-y-8 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8">
       {/* ── 0. DUAL-ROLE BANNER ── */}
       {isDualRoleUser && (
-        <aside
-          aria-label="Account view switcher"
-          className="rounded-2xl border border-amber-300 bg-linear-to-r from-amber-500/10 via-amber-500/5 to-transparent p-4 sm:p-5 shadow-xs dark:border-amber-800/80"
-        >
+        <div className="rounded-2xl border border-amber-300 dark:border-amber-800/80 bg-linear-to-r from-amber-500/10 via-amber-500/5 to-transparent p-4 sm:p-5 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start sm:items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-xs">
-                <HardHat className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+              <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-xs">
+                <HardHat className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                     You are in Client View
-                  </h2>
-                  <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950/80 dark:text-amber-200">
+                  </h3>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200">
                     Tasker Account
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
-                  Looking to review bids you submitted or find new jobs in Lagos?
+                <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 mt-0.5 line-clamp-2">
+                  Looking to review bids you submitted or find new jobs in
+                  Lagos?
                 </p>
               </div>
             </div>
             <Link
               href="/tasker/dashboard"
               prefetch={false}
-              className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#087F5B] dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 shrink-0"
+              className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-slate-900 dark:bg-amber-500 dark:text-slate-950 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-[#087F5B] dark:hover:bg-amber-400 transition-colors shrink-0 min-h-11"
             >
               <span>Go to Tasker Dashboard</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
-        </aside>
+        </div>
       )}
 
       {/* ── 1. COMMAND HEADER WITH PRIMARY ACTIONS ── */}
-      <header className="flex flex-col gap-4 sm:gap-6 lg:flex-row lg:items-center lg:justify-between bg-white dark:bg-slate-900 p-4 sm:p-6 lg:p-8 rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
+      <header className="flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-center lg:justify-between bg-white dark:bg-slate-900 p-4 sm:p-6 lg:p-8 rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <div className="flex items-start gap-3 sm:gap-4 min-w-0">
           {user.image ? (
-            <div className="relative h-12 w-12 sm:h-14 sm:w-14 shrink-0 overflow-hidden rounded-2xl border border-slate-200 shadow-xs dark:border-slate-800">
+            <div className="relative h-11 w-11 sm:h-14 sm:w-14 shrink-0 overflow-hidden rounded-2xl border border-slate-200 shadow-xs dark:border-slate-800">
               <Image
                 src={user.image}
                 alt={user.name ?? "User profile photo"}
@@ -556,89 +539,87 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
             </div>
           ) : (
             <div
-              aria-hidden="true"
-              className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-sm sm:text-xl font-black text-white shadow-xs dark:bg-[#087F5B]"
+              aria-hidden
+              className="flex h-11 w-11 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-sm sm:text-xl font-black text-white shadow-xs dark:bg-[#087F5B]"
             >
               {initial}
             </div>
           )}
 
           <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-[#087F5B] dark:text-emerald-300">
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-[#087F5B] dark:text-emerald-300">
+                <ShieldCheck className="h-3 w-3 shrink-0" />
                 <span>100% Escrow Protected</span>
               </span>
 
               {clientTrust && (
                 <ClientTrustBadge
-                  trustTier={clientTrust.trustTier}
+                  trustTier={
+                    clientTrust.trustTier === "fully_verified"
+                      ? "id_verified"
+                      : clientTrust.trustTier
+                  }
                   size="sm"
                 />
               )}
 
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+              <span className="text-[10px] sm:text-[11px] font-medium text-slate-400 truncate">
                 {todayLabel}
               </span>
             </div>
 
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-slate-900 dark:text-white truncate">
+            <h1 className="text-lg sm:text-2xl lg:text-3xl font-black tracking-tight text-slate-900 dark:text-white truncate">
               {greeting}, {firstName}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 line-clamp-2 sm:line-clamp-none max-w-2xl leading-relaxed">
+            <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 sm:line-clamp-none max-w-2xl leading-relaxed">
               Review quotes, track active Taskers, and release escrow payments
               only when you approve the delivered work.
             </p>
           </div>
         </div>
 
-        {/* Dashboard Quick Actions */}
-        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 shrink-0 w-full lg:w-auto">
+        {/* Dashboard Actions */}
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 shrink-0 w-full lg:w-auto">
           <Link
-            href="/my-tasks"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-50 active:scale-[0.98] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            href="/tasks"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-slate-200 bg-white px-3 sm:px-4 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-50 active:scale-[0.98] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            <Briefcase className="h-4 w-4 text-slate-400" aria-hidden="true" />
-            <span>My Tasks Hub</span>
+            <Search className="h-3.5 w-3.5 text-slate-400" />
+            <span>Marketplace</span>
           </Link>
           <Link
             href="/tasks/create"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white shadow-xs shadow-emerald-950/20 transition hover:bg-[#066347] active:scale-[0.98]"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-[#087F5B] px-3 sm:px-4 text-xs font-bold text-white shadow-xs shadow-emerald-950/20 transition hover:bg-[#066347] active:scale-[0.98]"
           >
-            <Plus className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+            <Plus className="h-4 w-4 stroke-[2.5]" />
             <span>Post a Task</span>
           </Link>
         </div>
       </header>
 
-      {/* ── 2. EXECUTIVE PROPOSALS ALERT ── */}
+      {/* ── 2. EXECUTIVE PROPOSALS ALERT NOTIFICATION ── */}
       {tasksWithOffers.length > 0 && (
-        <section
-          aria-label="Proposals awaiting client review"
-          className="rounded-2xl sm:rounded-3xl border border-emerald-200/90 bg-linear-to-r from-emerald-50/90 via-white to-emerald-50/40 p-4 sm:p-5 shadow-xs dark:border-emerald-800/60 dark:from-emerald-950/40 dark:via-slate-900 dark:to-emerald-950/20"
-        >
+        <div className="rounded-2xl sm:rounded-3xl border border-emerald-200/90 dark:border-emerald-800/60 bg-linear-to-r from-emerald-50/90 via-white to-emerald-50/40 dark:from-emerald-950/40 dark:via-slate-900 dark:to-emerald-950/20 p-4 sm:p-5 shadow-xs">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5 min-w-0">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#087F5B] text-white shadow-xs">
-                <Users className="h-5 w-5" aria-hidden="true" />
+              <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl bg-[#087F5B] text-white shadow-xs">
+                <Users className="h-5 w-5" />
               </div>
 
-              <div className="min-w-0 space-y-1.5">
+              <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-100/90 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-[#087F5B] dark:border-emerald-800 dark:bg-emerald-950/90 dark:text-emerald-300">
-                    <span
-                      className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"
-                      aria-hidden="true"
-                    />
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#087F5B] dark:text-emerald-400 bg-emerald-100/80 dark:bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     Action Recommended
                   </span>
                 </div>
 
-                <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight">
                   {tasksWithOffers.length === 1
                     ? `${totalQuotesAwaiting} Tasker ${totalQuotesAwaiting === 1 ? "Quote" : "Quotes"} Ready for Review`
                     : `${totalQuotesAwaiting} Quotes Received Across ${tasksWithOffers.length} Tasks`}
-                </h2>
+                </h3>
 
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {tasksWithOffers.length === 1 ? (
@@ -669,19 +650,19 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
 
                 {/* Quick Task Switcher Chips */}
                 {tasksWithOffers.length > 1 && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
                     {tasksWithOffers.slice(0, 3).map((task) => {
                       const count = quotesCountMap.get(task.id) || 1;
                       return (
                         <Link
                           key={task.id}
                           href={`/my-tasks/${task.id}/applicants`}
-                          className="inline-flex min-h-11 items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-400 hover:text-[#087F5B] transition-colors shadow-2xs"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-400 hover:text-[#087F5B] transition-colors shadow-2xs"
                         >
-                          <span className="truncate max-w-44">
+                          <span className="truncate max-w-40">
                             {task.title}
                           </span>
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-[#087F5B] dark:bg-emerald-950 dark:text-emerald-300">
+                          <span className="px-1.5 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950 text-[#087F5B] dark:text-emerald-400 font-bold text-[10px]">
                             {count}
                           </span>
                         </Link>
@@ -692,79 +673,67 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
               </div>
             </div>
 
+            {/* Main Action Button */}
             <div className="shrink-0 flex items-center">
               <Link
                 href={
                   tasksWithOffers.length === 1
                     ? `/my-tasks/${tasksWithOffers[0].id}/applicants`
-                    : `/my-tasks?tab=open`
+                    : `/dashboard?tab=open`
                 }
-                className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#087F5B] px-5 py-3 text-xs sm:text-sm font-bold text-white shadow-xs shadow-emerald-950/20 transition-all hover:bg-[#066347] active:scale-[0.98]"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#087F5B] hover:bg-[#066347] active:scale-[0.98] px-5 py-3 text-xs sm:text-sm font-bold text-white shadow-xs shadow-emerald-950/20 transition-all min-h-11"
               >
                 <span>
                   {tasksWithOffers.length === 1
                     ? `Review Offers (${totalQuotesAwaiting})`
                     : `View All ${tasksWithOffers.length} Active Tasks`}
                 </span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
           </div>
-        </section>
+        </div>
       )}
 
       {/* ── 3. APPROVAL ALERT ── */}
       {approvalCount > 0 && (
-        <section
+        <div
           role="alert"
-          aria-label="Deliverables awaiting approval"
           className="relative overflow-hidden rounded-2xl border border-purple-500/20 bg-linear-to-r from-purple-950 via-indigo-950 to-slate-900 p-4 text-white shadow-lg sm:p-6"
         >
-          <div
-            className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-purple-500/20 blur-3xl"
-            aria-hidden="true"
-          />
+          <div className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-purple-500/20 blur-3xl" />
           <div className="relative flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3 min-w-0">
-              <div className="shrink-0 rounded-xl border border-white/10 bg-white/10 p-2.5">
-                <AlertTriangle
-                  className="h-5 w-5 text-amber-300"
-                  aria-hidden="true"
-                />
+              <div className="shrink-0 rounded-xl border border-white/10 bg-white/10 p-2">
+                <AlertTriangle className="h-4 w-4 sm:h-5 sm:w-5 text-amber-300" />
               </div>
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-200">
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-purple-200">
                   <span>Action required</span>
-                  <span
-                    className="inline-flex h-2 w-2 animate-pulse rounded-full bg-amber-400"
-                    aria-hidden="true"
-                  />
+                  <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-amber-400" />
                 </p>
-                <h2 className="text-sm sm:text-base font-bold text-white">
+                <p className="mt-0.5 text-xs sm:text-base font-bold">
                   {approvalCount} task{approvalCount > 1 ? "s" : ""} submitted
                   for completion
-                </h2>
-                <p className="text-xs leading-relaxed text-purple-200/90">
+                </p>
+                <p className="mt-0.5 text-[11px] sm:text-xs leading-relaxed text-purple-200/80">
                   Inspect the work and release escrow directly to your Tasker.
                 </p>
               </div>
             </div>
             <Link
-              href="/my-tasks?tab=approval"
-              className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-white px-4 text-xs font-bold text-purple-950 shadow-xs transition hover:bg-purple-50 shrink-0"
+              href="/dashboard?tab=approval"
+              className="inline-flex w-full sm:w-auto min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-4 text-xs font-bold text-purple-950 shadow-xs transition hover:bg-purple-50 shrink-0"
             >
               <span>Review Deliverables</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
-        </section>
+        </div>
       )}
 
       {/* ── 4. KPI GRID ── */}
-      <section
-        aria-label="Task statistics overview"
-        className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4"
-      >
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
         {KPIS.map((kpi) => {
           const pct =
             totalTasks > 0
@@ -774,31 +743,32 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
             <Link
               key={kpi.id}
               href={kpi.href}
-              className="group min-w-0 rounded-2xl border bg-white p-3.5 sm:p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+              aria-current={kpi.active ? "page" : undefined}
+              className={`group min-w-0 rounded-2xl border bg-white p-3 sm:p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md dark:bg-slate-900 ${
+                kpi.active
+                  ? kpi.ring
+                  : "border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+              }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="truncate text-xs font-semibold text-slate-600 dark:text-slate-400">
+                <span className="truncate text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400">
                   {kpi.label}
                 </span>
                 <span
-                  className={`flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl ${kpi.iconCls}`}
-                  aria-hidden="true"
+                  className={`flex h-6 w-6 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg sm:rounded-xl ${kpi.iconCls}`}
                 >
-                  <kpi.icon className="h-4 w-4" />
+                  <kpi.icon className="h-3 w-3 sm:h-4 sm:w-4" />
                 </span>
               </div>
               <p
-                className={`mt-1.5 sm:mt-2 text-xl sm:text-2xl lg:text-3xl font-black tabular-nums tracking-tight ${kpi.valueCls}`}
+                className={`mt-1.5 sm:mt-2 text-lg sm:text-2xl lg:text-3xl font-black tabular-nums tracking-tight ${kpi.valueCls}`}
               >
                 {kpi.value}
               </p>
-              <p className="truncate text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="truncate text-[10px] sm:text-[11px] font-medium text-slate-400">
                 {kpi.sub}
               </p>
-              <div
-                className="mt-2.5 sm:mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
-                aria-hidden="true"
-              >
+              <div className="mt-2 sm:mt-3 h-1 sm:h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                 <div
                   className={`h-full rounded-full transition-all duration-500 ${kpi.barCls}`}
                   style={{ width: `${pct}%` }}
@@ -807,49 +777,48 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
             </Link>
           );
         })}
-      </section>
+      </div>
 
       {/* ── 5. MAIN FEED + SIDEBAR ── */}
       <div className="grid items-start gap-4 sm:gap-6 lg:grid-cols-12">
-        <section
-          aria-label="Client tasks"
-          className="space-y-4 lg:col-span-8 min-w-0"
-        >
-          {/* Filter & Search Bar */}
+        <div className="space-y-3.5 sm:space-y-4 lg:col-span-8 min-w-0">
+          {/* Filter Card */}
           <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-4">
             <div className="flex flex-col gap-3">
               {/* Tab Bar */}
-              <nav aria-label="Task status filters">
-                <ul className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 pt-0.5 scrollbar-none sm:mx-0 sm:px-1 sm:pb-0 sm:pt-0 sm:rounded-xl sm:border sm:border-slate-200/80 sm:bg-slate-50 sm:p-1 sm:dark:border-slate-800 sm:dark:bg-slate-950/60 list-none">
-                  {TABS.map((t) => {
-                    const active = tab === t.id;
-                    return (
-                      <li key={t.id} className="shrink-0">
-                        <Link
-                          href={tabHref(t.id)}
-                          aria-current={active ? "page" : undefined}
-                          className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3 sm:px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-all ${
-                            active
-                              ? "bg-slate-900 text-white shadow-xs dark:bg-slate-800 dark:text-white"
-                              : "bg-slate-100/70 text-slate-600 hover:text-slate-900 dark:bg-slate-800/50 dark:text-slate-400 dark:hover:text-white sm:bg-transparent"
-                          }`}
-                        >
-                          <span>{t.label}</span>
-                          <span
-                            className={`rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${
-                              active
-                                ? "bg-white/20 text-white dark:bg-[#087F5B]"
-                                : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                            }`}
-                          >
-                            {t.count}
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </nav>
+              <div
+                role="tablist"
+                aria-label="Filter tasks by status"
+                className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 pt-0.5 scrollbar-none [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-1 sm:pb-0 sm:pt-0 sm:rounded-xl sm:border sm:border-slate-200/80 sm:bg-slate-50 sm:p-1 sm:dark:border-slate-800 sm:dark:bg-slate-950/60"
+              >
+                {TABS.map((t) => {
+                  const active = tab === t.id;
+                  return (
+                    <Link
+                      key={t.id}
+                      role="tab"
+                      aria-selected={active}
+                      href={tabHref(t.id)}
+                      className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-bold whitespace-nowrap transition-all ${
+                        active
+                          ? "bg-slate-900 text-white shadow-xs dark:bg-slate-800 dark:text-white"
+                          : "bg-slate-100/70 text-slate-600 hover:text-slate-900 dark:bg-slate-800/50 dark:text-slate-400 dark:hover:text-white sm:bg-transparent"
+                      }`}
+                    >
+                      <span>{t.label}</span>
+                      <span
+                        className={`rounded-md px-1.5 py-0.2 text-[10px] font-black tabular-nums ${
+                          active
+                            ? "bg-white/20 text-white dark:bg-[#087F5B]"
+                            : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                        }`}
+                      >
+                        {t.count}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
 
               {/* Search Box */}
               <form
@@ -861,25 +830,21 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
                 {tab !== "all" && (
                   <input type="hidden" name="tab" value={tab} />
                 )}
-                <Search
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                  aria-hidden="true"
-                />
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <label htmlFor="dashboard-q" className="sr-only">
-                  Search your tasks by title or area
+                  Search your tasks
                 </label>
                 <input
                   id="dashboard-q"
                   type="text"
                   name="q"
-                  defaultValue={trimmedQ}
+                  defaultValue={q}
                   placeholder="Search tasks or areas (Lekki, Generator)..."
-                  className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-24 text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 transition focus:border-emerald-600 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-11"
+                  className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-20 text-base sm:text-xs font-medium text-slate-800 placeholder:text-slate-400 transition focus:border-emerald-600 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-11"
                 />
                 <button
                   type="submit"
-                  aria-label="Search posted tasks"
-                  className="absolute right-1 top-1/2 -translate-y-1/2 rounded-lg bg-slate-900 px-3.5 text-xs font-bold text-white transition hover:bg-[#087F5B] dark:bg-[#087F5B] dark:hover:bg-[#066347] cursor-pointer min-h-9 flex items-center justify-center"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white transition hover:bg-[#087F5B] dark:bg-[#087F5B] dark:hover:bg-[#066347] cursor-pointer min-h-9"
                 >
                   Search
                 </button>
@@ -892,19 +857,15 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
                     {myTasks.length}
                   </span>{" "}
                   task{myTasks.length === 1 ? "" : "s"} shown
-                  {trimmedQ ? ` for “${trimmedQ}”` : ""}
+                  {q.trim() ? ` for “${q.trim()}”` : ""}
                 </p>
-                {trimmedQ && (
+                {q.trim() && (
                   <Link
                     href={clearSearchHref}
-                    aria-label={`Clear search filter ${trimmedQ}`}
-                    className="group inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    className="group inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 py-1 pl-3 pr-2 text-[11px] font-bold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                   >
-                    <span className="max-w-40 truncate">Clear: {trimmedQ}</span>
-                    <X
-                      className="h-3.5 w-3.5 text-slate-400 group-hover:text-red-500"
-                      aria-hidden="true"
-                    />
+                    <span className="max-w-35 truncate">Clear: {q.trim()}</span>
+                    <X className="h-3 w-3 text-slate-400 group-hover:text-red-500" />
                   </Link>
                 )}
               </div>
@@ -915,26 +876,21 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
           {myTasks.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center shadow-xs dark:border-slate-700 dark:bg-slate-900 sm:px-6 sm:py-14">
               <div className="mx-auto flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300">
-                <Briefcase
-                  className="h-6 w-6 sm:h-7 sm:w-7"
-                  aria-hidden="true"
-                />
+                <Briefcase className="h-6 w-6 sm:h-7 sm:w-7" />
               </div>
-              <h2 className="mt-3.5 text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                {trimmedQ
-                  ? "No matching tasks found"
-                  : "No tasks in this view yet"}
-              </h2>
+              <h3 className="mt-3.5 text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                {q ? "No matching tasks found" : "No tasks in this view yet"}
+              </h3>
               <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                Post an electrical, plumbing, or cleaning job in minutes. Payment
-                stays protected in escrow.
+                Post an electrical, plumbing, or cleaning job in minutes.
+                Payment stays protected in escrow.
               </p>
               <div className="mx-auto mt-5 flex max-w-xs flex-col sm:flex-row sm:justify-center">
                 <Link
                   href="/tasks/create"
                   className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#087F5B] px-5 text-xs font-bold text-white shadow-xs transition hover:bg-[#066347]"
                 >
-                  <Plus className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+                  <Plus className="h-4 w-4 stroke-[2.5]" />
                   <span>Post a Task Now</span>
                 </Link>
               </div>
@@ -948,6 +904,7 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
                 );
                 const hasOffers = quotesCount > 0 && !hasAssignedTasker;
 
+                // Escrow is only funded once task moves to in_progress or completion
                 const isEscrowFunded = [
                   "in_progress",
                   "submitted_for_completion",
@@ -959,6 +916,7 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
                   config = STATUS_CONFIG.reviewing_applications;
                 }
 
+                // Target link for client management flow
                 const targetClientHref =
                   hasOffers || t.status === "reviewing_applications"
                     ? `/my-tasks/${t.id}/applicants`
@@ -971,7 +929,12 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
                   t.budgetMax,
                   "NGN",
                 );
-                const postedDate = safeFormatDate(t.createdAt);
+                const postedDate = t.createdAt
+                  ? new Date(t.createdAt).toLocaleDateString("en-GB", {
+                      day: "numeric",
+                      month: "short",
+                    })
+                  : "Recent";
 
                 const locationLabel =
                   t.locationType === "remote"
@@ -986,21 +949,18 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
                     className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
                   >
                     <div
-                      aria-hidden="true"
+                      aria-hidden
                       className={`absolute bottom-0 left-0 top-0 w-1 ${config.accent}`}
                     />
 
-                    <div className="p-3.5 pl-4 sm:p-5 sm:pl-6 space-y-3">
+                    <div className="p-3.5 pl-4 sm:p-5 sm:pl-6 space-y-2.5">
                       <div className="flex flex-col gap-2.5 md:flex-row md:items-start md:justify-between">
-                        {/* Scope & Metadata */}
+                        {/* Scope & Meta */}
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                             {hasOffers ? (
-                              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200 animate-pulse">
-                                <Sparkles
-                                  className="h-3.5 w-3.5 text-[#087F5B]"
-                                  aria-hidden="true"
-                                />
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200 animate-pulse">
+                                <Sparkles className="h-3 w-3 text-[#087F5B]" />
                                 <span>
                                   {quotesCount}{" "}
                                   {quotesCount === 1 ? "Offer" : "Offers"}
@@ -1008,11 +968,10 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
                               </span>
                             ) : (
                               <span
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${config.badge}`}
+                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${config.badge}`}
                               >
                                 <span
-                                  className={`h-2 w-2 rounded-full ${config.dot}`}
-                                  aria-hidden="true"
+                                  className={`h-1.5 w-1.5 rounded-full ${config.dot}`}
                                 />
                                 <span>{config.label}</span>
                               </span>
@@ -1020,51 +979,37 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
 
                             {t.categoryName && (
                               <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-semibold ${categoryBadgeClass}`}
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold ${categoryBadgeClass}`}
                               >
                                 {t.categoryName}
                               </span>
                             )}
 
-                            <span
-                              className="text-slate-300 dark:text-slate-700"
-                              aria-hidden="true"
-                            >
+                            <span className="text-slate-300 dark:text-slate-700">
                               •
                             </span>
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-                              <Calendar
-                                className="h-3.5 w-3.5 shrink-0"
-                                aria-hidden="true"
-                              />
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                              <Calendar className="h-3 w-3 shrink-0" />
                               <span>{postedDate}</span>
                             </span>
                           </div>
 
-                          <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug">
-                            <Link
-                              href={targetClientHref}
-                              className="transition-colors group-hover:text-[#087F5B] dark:group-hover:text-emerald-400"
-                            >
-                              {t.title}
-                            </Link>
-                          </h2>
+                          <Link
+                            href={targetClientHref}
+                            className="block text-sm sm:text-base font-bold text-slate-900 transition-colors group-hover:text-[#087F5B] dark:text-white dark:group-hover:text-emerald-400 line-clamp-2 leading-snug"
+                          >
+                            {t.title}
+                          </Link>
 
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs pt-0.5">
-                            <span className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-400">
-                              <MapPin
-                                className="h-3.5 w-3.5 shrink-0 text-slate-400"
-                                aria-hidden="true"
-                              />
-                              <span className="truncate max-w-36 sm:max-w-none">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs pt-0.5">
+                            <span className="inline-flex items-center gap-1 font-medium text-slate-500 dark:text-slate-400">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                              <span className="truncate max-w-32.5 sm:max-w-none">
                                 {locationLabel}
                               </span>
                             </span>
-                            <span className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-400">
-                              <Wallet
-                                className="h-3.5 w-3.5 shrink-0 text-slate-400"
-                                aria-hidden="true"
-                              />
+                            <span className="inline-flex items-center gap-1 font-medium text-slate-500 dark:text-slate-400">
+                              <Wallet className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                               <span className="font-bold tabular-nums text-slate-900 dark:text-white whitespace-nowrap">
                                 {budgetText}
                               </span>
@@ -1078,24 +1023,15 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
                             <Link
                               href={`/my-tasks/${t.id}/edit`}
                               title="Edit task details"
-                              aria-label={`Edit ${t.title}`}
-                              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200 active:scale-[0.98] dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                              className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl bg-slate-100 px-3 text-xs font-bold text-slate-700 transition hover:bg-slate-200 active:scale-[0.98] dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                             >
-                              <Pencil
-                                className="h-3.5 w-3.5 text-slate-500"
-                                aria-hidden="true"
-                              />
+                              <Pencil className="h-3.5 w-3.5 text-slate-500" />
                               <span className="hidden sm:inline">Edit</span>
                             </Link>
                           )}
                           <Link
                             href={targetClientHref}
-                            aria-label={`${
-                              hasOffers
-                                ? `Review ${quotesCount} offers`
-                                : config.actionLabel
-                            } for ${t.title}`}
-                            className={`inline-flex min-h-11 flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold transition active:scale-[0.98] ${
+                            className={`inline-flex min-h-11 flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition active:scale-[0.98] ${
                               hasOffers
                                 ? "bg-[#087F5B] hover:bg-[#066347] text-white shadow-xs"
                                 : config.actionClass
@@ -1106,33 +1042,27 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
                                 ? `Review Offers (${quotesCount})`
                                 : config.actionLabel}
                             </span>
-                            <ChevronRight
-                              className="h-4 w-4"
-                              aria-hidden="true"
-                            />
+                            <ChevronRight className="h-3.5 w-3.5" />
                           </Link>
                         </div>
                       </div>
 
                       {/* ── ASSIGNED TASKER VISIBILITY (ESCROW GATED) ── */}
                       {hasAssignedTasker ? (
-                        <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-50/50 p-3 dark:border-emerald-800/40 dark:bg-emerald-950/30">
+                        <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-50/50 p-2.5 sm:p-3 dark:border-emerald-800/40 dark:bg-emerald-950/30">
                           <div className="flex items-center gap-2.5 min-w-0">
                             {t.taskerImage ? (
-                              <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-emerald-500/30 shadow-xs">
+                              <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-emerald-500/30 shadow-xs">
                                 <Image
                                   src={t.taskerImage}
                                   alt={t.taskerName ?? "Tasker profile photo"}
-                                  width={40}
-                                  height={40}
+                                  width={36}
+                                  height={36}
                                   className="h-full w-full object-cover"
                                 />
                               </div>
                             ) : (
-                              <div
-                                aria-hidden="true"
-                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#087F5B] text-xs font-bold text-white shadow-xs"
-                              >
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#087F5B] text-xs font-bold text-white shadow-xs">
                                 {t.taskerName?.charAt(0).toUpperCase()}
                               </div>
                             )}
@@ -1143,64 +1073,49 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
                                   {t.taskerName}
                                 </span>
                                 {t.taskerVerified && (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
-                                    <BadgeCheck
-                                      className="h-3.5 w-3.5 text-[#087F5B]"
-                                      aria-hidden="true"
-                                    />
+                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.2 text-[9px] font-bold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
+                                    <BadgeCheck className="h-3 w-3 text-[#087F5B]" />
                                     <span>Verified</span>
                                   </span>
                                 )}
                               </div>
-                              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                              <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
                                 {t.taskerHeadline || "Hired Tasker"}
                               </p>
                             </div>
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
+                            {/* ANTI-CIRCUMVENTION LOCK: Phone calls are only available AFTER escrow is funded */}
                             {isEscrowFunded && t.taskerPhone ? (
                               <a
                                 href={`tel:${t.taskerPhone}`}
-                                aria-label={`Call ${t.taskerName}`}
-                                className="inline-flex min-h-11 flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 shadow-xs hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 shadow-xs hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 min-h-11"
                               >
-                                <Phone
-                                  className="h-3.5 w-3.5 text-[#087F5B]"
-                                  aria-hidden="true"
-                                />
+                                <Phone className="h-3 w-3 text-[#087F5B]" />
                                 <span>Call</span>
                               </a>
                             ) : (
                               <div
-                                role="note"
-                                aria-label="Direct phone contact is locked until escrow payment is funded"
                                 title="Fund escrow to unlock direct phone calls & off-app contact"
-                                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 text-xs font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300"
+                                className="inline-flex items-center gap-1 rounded-lg border border-amber-200/80 bg-amber-50/80 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300"
                               >
-                                <Lock
-                                  className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400"
-                                  aria-hidden="true"
-                                />
+                                <Lock className="h-3 w-3 text-amber-600 dark:text-amber-400" />
                                 <span>Phone locked until funded</span>
                               </div>
                             )}
 
                             <Link
                               href={`/my-tasks/${t.id}`}
-                              aria-label={`Open workspace for ${t.title}`}
-                              className="inline-flex min-h-11 flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl bg-[#087F5B] px-3.5 text-xs font-bold text-white hover:bg-[#066347] shadow-xs"
+                              className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1 rounded-lg bg-[#087F5B] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#066347] shadow-xs min-h-11"
                             >
-                              <MessagesSquare
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
+                              <MessagesSquare className="h-3 w-3" />
                               <span>Workspace</span>
                             </Link>
                           </div>
                         </div>
                       ) : (
-                        <p className="text-xs font-medium text-slate-500 dark:text-slate-400 pt-0.5">
+                        <p className="text-[10px] sm:text-[11px] font-medium text-slate-400 dark:text-slate-500 pt-0.5">
                           {hasOffers
                             ? "Taskers have placed competitive quotes. Tap 'Review Offers' to compare."
                             : config.guidance}
@@ -1212,56 +1127,47 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
               })}
             </div>
           )}
-        </section>
+        </div>
 
         {/* ── RIGHT COLUMN: Trust Hub, Templates & Escrow ── */}
-        <aside
-          aria-label="Account safety, templates, and escrow protection"
-          className="space-y-4 lg:sticky lg:top-20 lg:col-span-4 min-w-0"
-        >
+        <aside className="space-y-4 lg:sticky lg:top-20 lg:col-span-4 min-w-0">
           {/* 1. PROGRESSIVE CLIENT VERIFICATION HUB */}
           {clientTrust && <ClientVerificationCard profile={clientTrust} />}
 
           {/* 2. INSTANT TASK TEMPLATES */}
           <div className="overflow-hidden rounded-2xl border border-slate-800 bg-linear-to-br from-slate-900 via-slate-900 to-indigo-950 p-4 sm:p-6 text-white shadow-xl">
             <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <Sparkles className="h-3.5 w-3.5" />
               <span>Instant Task Templates</span>
             </div>
-            <h2 className="mt-1 text-sm sm:text-base font-black leading-snug text-white">
+            <h3 className="mt-1 text-sm sm:text-base font-black leading-snug">
               Need another tasker in Lagos?
-            </h2>
+            </h3>
             <p className="mt-1 text-xs text-slate-300 leading-relaxed">
               Pre-filled scopes with standard Lekki, Ikeja & Yaba rates.
             </p>
 
-            <div className="mt-4 space-y-2">
+            <div className="mt-3.5 space-y-2">
               {POPULAR_LAGOS_TEMPLATES.map((tmpl) => {
                 const Icon = tmpl.icon;
                 return (
                   <Link
                     key={tmpl.title}
                     href={`/tasks/create?template=${encodeURIComponent(tmpl.title)}`}
-                    className="group flex min-h-11 items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-3 transition hover:border-emerald-500/40 hover:bg-white/10"
+                    className="group flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-2.5 sm:p-3 transition hover:border-emerald-500/40 hover:bg-white/10 min-h-11"
                   >
-                    <span
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-amber-300 transition group-hover:scale-105 group-hover:text-emerald-300"
-                      aria-hidden="true"
-                    >
+                    <span className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-amber-300 transition group-hover:scale-105 group-hover:text-emerald-300">
                       <Icon className="h-4 w-4" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-xs font-bold text-white group-hover:text-emerald-300">
                         {tmpl.title}
                       </span>
-                      <span className="mt-0.5 block truncate text-xs font-medium text-slate-400">
+                      <span className="mt-0.5 block truncate text-[10px] sm:text-[11px] font-medium text-slate-400">
                         {tmpl.area} • {tmpl.price}
                       </span>
                     </span>
-                    <ArrowUpRight
-                      className="h-4 w-4 shrink-0 text-slate-500 transition group-hover:text-emerald-300"
-                      aria-hidden="true"
-                    />
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-slate-500 transition group-hover:text-emerald-300" />
                   </Link>
                 );
               })}
@@ -1269,9 +1175,9 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
 
             <Link
               href="/tasks/create"
-              className="mt-3.5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white shadow-xs transition hover:bg-[#066347]"
+              className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white shadow-xs transition hover:bg-[#066347]"
             >
-              <Plus className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+              <Plus className="h-4 w-4 stroke-[2.5]" />
               <span>Post Custom Task</span>
             </Link>
           </div>
@@ -1279,17 +1185,14 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
           {/* 3. ESCROW EXPLAINER */}
           <div className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center gap-2">
-              <span
-                className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-[#087F5B]"
-                aria-hidden="true"
-              >
+              <span className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-[#087F5B]">
                 <Lock className="h-4 w-4" />
               </span>
-              <h2 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+              <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 How escrow protects you
-              </h2>
+              </h3>
             </div>
-            <ol className="mt-3.5 space-y-3 list-none">
+            <ol className="mt-3.5 space-y-3">
               {[
                 {
                   icon: Wallet,
@@ -1308,17 +1211,14 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
                 },
               ].map((s, i) => (
                 <li key={s.title} className="flex items-start gap-2.5">
-                  <span
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-black text-slate-700 dark:bg-slate-800 dark:text-slate-300 mt-0.5"
-                    aria-hidden="true"
-                  >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[10px] font-black text-slate-600 dark:bg-slate-800 dark:text-slate-300 mt-0.5">
                     {i + 1}
                   </span>
                   <div className="min-w-0">
                     <span className="block text-xs font-bold text-slate-900 dark:text-white">
                       {s.title}
                     </span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400 block mt-0.5 leading-relaxed">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
                       {s.desc}
                     </span>
                   </div>
@@ -1334,101 +1234,32 @@ async function DashboardContent({ user, searchParams }: DashboardContentProps) {
 
 function DashboardSkeleton() {
   return (
-    <div
-      aria-busy="true"
-      aria-label="Loading client dashboard"
-      className="mx-auto max-w-7xl w-full animate-pulse space-y-4 sm:space-y-6 lg:space-y-8 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8"
-    >
+    <div className="mx-auto max-w-7xl w-full animate-pulse space-y-4 sm:space-y-6 lg:space-y-8 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between bg-white dark:bg-slate-900 p-4 sm:p-6 lg:p-8 rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-slate-800">
         <div className="flex items-start gap-3.5 sm:gap-4">
-          <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+          <div className="h-11 w-11 sm:h-14 sm:w-14 rounded-2xl bg-slate-200 dark:bg-slate-800" />
           <div className="space-y-2">
-            <div className="h-4 w-36 rounded-full bg-slate-200 dark:bg-slate-800" />
-            <div className="h-7 w-48 sm:w-64 rounded-xl bg-slate-200 dark:bg-slate-800" />
-            <div className="h-4 w-72 rounded-md bg-slate-200 dark:bg-slate-800" />
+            <div className="h-4 w-32 rounded-full bg-slate-200 dark:bg-slate-800" />
+            <div className="h-6 w-48 sm:w-64 rounded-xl bg-slate-200 dark:bg-slate-800" />
           </div>
         </div>
-        <div className="flex items-center gap-2.5">
-          <div className="h-11 w-28 rounded-xl bg-slate-200 dark:bg-slate-800" />
-          <div className="h-11 w-32 rounded-xl bg-slate-200 dark:bg-slate-800" />
-        </div>
       </div>
-
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <div
             key={i}
-            className="h-28 rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 space-y-2.5"
-          >
-            <div className="flex justify-between items-center">
-              <div className="h-3.5 w-24 rounded-md bg-slate-200 dark:bg-slate-800" />
-              <div className="h-7 w-7 rounded-lg bg-slate-200 dark:bg-slate-800" />
-            </div>
-            <div className="h-7 w-16 rounded-md bg-slate-200 dark:bg-slate-800" />
-            <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800" />
-          </div>
+            className="h-24 sm:h-28 rounded-2xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900"
+          />
         ))}
-      </div>
-
-      <div className="grid items-start gap-4 sm:gap-6 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-8">
-          <div className="h-28 rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 space-y-3">
-            <div className="flex gap-2">
-              {[0, 1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-9 w-24 rounded-xl bg-slate-200 dark:bg-slate-800"
-                />
-              ))}
-            </div>
-            <div className="h-11 w-full rounded-xl bg-slate-200 dark:bg-slate-800" />
-          </div>
-
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="h-36 rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 space-y-3"
-            >
-              <div className="flex justify-between">
-                <div className="h-4 w-32 rounded-md bg-slate-200 dark:bg-slate-800" />
-                <div className="h-9 w-28 rounded-xl bg-slate-200 dark:bg-slate-800" />
-              </div>
-              <div className="h-5 w-3/4 rounded-md bg-slate-200 dark:bg-slate-800" />
-              <div className="h-4 w-48 rounded-md bg-slate-200 dark:bg-slate-800" />
-            </div>
-          ))}
-        </div>
-
-        <div className="space-y-4 lg:col-span-4">
-          <div className="h-48 rounded-2xl border border-slate-200/80 bg-white p-6 dark:border-slate-800 dark:bg-slate-900" />
-          <div className="h-64 rounded-2xl bg-slate-900 p-6" />
-        </div>
       </div>
     </div>
   );
 }
 
-export default async function DashboardPage({
-  searchParams,
-}: DashboardPageProps) {
-  const user = await getCurrentUser();
-  const resolvedParams = await searchParams;
-
-  if (!user) {
-    const qs = new URLSearchParams();
-    if (resolvedParams.tab) qs.set("tab", resolvedParams.tab);
-    if (resolvedParams.q) qs.set("q", resolvedParams.q);
-    const searchStr = qs.toString();
-    const callbackUrl = `/dashboard${searchStr ? `?${searchStr}` : ""}`;
-    redirect(
-      `/login?callbackUrl=${encodeURIComponent(callbackUrl)}`,
-      RedirectType.replace,
-    );
-  }
-
+export default function DashboardPage({ searchParams }: DashboardPageProps) {
   return (
     <Suspense fallback={<DashboardSkeleton />}>
-      <DashboardContent user={user} searchParams={resolvedParams} />
+      <DashboardContent searchParams={searchParams} />
     </Suspense>
   );
 }

@@ -14,41 +14,19 @@ const globalForDb = globalThis as unknown as {
   conn: postgres.Sql | undefined;
 };
 
-// Check if connecting to Supabase transaction pooler (port 6543)
-const isSupabasePooler =
-  connectionString.includes(":6543") ||
-  connectionString.includes("pooler.supabase.com");
-
 export const Customer =
   globalForDb.conn ??
   postgres(connectionString, {
-    // Required: Disable prepared statements on PgBouncer / Port 6543
-    prepare: false,
-
-    // CRITICAL: Disable pg_type introspection on port 6543 to prevent pooler stalls
-    fetch_types: !isSupabasePooler,
-
-    // Keep connection pool tight in dev to prevent Supabase connection exhaustion
-    max: process.env.NODE_ENV === "production" ? 10 : 3,
-
-    // Must be shorter than Supabase's server-side idle timeout (~10s)
-    idle_timeout: 8,
-
-    // Fail fast in 4s rather than hanging for 15s
-    connect_timeout: 4,
-
-    // Recycle stale sockets every 30 minutes
-    max_lifetime: 60 * 30,
-
+    prepare: false, // Required for Supabase transaction pooler / PgBouncer / Neon
+    max: process.env.NODE_ENV === "production" ? 20 : 10,
+    idle_timeout: 20,
+    connect_timeout: 15,
     ssl:
       process.env.NODE_ENV === "production" ||
       connectionString.includes("supabase") ||
       connectionString.includes("neon")
         ? { rejectUnauthorized: false }
         : false,
-
-    // Suppress unhandled notice logs
-    onnotice: () => {},
   });
 
 if (process.env.NODE_ENV !== "production") {
