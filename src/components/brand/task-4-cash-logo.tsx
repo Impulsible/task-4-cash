@@ -1,5 +1,3 @@
-"use client";
-
 import * as React from "react";
 
 export type LogoSize = "sm" | "md" | "lg" | "xl" | number | string;
@@ -40,11 +38,14 @@ export function Task4CashLogo({
     numericSize = parseInt(size, 10);
   }
 
-  // Unique IDs ensure multiple SVG instances on the same page don't conflict
-  const id = React.useId().replace(/:/g, "_");
+  // Stable SSR/RSC unique IDs
+  const rawId = React.useId();
+  const id = rawId.replace(/[^a-zA-Z0-9_-]/g, "_");
   const navyGradId = `logo_navy_${id}`;
   const emeraldGradId = `logo_emerald_${id}`;
   const amberGradId = `logo_amber_${id}`;
+  const shadowId = `shadow_${id}`;
+  const titleId = `task4cash-logo-title-${id}`;
 
   const isMonoWhite = variant === "monochrome-white";
   const isMonoNavy = variant === "monochrome-navy";
@@ -56,7 +57,7 @@ export function Task4CashLogo({
       : `url(#${navyGradId})`;
 
   const emeraldFill = isMonoWhite
-    ? "rgba(255,255,255,0.85)"
+    ? "rgba(255,255,255,0.92)"
     : isMonoNavy
       ? "#087F5B"
       : `url(#${emeraldGradId})`;
@@ -73,19 +74,22 @@ export function Task4CashLogo({
       ? "text-navy-950"
       : "text-navy-900 dark:text-white";
 
+  // When used purely as an icon next to visible text, mark decorative to avoid duplicate announcements
+  const isDecorative = !showText && !props["aria-label"];
+
   return (
     <div
       className={`inline-flex items-center gap-2.5 select-none shrink-0 ${className}`}
     >
-      {/* Brand SVG Mark with locked pixel dimensions */}
       <svg
         xmlns="http://www.w3.org/2000/svg"
         width={numericSize}
         height={numericSize}
         viewBox="0 0 512 512"
         fill="none"
-        role="img"
-        aria-labelledby={`task4cash-logo-title-${id}`}
+        role={isDecorative ? "presentation" : "img"}
+        aria-hidden={isDecorative ? "true" : undefined}
+        aria-labelledby={!isDecorative ? titleId : undefined}
         className="shrink-0 block"
         style={{
           width: `${numericSize}px`,
@@ -95,7 +99,7 @@ export function Task4CashLogo({
         }}
         {...props}
       >
-        <title id={`task4cash-logo-title-${id}`}>{title}</title>
+        {!isDecorative && <title id={titleId}>{title}</title>}
 
         {variant === "full-color" && (
           <defs>
@@ -135,9 +139,8 @@ export function Task4CashLogo({
               <stop offset="100%" stopColor="#D97F1E" />
             </linearGradient>
 
-            {/* Soft drop-shadow filter */}
             <filter
-              id={`shadow_${id}`}
+              id={shadowId}
               x="-10%"
               y="-10%"
               width="120%"
@@ -155,68 +158,23 @@ export function Task4CashLogo({
           </defs>
         )}
 
-        <g filter={variant === "full-color" ? `url(#shadow_${id})` : undefined}>
-          {/* Main Solid 'T' Foundation Pillar */}
+        <g filter={variant === "full-color" ? `url(#${shadowId})` : undefined}>
           <path
-            d="M119 111
-               C119 93 133 79 151 79
-               H371
-               C389 79 401 93 397 111
-               L390 139
-               C387 151 377 159 365 159
-               H278
-               L213 399
-               C209 414 198 424 183 424
-               H118
-               C101 424 91 411 96 395
-               L160 159
-               H117
-               C99 159 89 145 94 128
-               Z"
+            d="M119 111 C119 93 133 79 151 79 H371 C389 79 401 93 397 111 L390 139 C387 151 377 159 365 159 H278 L213 399 C209 414 198 424 183 424 H118 C101 424 91 411 96 395 L160 159 H117 C99 159 89 145 94 128 Z"
             fill={navyFill}
           />
-
-          {/* Dynamic Emerald Task Verification Check */}
           <path
-            d="M222 250
-               C235 238 254 238 267 249
-               L306 283
-               L400 193
-               C417 176 439 177 452 191
-               C465 205 462 226 447 240
-               L326 357
-               C313 370 292 370 279 358
-               L220 305
-               C205 291 207 264 222 250
-               Z"
+            d="M222 250 C235 238 254 238 267 249 L306 283 L400 193 C417 176 439 177 452 191 C465 205 462 226 447 240 L326 357 C313 370 292 370 279 358 L220 305 C205 291 207 264 222 250 Z"
             fill={emeraldFill}
           />
-
-          {/* Amber Orbit Velocity Arc (Top) */}
           <path
-            d="M178 72
-               C235 18 336 10 402 39
-               C438 55 462 88 459 128
-               L453 164
-               C448 130 429 103 398 84
-               C341 48 263 45 178 72
-               Z"
+            d="M178 72 C235 18 336 10 402 39 C438 55 462 88 459 128 L453 164 C448 130 429 103 398 84 C341 48 263 45 178 72 Z"
             fill={amberFill}
           />
-
-          {/* Amber Orbit Velocity Arc (Bottom) */}
           <path
-            d="M438 271
-               C414 355 351 425 272 461
-               C208 491 133 487 84 451
-               C56 430 42 399 49 367
-               C64 405 96 427 137 438
-               C246 467 362 397 438 271
-               Z"
+            d="M438 271 C414 355 351 425 272 461 C208 491 133 487 84 451 C56 430 42 399 49 367 C64 405 96 427 137 438 C246 467 362 397 438 271 Z"
             fill={amberFill}
           />
-
-          {/* Speed / Cash Momentum Bars */}
           <g fill={emeraldFill}>
             <rect x="24" y="192" width="132" height="22" rx="11" />
             <rect x="42" y="231" width="128" height="22" rx="11" />
@@ -225,14 +183,13 @@ export function Task4CashLogo({
         </g>
       </svg>
 
-      {/* Styled Brand Name Typography */}
       {showText && (
         <span
-          className={`inline-flex items-baseline tracking-tight font-black leading-none ${textClass}`}
+          className={`inline-flex items-baseline tracking-tight font-black leading-none font-heading ${textClass}`}
         >
           <span className={brandTextColor}>TASK</span>
           <span className="text-amber-500 mx-0.5">4</span>
-          <span className="text-emerald-600">CASH</span>
+          <span className="text-emerald-600 dark:text-emerald-400">CASH</span>
         </span>
       )}
     </div>

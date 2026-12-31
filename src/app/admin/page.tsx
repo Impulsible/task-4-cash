@@ -1,4 +1,6 @@
-﻿import Link from "next/link";
+﻿export const instant = false;
+
+import Link from "next/link";
 import { requireAdminSession } from "@/modules/admin/guard";
 import { db } from "@/db";
 import {
@@ -13,6 +15,7 @@ import {
 } from "@/db/schema";
 import { eq, desc, or } from "drizzle-orm";
 import { formatMoney } from "@/lib/payments/money";
+import { AdminSignOutButton } from "@/components/admin/admin-sign-out-button";
 import {
   ShieldCheck,
   ShieldAlert,
@@ -23,7 +26,6 @@ import {
   BadgeCheck,
   Scale,
   ArrowUpRight,
-  LogOut,
   Sparkles,
   Layers,
 } from "lucide-react";
@@ -36,7 +38,7 @@ export const metadata = {
 export default async function AdminDashboardPage() {
   const session = await requireAdminSession();
 
-  // 1. Fetch Aggregated Metrics & Live Streams in Parallel (Single Round-Trip)
+  // 1. Fetch Aggregated Metrics & Live Streams in Parallel
   const [
     allUsersList,
     allTaskersList,
@@ -117,7 +119,7 @@ export default async function AdminDashboardPage() {
     .filter((b) => ["confirmed", "in_progress", "submitted", "completed"].includes(b.status))
     .reduce((sum, b) => sum + Number(b.agreedPrice || 0), 0);
 
-  // 4. Double-Entry Ledger Aggregation (Batched In-Memory for Zero N+1 Latency)
+  // 4. Double-Entry Ledger Aggregation (Batched In-Memory)
   const accountTotals = new Map<string, number>();
   for (const entry of allLedgerEntries) {
     const prev = accountTotals.get(entry.accountId) || 0;
@@ -144,7 +146,6 @@ export default async function AdminDashboardPage() {
     }
   }
 
-  // Fallback financial computations if ledger is newly initialized
   const activeEscrowHeld =
     escrowVaultKobo > 0
       ? escrowVaultKobo / 100
@@ -194,16 +195,10 @@ export default async function AdminDashboardPage() {
               <Scale className="h-4 w-4" />
               <span>Audit Ledger</span>
             </Link>
-            <form action="/api/auth/signout" method="POST">
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-black/30 px-3.5 py-2.5 text-xs font-bold text-slate-200 hover:text-white hover:bg-black/50 transition cursor-pointer"
-                title="Sign out of Admin Console"
-              >
-                <LogOut className="h-4 w-4" />
-                <span className="hidden sm:inline">Sign Out</span>
-              </button>
-            </form>
+            <AdminSignOutButton
+              className="inline-flex items-center gap-1.5 rounded-xl bg-black/30 px-3.5 py-2.5 text-xs font-bold text-slate-200 hover:text-white hover:bg-black/50 transition cursor-pointer"
+              text="Sign Out"
+            />
           </div>
         </div>
 
@@ -214,7 +209,7 @@ export default async function AdminDashboardPage() {
       {/* ── 4 PRIMARY FINANCIAL & IDENTITY METRICS ── */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* GMV */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Gross Marketplace Volume
@@ -271,7 +266,7 @@ export default async function AdminDashboardPage() {
         </div>
 
         {/* User Community & Verifications */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Verified Taskers
@@ -344,7 +339,7 @@ export default async function AdminDashboardPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
         {/* Left Column (7 cols): Live Bookings Stream */}
         <div className="space-y-4 lg:col-span-7">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <Activity className="h-4 w-4 text-[#087F5B]" />
@@ -427,8 +422,7 @@ export default async function AdminDashboardPage() {
 
         {/* Right Column (5 cols): Double-Entry Ledger Radar & Quick Triggers */}
         <div className="space-y-4 lg:col-span-5">
-          {/* Double Entry Ledger Balance Check */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <Scale className="h-4 w-4 text-indigo-500" />
@@ -470,7 +464,7 @@ export default async function AdminDashboardPage() {
           <div className="grid grid-cols-2 gap-3">
             <Link
               href="/admin/tasks"
-              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs hover:border-[#087F5B]/50 dark:border-slate-800 dark:bg-slate-900 transition"
+              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs hover:border-[#087F5B]/50 dark:border-slate-800 dark:bg-slate-900 transition"
             >
               <div className="flex items-center justify-between text-slate-400 group-hover:text-[#087F5B]">
                 <Layers className="h-4 w-4" />
@@ -486,7 +480,7 @@ export default async function AdminDashboardPage() {
 
             <Link
               href="/admin/verifications"
-              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs hover:border-[#087F5B]/50 dark:border-slate-800 dark:bg-slate-900 transition"
+              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs hover:border-[#087F5B]/50 dark:border-slate-800 dark:bg-slate-900 transition"
             >
               <div className="flex items-center justify-between text-slate-400 group-hover:text-[#087F5B]">
                 <BadgeCheck className="h-4 w-4" />

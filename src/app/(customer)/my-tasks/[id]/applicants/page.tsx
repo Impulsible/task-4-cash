@@ -1,6 +1,9 @@
-﻿import { Suspense } from "react";
+﻿// src/app/(customer)/my-tasks/[id]/applicants/page.tsx
+
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { eq, desc, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -26,6 +29,7 @@ import {
   ShieldCheck,
   CheckCircle2,
   Lock,
+  AlertCircle,
 } from "lucide-react";
 import { maskMessageContent } from "@/lib/security/anti-circumvention";
 
@@ -33,29 +37,81 @@ interface ApplicantsPageProps {
   params: Promise<{ id: string }>;
 }
 
-function formatTaskBudget(minVal: string | null, maxVal: string | null) {
+export async function generateMetadata({
+  params,
+}: ApplicantsPageProps): Promise<Metadata> {
+  const { id } = await params;
+  return {
+    title: `Task Proposals & Quotes | Solis Escrow`,
+    description: "Review verified tasker quotes and safely fund escrow milestones.",
+    robots: {
+      index: false,
+      follow: false,
+    },
+  };
+}
+
+/**
+ * Currency formatter with safety fallback
+ */
+function formatNaira(amount: number | string | null | undefined): string {
+  if (amount == null || isNaN(Number(amount))) return "₦0";
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    maximumFractionDigits: 0,
+  }).format(Number(amount));
+}
+
+function formatTaskBudget(minVal: string | null, maxVal: string | null): string {
   const min = minVal ? Number(minVal) : null;
   const max = maxVal ? Number(maxVal) : null;
 
   if (min && max) {
-    if (min === max) return `₦${min.toLocaleString()}`;
-    return `₦${min.toLocaleString()} - ₦${max.toLocaleString()}`;
+    if (min === max) return formatNaira(min);
+    return `${formatNaira(min)} - ${formatNaira(max)}`;
   }
-  if (min) return `₦${min.toLocaleString()}`;
-  if (max) return `₦${max.toLocaleString()}`;
+  if (min) return formatNaira(min);
+  if (max) return formatNaira(max);
   return "Negotiable";
 }
 
+/**
+ * Zero-CLS matching skeleton loader
+ */
 function ApplicantsSkeleton() {
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 animate-pulse space-y-6">
-      <div className="h-4 w-32 rounded bg-slate-200 dark:bg-slate-800" />
-      <div className="h-40 rounded-xl bg-slate-200 dark:bg-slate-800" />
-      <div className="h-12 rounded-lg bg-slate-200 dark:bg-slate-800" />
-      <div className="space-y-4 pt-4">
-        <div className="h-6 w-48 rounded bg-slate-200 dark:bg-slate-800" />
-        <div className="h-32 rounded-xl bg-slate-200 dark:bg-slate-800" />
-        <div className="h-32 rounded-xl bg-slate-200 dark:bg-slate-800" />
+    <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8 animate-pulse space-y-6">
+      {/* Breadcrumb Skeleton */}
+      <div className="h-10 w-36 rounded-lg bg-slate-200 dark:bg-slate-800" />
+
+      {/* Task Summary Banner Skeleton */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-6 space-y-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-2">
+            <div className="flex gap-2">
+              <div className="h-6 w-20 rounded-md bg-slate-200 dark:bg-slate-800" />
+              <div className="h-6 w-24 rounded-md bg-slate-200 dark:bg-slate-800" />
+              <div className="h-6 w-32 rounded-full bg-slate-200 dark:bg-slate-800" />
+            </div>
+            <div className="h-8 w-64 max-w-full rounded-lg bg-slate-200 dark:bg-slate-800" />
+          </div>
+          <div className="h-14 w-40 rounded-xl bg-slate-200 dark:bg-slate-800" />
+        </div>
+        <div className="flex gap-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <div className="h-4 w-28 rounded bg-slate-200 dark:bg-slate-800" />
+          <div className="h-4 w-28 rounded bg-slate-200 dark:bg-slate-800" />
+        </div>
+      </div>
+
+      {/* Escrow Guarantee Pill Skeleton */}
+      <div className="h-16 w-full rounded-xl bg-slate-200 dark:bg-slate-800" />
+
+      {/* Applicants List Skeleton */}
+      <div className="space-y-4 pt-2">
+        <div className="h-7 w-44 rounded-lg bg-slate-200 dark:bg-slate-800" />
+        <div className="h-44 w-full rounded-2xl bg-slate-200 dark:bg-slate-800" />
+        <div className="h-44 w-full rounded-2xl bg-slate-200 dark:bg-slate-800" />
       </div>
     </div>
   );
@@ -98,12 +154,12 @@ async function ApplicantsContent({
 
   const isEscrowFunded = Boolean(
     booking &&
-    ["confirmed", "in_progress", "completed"].includes(
-      String(booking.status).toLowerCase(),
-    ),
+      ["confirmed", "in_progress", "completed"].includes(
+        String(booking.status).toLowerCase(),
+      ),
   );
 
-  // 1. Fetch real applicant data with revision count and rejection reason
+  // Fetch real applicant data with revision count and rejection reason
   const rawApplicants = await db
     .select({
       id: applications.id,
@@ -137,7 +193,7 @@ async function ApplicantsContent({
     .where(eq(applications.taskId, taskId))
     .orderBy(desc(applications.createdAt));
 
-  // 2. Map dynamically and sanitize proposal texts / bios against contact leakage
+  // Map and sanitize proposal texts / bios against contact leakage
   const applicants: (ApplicantData & {
     revisionCount?: number;
     rejectionReason?: string | null;
@@ -148,7 +204,7 @@ async function ApplicantsContent({
       booking.taskerId === app.taskerId &&
       isEscrowFunded;
 
-    // 🛡️ ANTI-CIRCUMVENTION: Mask contact info until Escrow is funded
+    // ANTI-CIRCUMVENTION: Mask contact info until Escrow is funded
     const sanitizedProposal = maskMessageContent(
       app.proposal || "",
       isThisAppAccepted,
@@ -231,8 +287,8 @@ async function ApplicantsContent({
 
   const hasAgreedPrice = Boolean(
     agreedPrice !== null &&
-    agreedPrice > 0 &&
-    (isAssigned || acceptedApplicant || booking),
+      agreedPrice > 0 &&
+      (isAssigned || acceptedApplicant || booking),
   );
 
   const ESCROW_FEE_RATE = 0.1;
@@ -244,26 +300,26 @@ async function ApplicantsContent({
   const initialBudgetDisplay = formatTaskBudget(task.budgetMin, task.budgetMax);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
-      {/* Breadcrumb Navigation */}
-      <nav aria-label="Breadcrumb" className="mb-4">
+    <main className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+      {/* Mobile-Friendly Accessible Breadcrumb */}
+      <nav aria-label="Breadcrumb" className="mb-3 sm:mb-4">
         <Link
           href={`/my-tasks/${taskId}`}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 transition-colors"
+          className="inline-flex min-h-11 items-center gap-2 text-xs sm:text-sm font-medium text-slate-600 transition-colors hover:text-slate-900 active:scale-[0.98] dark:text-slate-400 dark:hover:text-slate-100"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to task details
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Back to task details</span>
         </Link>
       </nav>
 
       {/* Task Summary Banner */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs mb-8">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2 flex-wrap">
+      <header className="mb-6 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge
                 variant="outline"
-                className="capitalize text-xs font-medium"
+                className="capitalize text-xs font-semibold"
               >
                 {(task.categoryId || "General Task").replace(/_/g, " ")}
               </Badge>
@@ -275,43 +331,52 @@ async function ApplicantsContent({
                       ? "secondary"
                       : "outline"
                 }
-                className="capitalize text-xs"
+                className="capitalize text-xs font-semibold"
               >
                 {task.status.replace(/_/g, " ")}
               </Badge>
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300">
-                <ShieldCheck className="h-3 w-3" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 10% Escrow Protected
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl md:text-3xl">
               {task.title}
             </h1>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4 border-t border-slate-100 dark:border-slate-800 pt-3 md:border-t-0 md:pt-0">
+          {/* Pricing Box - Structured definition list for mobile readability */}
+          <div className="border-t border-slate-100 pt-3 dark:border-slate-800 md:border-t-0 md:pt-0">
             {hasAgreedPrice && agreedPrice !== null ? (
-              <div className="rounded-xl border border-emerald-500/20 bg-emerald-50/70 p-3 sm:text-right dark:border-emerald-800/40 dark:bg-emerald-950/20">
-                <div className="flex items-center gap-1.5 sm:justify-end">
-                  <Lock className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+              <div className="rounded-xl border border-emerald-500/20 bg-emerald-50/80 p-3.5 dark:border-emerald-800/40 dark:bg-emerald-950/30 sm:min-w-60 md:text-right">
+                <div className="flex items-center gap-1.5 md:justify-end">
+                  <Lock className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
                     Agreed Contract Price
                   </span>
                 </div>
-                <p className="text-xl font-black text-emerald-700 dark:text-emerald-400">
-                  ₦{agreedPrice.toLocaleString()}
+                <p className="mt-1 text-2xl font-black text-emerald-700 dark:text-emerald-400 sm:text-3xl">
+                  {formatNaira(agreedPrice)}
                 </p>
-                <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400/80 font-medium">
-                  10% Escrow Fee: ₦{escrowFee.toLocaleString()} | Tasker Net: ₦
-                  {netPayout.toLocaleString()}
-                </p>
+
+                <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-emerald-200/60 pt-2 text-xs dark:border-emerald-800/40 md:text-right">
+                  <div>
+                    <dt className="text-slate-500 dark:text-slate-400 font-medium">Escrow Fee (10%):</dt>
+                    <dd className="font-semibold text-slate-700 dark:text-slate-200">{formatNaira(escrowFee)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500 dark:text-slate-400 font-medium">Tasker Net (90%):</dt>
+                    <dd className="font-semibold text-slate-700 dark:text-slate-200">{formatNaira(netPayout)}</dd>
+                  </div>
+                </dl>
               </div>
             ) : (
-              <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-slate-800/40 sm:min-w-45 md:text-right">
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   Client Budget
                 </p>
-                <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                <p className="mt-0.5 text-xl font-bold text-slate-900 dark:text-slate-100 sm:text-2xl">
                   {initialBudgetDisplay}
                 </p>
               </div>
@@ -319,18 +384,20 @@ async function ApplicantsContent({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 dark:border-slate-800 pt-3 text-xs text-slate-500 dark:text-slate-400">
+        {/* Task Metadata Tags */}
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
           <div className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <MapPin className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             <span>
               {task.locationType === "online"
                 ? "Remote / Online"
                 : `${task.lga ? `${task.lga}, ` : ""}${task.state || "Nigeria"}`}
             </span>
           </div>
+
           {task.dueDate && (
             <div className="flex items-center gap-1.5">
-              <Calendar className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              <Calendar className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <span>
                 Due:{" "}
                 {new Date(task.dueDate).toLocaleDateString("en-NG", {
@@ -341,8 +408,9 @@ async function ApplicantsContent({
               </span>
             </div>
           )}
+
           <div className="flex items-center gap-1.5">
-            <Clock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <Clock className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             <span>
               Posted:{" "}
               {new Date(task.createdAt).toLocaleDateString("en-NG", {
@@ -353,28 +421,34 @@ async function ApplicantsContent({
             </span>
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* 10% Escrow Guarantee Pill */}
-      <div className="mb-6 flex items-center gap-3 rounded-lg border border-emerald-500/20 bg-emerald-50 dark:bg-emerald-950/40 p-3.5 text-xs text-slate-800 dark:text-slate-200">
-        <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-        <div>
-          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+      {/* 10% Escrow Guarantee Alert Banner */}
+      <aside
+        aria-label="Escrow Protection Guarantee"
+        className="mb-6 flex items-start gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-50/90 p-4 text-xs text-slate-800 shadow-xs dark:bg-emerald-950/40 dark:text-slate-200 sm:text-sm"
+      >
+        <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+        <div className="leading-relaxed">
+          <strong className="font-semibold text-emerald-800 dark:text-emerald-300">
             10% Escrow Protection Guarantee:
-          </span>{" "}
+          </strong>{" "}
           When you accept a quote, your payment is secured in escrow. A 10%
           platform escrow fee is deducted, and 90% net take-home payout is
           released to the tasker only after you inspect and approve the
           completed task.
         </div>
-      </div>
+      </aside>
 
       {/* Applicants Section */}
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
+      <section aria-labelledby="proposals-heading" className="space-y-6">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
           <div className="flex items-center gap-2">
-            <Users className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-            <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+            <Users className="h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <h2
+              id="proposals-heading"
+              className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-xl"
+            >
               Tasker Offers ({applicants.length})
             </h2>
           </div>
@@ -383,8 +457,8 @@ async function ApplicantsContent({
         {/* Accepted / Assigned Tasker Banner */}
         {acceptedApplicant && (
           <div className="space-y-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="h-4 w-4" />
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-400 sm:text-sm">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Accepted Quote (Hired Tasker)</span>
             </div>
             <ApplicantCard
@@ -407,16 +481,16 @@ async function ApplicantsContent({
           </div>
         ) : (
           !acceptedApplicant && (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 py-12 px-4 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 mb-3">
-                <Users className="h-6 w-6" />
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-12 text-center shadow-2xs dark:border-slate-800 dark:bg-slate-900/50 sm:py-16">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+                <Users className="h-6 w-6" aria-hidden="true" />
               </div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="mt-4 text-base font-semibold text-slate-900 dark:text-slate-100">
                 No active proposals yet
               </h3>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-sm">
-                Verified taskers are reviewing your task. You will be notified
-                as soon as proposals and quotes are submitted.
+              <p className="mt-1.5 max-w-sm text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
+                Verified taskers are currently reviewing your task specifications. You
+                will be notified as soon as proposals and quotes arrive.
               </p>
             </div>
           )
@@ -424,11 +498,11 @@ async function ApplicantsContent({
 
         {/* Other / Rejected / Withdrawn Applicants */}
         {otherApplicants.length > 0 && (
-          <div className="pt-6 border-t border-slate-200 dark:border-slate-800">
-            <h3 className="text-xs font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-3">
+          <div className="border-t border-slate-200 pt-6 dark:border-slate-800">
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Declined or Inactive Offers ({otherApplicants.length})
             </h3>
-            <div className="space-y-3 opacity-75">
+            <div className="space-y-3 opacity-80">
               {otherApplicants.map((applicant) => (
                 <ApplicantCard
                   key={applicant.id}
@@ -439,8 +513,8 @@ async function ApplicantsContent({
             </div>
           </div>
         )}
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
 

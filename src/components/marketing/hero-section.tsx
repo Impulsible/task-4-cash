@@ -15,15 +15,30 @@ import {
   Sparkles,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Wrench,
   Sparkle,
   Truck,
   Zap,
+  Pause,
+  Play,
+  LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+export interface HeroSlide {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  icon: LucideIcon;
+  image: string;
+  categorySlug: string;
+  accentColor: string;
+}
+
 /* ─── Authentic Lagos Service Carousel Slides ─── */
-const HERO_SLIDES = [
+export const HERO_SLIDES: HeroSlide[] = [
   {
     id: "cleaning",
     title: "Home & Office Cleaning",
@@ -65,7 +80,7 @@ const HERO_SLIDES = [
     title: "Carpentry & POP Ceiling",
     subtitle:
       "Custom kitchen cabinets, wardrobe repairs, POP casting & bespoke woodwork.",
-    badge: "taskers & Woodwork",
+    badge: "Taskers & Woodwork",
     icon: Wrench,
     image:
       "https://images.unsplash.com/photo-1538688525198-9b88f6f53126?q=80&w=1600&auto=format&fit=crop",
@@ -74,7 +89,7 @@ const HERO_SLIDES = [
   },
 ];
 
-const LAGOS_LOCATIONS = [
+export const LAGOS_LOCATIONS = [
   "Lekki",
   "Ikeja",
   "Victoria Island",
@@ -89,10 +104,10 @@ const LAGOS_LOCATIONS = [
 
 export function HeroSection() {
   const router = useRouter();
-  const [currentSlide, setCurrentSlide] = React.useState(0);
-  const [isPaused, setIsPaused] = React.useState(false);
-  const [searchTerm, setSearchTerm] = React.useState("");
-  const [selectedLocation, setSelectedLocation] = React.useState("Lagos");
+  const [currentSlide, setCurrentSlide] = React.useState<number>(0);
+  const [isPaused, setIsPaused] = React.useState<boolean>(false);
+  const [searchTerm, setSearchTerm] = React.useState<string>("" );
+  const [selectedLocation, setSelectedLocation] = React.useState<string>("Lagos");
 
   // Autoplay rotation every 5.5 seconds
   React.useEffect(() => {
@@ -103,15 +118,13 @@ export function HeroSection() {
     return () => clearInterval(interval);
   }, [isPaused]);
 
-  const handleNext = () => {
+  const handleNext = React.useCallback(() => {
     setCurrentSlide((prev) => (prev + 1) % HERO_SLIDES.length);
-  };
+  }, []);
 
-  const handlePrev = () => {
-    setCurrentSlide(
-      (prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length,
-    );
-  };
+  const handlePrev = React.useCallback(() => {
+    setCurrentSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
+  }, []);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,22 +140,28 @@ export function HeroSection() {
 
   return (
     <section
+      role="region"
+      aria-roledescription="carousel"
+      aria-label="Task4Cash featured services and trades in Lagos"
       className="relative overflow-hidden bg-navy-950 text-white pt-8 pb-20 sm:pt-14 sm:pb-28 lg:pt-16 lg:pb-32"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
       {/* ── Background Carousel Imagery with Smooth Crossfade ── */}
-      <div className="absolute inset-0 z-0">
+      <div className="absolute inset-0 z-0" aria-hidden="true">
         {HERO_SLIDES.map((slide, index) => {
           const isActive = index === currentSlide;
           return (
             <div
               key={slide.id}
+              role="group"
+              aria-roledescription="slide"
+              aria-label={`${index + 1} of ${HERO_SLIDES.length}: ${slide.title}`}
               className={cn(
                 "absolute inset-0 transition-opacity duration-1000 ease-in-out",
                 isActive
                   ? "opacity-100 scale-100"
-                  : "opacity-0 scale-105 pointer-events-none",
+                  : "opacity-0 scale-105 pointer-events-none"
               )}
             >
               <Image
@@ -151,7 +170,7 @@ export function HeroSection() {
                 fill
                 priority={index === 0}
                 sizes="100vw"
-                className="object-cover object-center brightness-35 filter"
+                className="object-cover object-center brightness-40 filter"
               />
             </div>
           );
@@ -163,51 +182,60 @@ export function HeroSection() {
       </div>
 
       {/* ── Main Content Canvas ── */}
-      <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center">
+      <div className="relative z-10 mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
         {/* Dynamic Service Slide Badge */}
-        <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 text-xs font-bold text-emerald-300 shadow-xs backdrop-blur-md animate-in fade-in duration-300">
-          <ShieldCheck className="h-4 w-4 text-emerald-400" />
+        <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 text-xs font-bold text-emerald-300 shadow-xs backdrop-blur-md">
+          <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
           <span>
             Verified Task Marketplace in Lagos &bull; {activeSlideData.badge}
           </span>
         </div>
 
         {/* Main Headline */}
-        <h1 className="mt-5 font-heading text-3xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl text-white">
+        <h1 className="mt-5 font-heading text-3xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
           Post a task. Get it done.{" "}
-          <span className="font-cursive italic text-gold-400">Get paid.</span>
+          <span className="italic text-gold-400">Get paid.</span>
         </h1>
 
         {/* Dynamic Rotating Subtitle */}
-        <p className="mx-auto mt-3 max-w-2xl text-xs sm:text-base leading-relaxed text-slate-200 transition-all duration-300">
+        <p className="mx-auto mt-3 max-w-2xl text-xs leading-relaxed text-slate-200 transition-all duration-300 sm:text-base">
           {activeSlideData.subtitle}
         </p>
 
-        {/* ── Glovo-Style Search & Location Pill Bar ── */}
+        {/* ── Search & Location Pill Bar ── */}
         <div className="mx-auto mt-7 max-w-2xl">
           <form
+            role="search"
             onSubmit={handleSearch}
-            className="flex flex-col sm:flex-row items-center gap-2 rounded-2xl sm:rounded-full bg-white p-2 shadow-2xl ring-1 ring-black/10"
+            className="flex flex-col items-center gap-2 rounded-2xl bg-white p-2 shadow-2xl ring-1 ring-black/10 sm:flex-row sm:rounded-full"
           >
             {/* Search Input */}
-            <div className="flex flex-1 items-center gap-2.5 w-full px-3 py-1.5">
-              <Search className="h-5 w-5 shrink-0 text-slate-400" />
+            <div className="flex w-full min-h-11 flex-1 items-center gap-2.5 px-3 py-1.5">
+              <label htmlFor="hero-task-search-input" className="sr-only">
+                What task do you need done?
+              </label>
+              <Search className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
               <input
-                type="text"
+                id="hero-task-search-input"
+                type="search"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="What task do you need done? (e.g. AC Repair, Cleaning)"
-                className="w-full bg-transparent text-xs sm:text-sm font-medium text-navy-950 placeholder-slate-400 focus:outline-hidden"
+                className="w-full bg-transparent text-xs font-medium text-navy-950 placeholder-slate-400 focus:outline-hidden sm:text-sm"
               />
             </div>
 
             {/* Location Selector */}
-            <div className="flex items-center gap-1.5 w-full sm:w-auto border-t sm:border-t-0 sm:border-l border-slate-200 px-3 py-1.5 text-xs text-slate-600">
-              <MapPin className="h-4 w-4 text-brand-600 shrink-0" />
+            <div className="relative flex w-full min-h-11 items-center gap-1.5 border-t border-slate-200 px-3 py-1.5 text-xs text-slate-600 sm:w-auto sm:border-t-0 sm:border-l">
+              <label htmlFor="hero-task-location-select" className="sr-only">
+                Filter by Lagos location
+              </label>
+              <MapPin className="h-4 w-4 shrink-0 text-brand-600" aria-hidden="true" />
               <select
+                id="hero-task-location-select"
                 value={selectedLocation}
                 onChange={(e) => setSelectedLocation(e.target.value)}
-                className="bg-transparent font-bold text-navy-950 focus:outline-hidden cursor-pointer"
+                className="min-h-11 cursor-pointer appearance-none bg-transparent pr-7 font-bold text-navy-950 focus:outline-hidden"
               >
                 <option value="Lagos">All Lagos</option>
                 {LAGOS_LOCATIONS.map((loc) => (
@@ -216,51 +244,70 @@ export function HeroSection() {
                   </option>
                 ))}
               </select>
+              <ChevronDown className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             </div>
 
             {/* Action Search Button */}
             <button
               type="submit"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl sm:rounded-full bg-brand-600 hover:bg-brand-700 px-6 py-3 text-xs sm:text-sm font-extrabold text-white shadow-md transition-all active:scale-[0.98]"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-2.5 text-xs font-extrabold text-white shadow-md transition-all hover:bg-brand-500 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-400 active:scale-[0.98] sm:w-auto sm:rounded-full sm:text-sm"
             >
               <span>Find Taskers</span>
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </form>
         </div>
 
         {/* ── High-Impact Action Buttons ── */}
-        <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
+        <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-4">
           <Link
-            href="/login?redirect=/tasks/create"
-            className="w-full sm:w-auto inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-linear-to-b from-brand-500 to-brand-600 px-8 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-brand-900/30 transition hover:from-brand-600 hover:to-brand-700 active:scale-[0.98]"
+            href={`/login?callbackUrl=${encodeURIComponent("/tasks/create")}`}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-linear-to-b from-brand-500 to-brand-600 px-8 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-brand-900/30 transition-all hover:from-brand-600 hover:to-brand-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-400 active:scale-[0.98] sm:w-auto"
           >
-            <PlusCircle className="h-4 w-4" />
+            <PlusCircle className="h-4 w-4" aria-hidden="true" />
             <span>Post a Task — Free</span>
           </Link>
 
           <Link
-            href="/register?role=tasker"
-            className="w-full sm:w-auto inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-gold-500/40 bg-gold-500/10 px-7 py-3.5 text-sm font-bold text-gold-300 backdrop-blur-xs transition hover:bg-gold-500/20 active:scale-[0.98]"
+            href="/become-a-tasker"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-gold-400/40 bg-gold-400/10 px-7 py-3.5 text-sm font-bold text-gold-300 backdrop-blur-sm transition-all hover:bg-gold-400/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-400 active:scale-[0.98] sm:w-auto"
           >
-            <Briefcase className="h-4 w-4 text-gold-400" />
+            <Briefcase className="h-4 w-4 text-gold-400" aria-hidden="true" />
             <span>Earn as a Tasker</span>
           </Link>
         </div>
 
         {/* ── Carousel Slide Navigation & Indicators ── */}
-        <div className="mt-8 flex items-center justify-center gap-3">
+        <div className="mt-8 flex items-center justify-center gap-2">
+          {/* Accessible Autoplay Toggle */}
+          <button
+            type="button"
+            onClick={() => setIsPaused((prev) => !prev)}
+            aria-label={isPaused ? "Resume slide rotation" : "Pause slide rotation"}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/25 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-400 active:scale-95"
+          >
+            {isPaused ? (
+              <Play className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Pause className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={handlePrev}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-xs transition hover:bg-white/25 active:scale-95"
-            aria-label="Previous slide"
+            aria-label="Previous service slide"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/25 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-400 active:scale-95"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
 
-          {/* Slide Category Pills */}
-          <div className="flex items-center gap-1.5">
+          {/* Slide Category Pills with 44px tap targets */}
+          <div
+            role="tablist"
+            aria-label="Service categories"
+            className="flex items-center gap-1.5"
+          >
             {HERO_SLIDES.map((slide, index) => {
               const isActive = index === currentSlide;
               const Icon = slide.icon;
@@ -269,22 +316,31 @@ export function HeroSection() {
                 <button
                   key={slide.id}
                   type="button"
+                  role="tab"
+                  id={`hero-slide-pill-${slide.id}`}
+                  aria-selected={isActive}
+                  aria-label={`Show ${slide.title}`}
                   onClick={() => setCurrentSlide(index)}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-all duration-200",
-                    isActive
-                      ? "bg-white text-navy-950 shadow-xs"
-                      : "bg-white/10 text-slate-300 hover:bg-white/20",
-                  )}
+                  className="inline-flex min-h-11 items-center justify-center focus-visible:outline-hidden"
                 >
-                  <Icon
+                  <span
                     className={cn(
-                      "h-3 w-3",
-                      isActive ? "text-brand-600" : "text-slate-400",
+                      "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all duration-200",
+                      isActive
+                        ? "bg-white text-navy-950 shadow-xs"
+                        : "bg-white/10 text-slate-300 hover:bg-white/20"
                     )}
-                  />
-                  <span className="hidden sm:inline">
-                    {slide.title.split(" ")[0]}
+                  >
+                    <Icon
+                      className={cn(
+                        "h-3.5 w-3.5",
+                        isActive ? "text-brand-600" : "text-slate-400"
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span className="hidden sm:inline">
+                      {slide.title.split(" ")[0]}
+                    </span>
                   </span>
                 </button>
               );
@@ -294,42 +350,45 @@ export function HeroSection() {
           <button
             type="button"
             onClick={handleNext}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-xs transition hover:bg-white/25 active:scale-95"
-            aria-label="Next slide"
+            aria-label="Next service slide"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/25 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-400 active:scale-95"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* ── Trust Safeguards Row ── */}
-        <div className="mt-8 sm:mt-10 flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-xs font-semibold text-slate-300">
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs font-semibold text-slate-300 sm:mt-10 sm:gap-10">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-brand-400" />
-            <span>NIN & Phone Verified Taskers</span>
+            <ShieldCheck className="h-4 w-4 text-brand-400" aria-hidden="true" />
+            <span>NIN &amp; Phone Verified Taskers</span>
           </div>
 
           <div className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-brand-400" />
+            <Lock className="h-4 w-4 text-brand-400" aria-hidden="true" />
             <span>100% Escrow Milestone Protection</span>
           </div>
 
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-gold-400" />
+            <Sparkles className="h-4 w-4 text-gold-400" aria-hidden="true" />
             <span>Zero Upfront Risk</span>
           </div>
         </div>
       </div>
 
       {/* ── Downside Curved Slope / Wave Divider ── */}
-      <div className="absolute bottom-0 left-0 right-0 w-full overflow-hidden leading-none pointer-events-none z-20">
+      <div
+        className="pointer-events-none absolute right-0 bottom-0 left-0 z-20 w-full overflow-hidden leading-none text-cream fill-current dark:text-navy-950"
+        aria-hidden="true"
+      >
         <svg
           viewBox="0 0 1440 90"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
           preserveAspectRatio="none"
-          className="relative block w-full h-8 sm:h-14 lg:h-20 text-cream fill-current"
+          className="relative block h-8 w-full sm:h-14 lg:h-20"
         >
-          <path d="M0,0 C480,90 960,90 1440,0 L1440,90 L0,90 Z" />
+          <path d="M0,0 C480,90 960,90 1440,0 L1440,90 L0,90 Z" fill="currentColor" />
         </svg>
       </div>
     </section>

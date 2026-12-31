@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition, useRef } from "react";
+import { useState, useTransition, useRef, useId } from "react";
+import Image from "next/image";
 import {
   User,
   Building2,
@@ -62,852 +63,204 @@ export interface SettingsCustomerProps {
 
 const NIGERIAN_STATES: Record<string, string[]> = {
   Abia: [
-    "Aba North",
-    "Aba South",
-    "Arochukwu",
-    "Bende",
-    "Ikwuano",
-    "Isiala Ngwa North",
-    "Isiala Ngwa South",
-    "Isuikwuato",
-    "Obi Ngwa",
-    "Ohafia",
-    "Osisioma",
-    "Ugwunagbo",
-    "Ukwa East",
-    "Ukwa West",
-    "Umuahia North",
-    "Umuahia South",
-    "Umu Nneochi",
+    "Aba North", "Aba South", "Arochukwu", "Bende", "Ikwuano",
+    "Isiala Ngwa North", "Isiala Ngwa South", "Isuikwuato", "Obi Ngwa",
+    "Ohafia", "Osisioma", "Ugwunagbo", "Ukwa East", "Ukwa West",
+    "Umuahia North", "Umuahia South", "Umu Nneochi",
   ],
   Abuja: [
-    "Abaji",
-    "Bwari",
-    "Gwagwalada",
-    "Kuje",
-    "Kwali",
-    "Municipal Area Council (AMAC)",
+    "Abaji", "Bwari", "Gwagwalada", "Kuje", "Kwali", "Municipal Area Council (AMAC)",
   ],
   Adamawa: [
-    "Demsa",
-    "Fufure",
-    "Ganye",
-    "Gayuk",
-    "Gombi",
-    "Grie",
-    "Hong",
-    "Jada",
-    "Lamurde",
-    "Madagali",
-    "Maiha",
-    "Mayo Belwa",
-    "Michika",
-    "Mubi North",
-    "Mubi South",
-    "Numan",
-    "Shelleng",
-    "Song",
-    "Toungo",
-    "Yola North",
-    "Yola South",
+    "Demsa", "Fufure", "Ganye", "Gayuk", "Gombi", "Grie", "Hong", "Jada",
+    "Lamurde", "Madagali", "Maiha", "Mayo Belwa", "Michika", "Mubi North",
+    "Mubi South", "Numan", "Shelleng", "Song", "Toungo", "Yola North", "Yola South",
   ],
   AkwaIbom: [
-    "Abak",
-    "Eastern Obolo",
-    "Eket",
-    "Esit Eket",
-    "Essien Udim",
-    "Etim Ekpo",
-    "Etinan",
-    "Ibeno",
-    "Ibesikpo Asutan",
-    "Ibiono-Ibom",
-    "Ika",
-    "Ikono",
-    "Ikot Abasi",
-    "Ikot Ekpene",
-    "Ini",
-    "Itu",
-    "Mbo",
-    "Mkpat-Enin",
-    "Nsit-Atai",
-    "Nsit-Ibom",
-    "Nsit-Ubium",
-    "Obot Akara",
-    "Okobo",
-    "Onna",
-    "Oron",
-    "Oruk Anam",
-    "Udung-Uko",
-    "Ukanafun",
-    "Uruan",
-    "Urue-Offong/Oruko",
-    "Uyo",
+    "Abak", "Eastern Obolo", "Eket", "Esit Eket", "Essien Udim", "Etim Ekpo",
+    "Etinan", "Ibeno", "Ibesikpo Asutan", "Ibiono-Ibom", "Ika", "Ikono",
+    "Ikot Abasi", "Ikot Ekpene", "Ini", "Itu", "Mbo", "Mkpat-Enin",
+    "Nsit-Atai", "Nsit-Ibom", "Nsit-Ubium", "Obot Akara", "Okobo", "Onna",
+    "Oron", "Oruk Anam", "Udung-Uko", "Ukanafun", "Uruan", "Urue-Offong/Oruko", "Uyo",
   ],
   Anambra: [
-    "Aguata",
-    "Anambra East",
-    "Anambra West",
-    "Anaocha",
-    "Awka North",
-    "Awka South",
-    "Ayamelum",
-    "Dunukofia",
-    "Ekwusigo",
-    "Idemili North",
-    "Idemili South",
-    "Ihiala",
-    "Njikoka",
-    "Nnewi North",
-    "Nnewi South",
-    "Ogbaru",
-    "Onitsha North",
-    "Onitsha South",
-    "Orumba North",
-    "Orumba South",
-    "Oyi",
+    "Aguata", "Anambra East", "Anambra West", "Anaocha", "Awka North",
+    "Awka South", "Ayamelum", "Dunukofia", "Ekwusigo", "Idemili North",
+    "Idemili South", "Ihiala", "Njikoka", "Nnewi North", "Nnewi South",
+    "Ogbaru", "Onitsha North", "Onitsha South", "Orumba North", "Orumba South", "Oyi",
   ],
   Bauchi: [
-    "Alkaleri",
-    "Bauchi",
-    "Bogoro",
-    "Damban",
-    "Darazo",
-    "Dass",
-    "Gamawa",
-    "Ganjuwa",
-    "Giade",
-    "Itas/Gadau",
-    "Jama'are",
-    "Katagum",
-    "Kirfi",
-    "Misau",
-    "Ningi",
-    "Shira",
-    "Tafawa Balewa",
-    "Toro",
-    "Warji",
-    "Zaki",
+    "Alkaleri", "Bauchi", "Bogoro", "Damban", "Darazo", "Dass", "Gamawa",
+    "Ganjuwa", "Giade", "Itas/Gadau", "Jama'are", "Katagum", "Kirfi", "Misau",
+    "Ningi", "Shira", "Tafawa Balewa", "Toro", "Warji", "Zaki",
   ],
   Bayelsa: [
-    "Brass",
-    "Ekeremor",
-    "Kolokuma/Opokuma",
-    "Nembe",
-    "Ogbia",
-    "Sagbama",
-    "Southern Ijaw",
-    "Yenagoa",
+    "Brass", "Ekeremor", "Kolokuma/Opokuma", "Nembe", "Ogbia", "Sagbama", "Southern Ijaw", "Yenagoa",
   ],
   Benue: [
-    "Ado",
-    "Agatu",
-    "Apa",
-    "Buruku",
-    "Gboko",
-    "Guma",
-    "Gwer East",
-    "Gwer West",
-    "Katsina-Ala",
-    "Konshisha",
-    "Kwande",
-    "Logo",
-    "Makurdi",
-    "Obi",
-    "Ogbadibo",
-    "Ohimini",
-    "Oju",
-    "Okpokwu",
-    "Oturkpo",
-    "Tarka",
-    "Ukum",
-    "Ushongo",
-    "Vandeikya",
+    "Ado", "Agatu", "Apa", "Buruku", "Gboko", "Guma", "Gwer East", "Gwer West",
+    "Katsina-Ala", "Konshisha", "Kwande", "Logo", "Makurdi", "Obi", "Ogbadibo",
+    "Ohimini", "Oju", "Okpokwu", "Oturkpo", "Tarka", "Ukum", "Ushongo", "Vandeikya",
   ],
   Borno: [
-    "Abadam",
-    "Askira/Uba",
-    "Bama",
-    "Bayo",
-    "Biu",
-    "Chibok",
-    "Damboa",
-    "Dikwa",
-    "Gubio",
-    "Guzamala",
-    "Gwoza",
-    "Hawul",
-    "Jere",
-    "Kaga",
-    "Kala/Balge",
-    "Konduga",
-    "Kukawa",
-    "Kwaya Kusar",
-    "Mafa",
-    "Magumeri",
-    "Maiduguri",
-    "Marte",
-    "Mobbar",
-    "Monguno",
-    "Ngala",
-    "Nganzai",
-    "Shani",
+    "Abadam", "Askira/Uba", "Bama", "Bayo", "Biu", "Chibok", "Damboa", "Dikwa",
+    "Gubio", "Guzamala", "Gwoza", "Hawul", "Jere", "Kaga", "Kala/Balge", "Konduga",
+    "Kukawa", "Kwaya Kusar", "Mafa", "Magumeri", "Maiduguri", "Marte", "Mobbar",
+    "Monguno", "Ngala", "Nganzai", "Shani",
   ],
   CrossRiver: [
-    "Abi",
-    "Akamkpa",
-    "Akpabuyo",
-    "Bakassi",
-    "Bekwarra",
-    "Biase",
-    "Boki",
-    "Calabar Municipal",
-    "Calabar South",
-    "Etung",
-    "Ikom",
-    "Obanliku",
-    "Obubra",
-    "Obudu",
-    "Odukpani",
-    "Ogoja",
-    "Yakuur",
-    "Yala",
+    "Abi", "Akamkpa", "Akpabuyo", "Bakassi", "Bekwarra", "Biase", "Boki",
+    "Calabar Municipal", "Calabar South", "Etung", "Ikom", "Obanliku", "Obubra",
+    "Obudu", "Odukpani", "Ogoja", "Yakuur", "Yala",
   ],
   Delta: [
-    "Aniocha North",
-    "Aniocha South",
-    "Bomadi",
-    "Burutu",
-    "Ethiope East",
-    "Ethiope West",
-    "Ika North East",
-    "Ika South",
-    "Isoko North",
-    "Isoko South",
-    "Ndokwa East",
-    "Ndokwa West",
-    "Okpe",
-    "Oshimili North",
-    "Oshimili South",
-    "Patani",
-    "Sapele",
-    "Udu",
-    "Ughelli North",
-    "Ughelli South",
-    "Ukwuani",
-    "Uvwie",
-    "Warri North",
-    "Warri South",
-    "Warri South West",
+    "Aniocha North", "Aniocha South", "Bomadi", "Burutu", "Ethiope East",
+    "Ethiope West", "Ika North East", "Ika South", "Isoko North", "Isoko South",
+    "Ndokwa East", "Ndokwa West", "Okpe", "Oshimili North", "Oshimili South",
+    "Patani", "Sapele", "Udu", "Ughelli North", "Ughelli South", "Ukwuani",
+    "Uvwie", "Warri North", "Warri South", "Warri South West",
   ],
   Ebonyi: [
-    "Abakaliki",
-    "Afikpo North",
-    "Afikpo South",
-    "Ebonyi",
-    "Ezza North",
-    "Ezza South",
-    "Ikwo",
-    "Ishielu",
-    "Ivo",
-    "Izzi",
-    "Ohaozara",
-    "Ohaukwu",
-    "Onicha",
+    "Abakaliki", "Afikpo North", "Afikpo South", "Ebonyi", "Ezza North",
+    "Ezza South", "Ikwo", "Ishielu", "Ivo", "Izzi", "Ohaozara", "Ohaukwu", "Onicha",
   ],
   Edo: [
-    "Akoko-Edo",
-    "Egor",
-    "Esan Central",
-    "Esan North-East",
-    "Esan South-East",
-    "Esan West",
-    "Etsako Central",
-    "Etsako East",
-    "Etsako West",
-    "Igueben",
-    "Ikpoba Okha",
-    "Orhionmwon",
-    "Oredo",
-    "Ovia North-East",
-    "Ovia South-West",
-    "Owan East",
-    "Owan West",
-    "Uhunmwonde",
+    "Akoko-Edo", "Egor", "Esan Central", "Esan North-East", "Esan South-East",
+    "Esan West", "Etsako Central", "Etsako East", "Etsako West", "Igueben",
+    "Ikpoba Okha", "Orhionmwon", "Oredo", "Ovia North-East", "Ovia South-West",
+    "Owan East", "Owan West", "Uhunmwonde",
   ],
   Ekiti: [
-    "Ado Ekiti",
-    "Efon",
-    "Ekiti East",
-    "Ekiti South-West",
-    "Ekiti West",
-    "Emure",
-    "Gbonyin",
-    "Ido Osi",
-    "Ijero",
-    "Ikere",
-    "Ikole",
-    "Ilejemeje",
-    "Irepodun/Ifelodun",
-    "Ise/Orun",
-    "Moba",
-    "Oye",
+    "Ado Ekiti", "Efon", "Ekiti East", "Ekiti South-West", "Ekiti West", "Emure",
+    "Gbonyin", "Ido Osi", "Ijero", "Ikere", "Ikole", "Ilejemeje", "Irepodun/Ifelodun",
+    "Ise/Orun", "Moba", "Oye",
   ],
   Enugu: [
-    "Aninri",
-    "Awgu",
-    "Enugu East",
-    "Enugu North",
-    "Enugu South",
-    "Ezeagu",
-    "Igbo Etiti",
-    "Igbo Eze North",
-    "Igbo Eze South",
-    "Isi Uzo",
-    "Nkanu East",
-    "Nkanu West",
-    "Nsukka",
-    "Oji River",
-    "Udenu",
-    "Udi",
-    "Uzo Uwani",
+    "Aninri", "Awgu", "Enugu East", "Enugu North", "Enugu South", "Ezeagu",
+    "Igbo Etiti", "Igbo Eze North", "Igbo Eze South", "Isi Uzo", "Nkanu East",
+    "Nkanu West", "Nsukka", "Oji River", "Udenu", "Udi", "Uzo Uwani",
   ],
   Gombe: [
-    "Akko",
-    "Balanga",
-    "Billiri",
-    "Dukku",
-    "Funakaye",
-    "Gombe",
-    "Kaltungo",
-    "Kwami",
-    "Nafada",
-    "Shongom",
-    "Yamaltu/Deba",
+    "Akko", "Balanga", "Billiri", "Dukku", "Funakaye", "Gombe", "Kaltungo",
+    "Kwami", "Nafada", "Shongom", "Yamaltu/Deba",
   ],
   Imo: [
-    "Aboh Mbaise",
-    "Ahiazu Mbaise",
-    "Ehime Mbano",
-    "Ezinihitte",
-    "Ideato North",
-    "Ideato South",
-    "Ihitte/Uboma",
-    "Ikeduru",
-    "Isiala Mbano",
-    "Isu",
-    "Mbaitoli",
-    "Ngor Okpala",
-    "Njaba",
-    "Nkwerre",
-    "Nwangele",
-    "Obowo",
-    "Oguta",
-    "Ohaji/Egbema",
-    "Okigwe",
-    "Orlu",
-    "Orsu",
-    "Oru East",
-    "Oru West",
-    "Owerri Municipal",
-    "Owerri North",
-    "Owerri West",
-    "Unuimo",
+    "Aboh Mbaise", "Ahiazu Mbaise", "Ehime Mbano", "Ezinihitte", "Ideato North",
+    "Ideato South", "Ihitte/Uboma", "Ikeduru", "Isiala Mbano", "Isu", "Mbaitoli",
+    "Ngor Okpala", "Njaba", "Nkwerre", "Nwangele", "Obowo", "Oguta", "Ohaji/Egbema",
+    "Okigwe", "Orlu", "Orsu", "Oru East", "Oru West", "Owerri Municipal",
+    "Owerri North", "Owerri West", "Unuimo",
   ],
   Jigawa: [
-    "Auyo",
-    "Babura",
-    "Biriniwa",
-    "Birnin Kudu",
-    "Buji",
-    "Dutse",
-    "Gagarawa",
-    "Garki",
-    "Gumel",
-    "Guri",
-    "Gwaram",
-    "Gwiwa",
-    "Hadejia",
-    "Jahun",
-    "Kafin Hausa",
-    "Kazaure",
-    "Kiri Kasama",
-    "Kiyawa",
-    "Kaugama",
-    "Maigatari",
-    "Malam Madori",
-    "Miga",
-    "Ringim",
-    "Roni",
-    "Sule Tankarkar",
-    "Taura",
-    "Yankwashi",
+    "Auyo", "Babura", "Biriniwa", "Birnin Kudu", "Buji", "Dutse", "Gagarawa",
+    "Garki", "Gumel", "Guri", "Gwaram", "Gwiwa", "Hadejia", "Jahun", "Kafin Hausa",
+    "Kazaure", "Kiri Kasama", "Kiyawa", "Kaugama", "Maigatari", "Malam Madori",
+    "Miga", "Ringim", "Roni", "Sule Tankarkar", "Taura", "Yankwashi",
   ],
   Kaduna: [
-    "Birnin Gwari",
-    "Chikun",
-    "Giwa",
-    "Igabi",
-    "Ikara",
-    "Jaba",
-    "Jema'a",
-    "Kachia",
-    "Kaduna North",
-    "Kaduna South",
-    "Kagarko",
-    "Kajuru",
-    "Kaura",
-    "Kauru",
-    "Kubau",
-    "Kudan",
-    "Lere",
-    "Makarfi",
-    "Sabon Gari",
-    "Sanga",
-    "Soba",
-    "Zangon Kataf",
-    "Zaria",
+    "Birnin Gwari", "Chikun", "Giwa", "Igabi", "Ikara", "Jaba", "Jema'a",
+    "Kachia", "Kaduna North", "Kaduna South", "Kagarko", "Kajuru", "Kaura",
+    "Kauru", "Kubau", "Kudan", "Lere", "Makarfi", "Sabon Gari", "Sanga",
+    "Soba", "Zangon Kataf", "Zaria",
   ],
   Kano: [
-    "Ajingi",
-    "Albasu",
-    "Bagwai",
-    "Bebeji",
-    "Bichi",
-    "Bunkure",
-    "Dala",
-    "Dambatta",
-    "Dawakin Kudu",
-    "Dawakin Tofa",
-    "Doguwa",
-    "Fagge",
-    "Gabasawa",
-    "Garko",
-    "Garun Mallam",
-    "Gaya",
-    "Gezawa",
-    "Gwale",
-    "Gwarzo",
-    "Kabo",
-    "Kano Municipal",
-    "Karaye",
-    "Kibiya",
-    "Kiru",
-    "Kumbotso",
-    "Kunchi",
-    "Kura",
-    "Madobi",
-    "Makoda",
-    "Minjibir",
-    "Nasarawa",
-    "Rano",
-    "Rimin Gado",
-    "Rogo",
-    "Shanono",
-    "Sumaila",
-    "Takai",
-    "Tarauni",
-    "Tofa",
-    "Tsanyawa",
-    "Tudun Wada",
-    "Ungogo",
-    "Warawa",
-    "Wudil",
+    "Ajingi", "Albasu", "Bagwai", "Bebeji", "Bichi", "Bunkure", "Dala",
+    "Dambatta", "Dawakin Kudu", "Dawakin Tofa", "Doguwa", "Fagge", "Gabasawa",
+    "Garko", "Garun Mallam", "Gaya", "Gezawa", "Gwale", "Gwarzo", "Kabo",
+    "Kano Municipal", "Karaye", "Kibiya", "Kiru", "Kumbotso", "Kunchi", "Kura",
+    "Madobi", "Makoda", "Minjibir", "Nasarawa", "Rano", "Rimin Gado", "Rogo",
+    "Shanono", "Sumaila", "Takai", "Tarauni", "Tofa", "Tsanyawa", "Tudun Wada",
+    "Ungogo", "Warawa", "Wudil",
   ],
   Katsina: [
-    "Bakori",
-    "Batagarawa",
-    "Batsari",
-    "Baure",
-    "Bindawa",
-    "Charanchi",
-    "Dandume",
-    "Danja",
-    "Dan Musa",
-    "Daura",
-    "Dutsi",
-    "Dutsin Ma",
-    "Faskari",
-    "Funtua",
-    "Ingawa",
-    "Jibia",
-    "Kafur",
-    "Kaita",
-    "Kankara",
-    "Kankia",
-    "Katsina",
-    "Kurfi",
-    "Kusada",
-    "Mai'Adua",
-    "Malumfashi",
-    "Mani",
-    "Mashi",
-    "Matazu",
-    "Musawa",
-    "Rimi",
-    "Sabuwa",
-    "Safana",
-    "Sandamu",
-    "Zango",
+    "Bakori", "Batagarawa", "Batsari", "Baure", "Bindawa", "Charanchi",
+    "Dandume", "Danja", "Dan Musa", "Daura", "Dutsi", "Dutsin Ma", "Faskari",
+    "Funtua", "Ingawa", "Jibia", "Kafur", "Kaita", "Kankara", "Kankia",
+    "Katsina", "Kurfi", "Kusada", "Mai'Adua", "Malumfashi", "Mani", "Mashi",
+    "Matazu", "Musawa", "Rimi", "Sabuwa", "Safana", "Sandamu", "Zango",
   ],
   Kebbi: [
-    "Aleiro",
-    "Arewa Dandi",
-    "Argungu",
-    "Augie",
-    "Bagudo",
-    "Birnin Kebbi",
-    "Bunza",
-    "Dandi",
-    "Fakai",
-    "Gwandu",
-    "Jega",
-    "Kalgo",
-    "Koko/Besse",
-    "Maiyama",
-    "Ngaski",
-    "Sakaba",
-    "Shanga",
-    "Suru",
-    "Danko/Wasagu",
-    "Yauri",
-    "Zuru",
+    "Aleiro", "Arewa Dandi", "Argungu", "Augie", "Bagudo", "Birnin Kebbi",
+    "Bunza", "Dandi", "Fakai", "Gwandu", "Jega", "Kalgo", "Koko/Besse",
+    "Maiyama", "Ngaski", "Sakaba", "Shanga", "Suru", "Danko/Wasagu", "Yauri", "Zuru",
   ],
   Kogi: [
-    "Adavi",
-    "Ajaokuta",
-    "Ankpa",
-    "Bassa",
-    "Dekina",
-    "Ibaji",
-    "Idah",
-    "Igalamela Odolu",
-    "Ijumu",
-    "Kabba/Bunu",
-    "Kogi",
-    "Lokoja",
-    "Mopa Muro",
-    "Ofu",
-    "Ogori/Magongo",
-    "Okehi",
-    "Okene",
-    "Olamaboro",
-    "Omala",
-    "Yagba East",
-    "Yagba West",
+    "Adavi", "Ajaokuta", "Ankpa", "Bassa", "Dekina", "Ibaji", "Idah",
+    "Igalamela Odolu", "Ijumu", "Kabba/Bunu", "Kogi", "Lokoja", "Mopa Muro",
+    "Ofu", "Ogori/Magongo", "Okehi", "Okene", "Olamaboro", "Omala", "Yagba East", "Yagba West",
   ],
   Kwara: [
-    "Asa",
-    "Baruten",
-    "Edu",
-    "Ekiti",
-    "Ifelodun",
-    "Ilorin East",
-    "Ilorin South",
-    "Ilorin West",
-    "Irepodun",
-    "Isin",
-    "Kaiama",
-    "Moro",
-    "Offa",
-    "Oke Ero",
-    "Oyun",
-    "Pategi",
+    "Asa", "Baruten", "Edu", "Ekiti", "Ifelodun", "Ilorin East", "Ilorin South",
+    "Ilorin West", "Irepodun", "Isin", "Kaiama", "Moro", "Offa", "Oke Ero", "Oyun", "Pategi",
   ],
   Lagos: [
-    "Agege",
-    "Ajeromi-Ifelodun",
-    "Alimosho",
-    "Amuwo-Odofin",
-    "Apapa",
-    "Badagry",
-    "Epe",
-    "Eti Osa",
-    "Ibeju-Lekki",
-    "Ifako-Ijaiye",
-    "Ikeja",
-    "Ikorodu",
-    "Kosofe",
-    "Lagos Island",
-    "Lagos Mainland",
-    "Mushin",
-    "Ojo",
-    "Oshodi-Isolo",
-    "Shomolu",
-    "Surulere",
+    "Agege", "Ajeromi-Ifelodun", "Alimosho", "Amuwo-Odofin", "Apapa", "Badagry",
+    "Epe", "Eti Osa", "Ibeju-Lekki", "Ifako-Ijaiye", "Ikeja", "Ikorodu", "Kosofe",
+    "Lagos Island", "Lagos Mainland", "Mushin", "Ojo", "Oshodi-Isolo", "Shomolu", "Surulere",
   ],
   Nasarawa: [
-    "Akwanga",
-    "Awe",
-    "Doma",
-    "Karu",
-    "Keana",
-    "Keffi",
-    "Kokona",
-    "Lafia",
-    "Nasarawa",
-    "Nasarawa Egon",
-    "Obi",
-    "Toto",
-    "Wamba",
+    "Akwanga", "Awe", "Doma", "Karu", "Keana", "Keffi", "Kokona", "Lafia",
+    "Nasarawa", "Nasarawa Egon", "Obi", "Toto", "Wamba",
   ],
   Niger: [
-    "Agaie",
-    "Agwara",
-    "Bida",
-    "Borgu",
-    "Bosso",
-    "Chanchaga",
-    "Edati",
-    "Gbako",
-    "Gurara",
-    "Katcha",
-    "Kontagora",
-    "Lapai",
-    "Lavun",
-    "Magama",
-    "Mariga",
-    "Mashegu",
-    "Mokwa",
-    "Moya",
-    "Paikoro",
-    "Rafi",
-    "Rijau",
-    "Shiroro",
-    "Suleja",
-    "Tafa",
-    "Wushishi",
+    "Agaie", "Agwara", "Bida", "Borgu", "Bosso", "Chanchaga", "Edati", "Gbako",
+    "Gurara", "Katcha", "Kontagora", "Lapai", "Lavun", "Magama", "Mariga",
+    "Mashegu", "Mokwa", "Moya", "Paikoro", "Rafi", "Rijau", "Shiroro", "Suleja",
+    "Tafa", "Wushishi",
   ],
   Ogun: [
-    "Abeokuta North",
-    "Abeokuta South",
-    "Ado-Odo/Ota",
-    "Ewekoro",
-    "Ifo",
-    "Ijebu East",
-    "Ijebu North",
-    "Ijebu North East",
-    "Ijebu Ode",
-    "Ikenne",
-    "Imeko Afon",
-    "Ipokia",
-    "Obafemi Owode",
-    "Odeda",
-    "Odogbolu",
-    "Ogun Waterside",
-    "Remo North",
-    "Shagamu",
-    "Yewa North",
-    "Yewa South",
+    "Abeokuta North", "Abeokuta South", "Ado-Odo/Ota", "Ewekoro", "Ifo", "Ijebu East",
+    "Ijebu North", "Ijebu North East", "Ijebu Ode", "Ikenne", "Imeko Afon", "Ipokia",
+    "Obafemi Owode", "Odeda", "Odogbolu", "Ogun Waterside", "Remo North", "Shagamu",
+    "Yewa North", "Yewa South",
   ],
   Ondo: [
-    "Akoko North-East",
-    "Akoko North-West",
-    "Akoko South-West",
-    "Akoko South-East",
-    "Akure North",
-    "Akure South",
-    "Ese Odo",
-    "Idanre",
-    "Ifedore",
-    "Ilaje",
-    "Ile Oluji/Okeigbo",
-    "Irele",
-    "Odigbo",
-    "Okitipupa",
-    "Ondo East",
-    "Ondo West",
-    "Ose",
-    "Owo",
+    "Akoko North-East", "Akoko North-West", "Akoko South-West", "Akoko South-East",
+    "Akure North", "Akure South", "Ese Odo", "Idanre", "Ifedore", "Ilaje",
+    "Ile Oluji/Okeigbo", "Irele", "Odigbo", "Okitipupa", "Ondo East", "Ondo West",
+    "Ose", "Owo",
   ],
   Osun: [
-    "Atakunmosa East",
-    "Atakunmosa West",
-    "Aiyedaade",
-    "Aiyedire",
-    "Boluwaduro",
-    "Boripe",
-    "Ede North",
-    "Ede South",
-    "Ife Central",
-    "Ife East",
-    "Ife North",
-    "Ife South",
-    "Egbedore",
-    "Ejigbo",
-    "Ifedayo",
-    "Ifelodun",
-    "Ila",
-    "Ilesa East",
-    "Ilesa West",
-    "Irepodun",
-    "Irewole",
-    "Isokan",
-    "Iwo",
-    "Obokun",
-    "Odo Otin",
-    "Ola Oluwa",
-    "Olorunda",
-    "Oriade",
-    "Orolu",
-    "Osogbo",
+    "Atakunmosa East", "Atakunmosa West", "Aiyedaade", "Aiyedire", "Boluwaduro",
+    "Boripe", "Ede North", "Ede South", "Ife Central", "Ife East", "Ife North",
+    "Ife South", "Egbedore", "Ejigbo", "Ifedayo", "Ifelodun", "Ila", "Ilesa East",
+    "Ilesa West", "Irepodun", "Irewole", "Isokan", "Iwo", "Obokun", "Odo Otin",
+    "Ola Oluwa", "Olorunda", "Oriade", "Orolu", "Osogbo",
   ],
   Oyo: [
-    "Afijio",
-    "Akinyele",
-    "Atiba",
-    "Atisbo",
-    "Egbeda",
-    "Ibadan North",
-    "Ibadan North-East",
-    "Ibadan North-West",
-    "Ibadan South-East",
-    "Ibadan South-West",
-    "Ibarapa Central",
-    "Ibarapa East",
-    "Ibarapa North",
-    "Ido",
-    "Irepo",
-    "Iseyin",
-    "Itesiwaju",
-    "Iwajowa",
-    "Ibarapa",
-    "Ogbomosho North",
-    "Ogbomosho South",
-    "Ogo Oluwa",
-    "Olorunsogo",
-    "Oluyole",
-    "Ona Ara",
-    "Orelope",
-    "Ori Ire",
-    "Oyo East",
-    "Oyo West",
-    "Saki East",
-    "Saki West",
-    "Surulere",
+    "Afijio", "Akinyele", "Atiba", "Atisbo", "Egbeda", "Ibadan North", "Ibadan North-East",
+    "Ibadan North-West", "Ibadan South-East", "Ibadan South-West", "Ibarapa Central",
+    "Ibarapa East", "Ibarapa North", "Ido", "Irepo", "Iseyin", "Itesiwaju", "Iwajowa",
+    "Ibarapa", "Ogbomosho North", "Ogbomosho South", "Ogo Oluwa", "Olorunsogo", "Oluyole",
+    "Ona Ara", "Orelope", "Ori Ire", "Oyo East", "Oyo West", "Saki East", "Saki West", "Surulere",
   ],
   Plateau: [
-    "Barkin Ladi",
-    "Bassa",
-    "Bokkos",
-    "Jos East",
-    "Jos North",
-    "Jos South",
-    "Kanam",
-    "Kanke",
-    "Langtang North",
-    "Langtang South",
-    "Mangu",
-    "Mikang",
-    "Pankshin",
-    "Qua'an Pan",
-    "Riyom",
-    "Shendam",
-    "Wase",
+    "Barkin Ladi", "Bassa", "Bokkos", "Jos East", "Jos North", "Jos South", "Kanam",
+    "Kanke", "Langtang North", "Langtang South", "Mangu", "Mikang", "Pankshin",
+    "Qua'an Pan", "Riyom", "Shendam", "Wase",
   ],
   Rivers: [
-    "Abua/Odual",
-    "Ahoada East",
-    "Ahoada West",
-    "Akuku-Toru",
-    "Andoni",
-    "Asari-Toru",
-    "Bonny",
-    "Degema",
-    "Eleme",
-    "Emuoha",
-    "Etche",
-    "Gokana",
-    "Ikwerre",
-    "Khana",
-    "Obio/Akpor",
-    "Ogba/Egbema/Ndoni",
-    "Ogu/Bolo",
-    "Okrika",
-    "Omuma",
-    "Opobo/Nkoro",
-    "Oyigbo",
-    "Port Harcourt",
-    "Tai",
+    "Abua/Odual", "Ahoada East", "Ahoada West", "Akuku-Toru", "Andoni", "Asari-Toru",
+    "Bonny", "Degema", "Eleme", "Emuoha", "Etche", "Gokana", "Ikwerre", "Khana",
+    "Obio/Akpor", "Ogba/Egbema/Ndoni", "Ogu/Bolo", "Okrika", "Omuma", "Opobo/Nkoro",
+    "Oyigbo", "Port Harcourt", "Tai",
   ],
   Sokoto: [
-    "Binji",
-    "Bodinga",
-    "Dange Shuni",
-    "Gada",
-    "Goronyo",
-    "Gudu",
-    "Gwadabawa",
-    "Illela",
-    "Isa",
-    "Kebbe",
-    "Kware",
-    "Rabah",
-    "Sabon Birni",
-    "Shagari",
-    "Silame",
-    "Sokoto North",
-    "Sokoto South",
-    "Tambuwal",
-    "Tangaza",
-    "Tureta",
-    "Wamako",
-    "Wurno",
-    "Yabo",
+    "Binji", "Bodinga", "Dange Shuni", "Gada", "Goronyo", "Gudu", "Gwadabawa",
+    "Illela", "Isa", "Kebbe", "Kware", "Rabah", "Sabon Birni", "Shagari", "Silame",
+    "Sokoto North", "Sokoto South", "Tambuwal", "Tangaza", "Tureta", "Wamako", "Wurno", "Yabo",
   ],
   Taraba: [
-    "Ardo Kola",
-    "Bali",
-    "Donga",
-    "Gashaka",
-    "Gassol",
-    "Ibi",
-    "Jalingo",
-    "Karim Lamido",
-    "Kona",
-    "Kurmi",
-    "Lau",
-    "Sardauna",
-    "Takum",
-    "Ussa",
-    "Wukari",
-    "Yorro",
-    "Zing",
+    "Ardo Kola", "Bali", "Donga", "Gashaka", "Gassol", "Ibi", "Jalingo",
+    "Karim Lamido", "Kona", "Kurmi", "Lau", "Sardauna", "Takum", "Ussa", "Wukari", "Yorro", "Zing",
   ],
   Yobe: [
-    "Bade",
-    "Bursari",
-    "Damaturu",
-    "Fika",
-    "Fune",
-    "Geidam",
-    "Gujba",
-    "Gulani",
-    "Jakusko",
-    "Karasuwa",
-    "Machina",
-    "Nangere",
-    "Nguru",
-    "Potiskum",
-    "Tarmuwa",
-    "Yunusari",
-    "Yusufari",
+    "Bade", "Bursari", "Damaturu", "Fika", "Fune", "Geidam", "Gujba", "Gulani",
+    "Jakusko", "Karasuwa", "Machina", "Nangere", "Nguru", "Potiskum", "Tarmuwa", "Yunusari", "Yusufari",
   ],
   Zamfara: [
-    "Anka",
-    "Bakura",
-    "Birnin Magaji/Kiyaw",
-    "Bukkuyum",
-    "Bungudu",
-    "Gummi",
-    "Gusau",
-    "Kaura Namoda",
-    "Maradun",
-    "Maru",
-    "Shinkafi",
-    "Talata Mafara",
-    "Chafe",
-    "Zurmi",
+    "Anka", "Bakura", "Birnin Magaji/Kiyaw", "Bukkuyum", "Bungudu", "Gummi", "Gusau",
+    "Kaura Namoda", "Maradun", "Maru", "Shinkafi", "Talata Mafara", "Chafe", "Zurmi",
   ],
 };
 
@@ -950,24 +303,29 @@ const NIGERIAN_BANKS = [
 ];
 
 type SettingsTab =
-  "profile" | "verification" | "payout" | "notifications" | "security";
+  | "profile"
+  | "verification"
+  | "payout"
+  | "notifications"
+  | "security";
 
 export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
+  const tablistId = useId();
   const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
   const [isPending, startTransition] = useTransition();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Profile & Trade Form States
+  // Profile Form States
   const [name, setName] = useState(user.name || "");
   const [phone, setPhone] = useState(profile.phone || "");
   const [headline, setHeadline] = useState(profile.headline || "");
   const [hourlyRate, setHourlyRate] = useState<string>(
-    profile.hourlyRate ? String(profile.hourlyRate) : "",
+    profile.hourlyRate ? String(profile.hourlyRate) : ""
   );
   const [yearsExperience, setYearsExperience] = useState<string>(
     profile.yearsExperience !== null && profile.yearsExperience !== undefined
       ? String(profile.yearsExperience)
-      : "",
+      : ""
   );
   const [skills, setSkills] = useState(profile.skills || "");
   const [bio, setBio] = useState(profile.bio || "");
@@ -976,7 +334,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
   const [city, setCity] = useState(profile.city || "");
   const [address, setAddress] = useState(profile.address || "");
   const [avatarPreview, setAvatarPreview] = useState<string | null>(
-    user.image || null,
+    user.image || null
   );
 
   // Verification Form States
@@ -984,9 +342,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
 
   // Payout Form States
   const [bankName, setBankName] = useState(profile.bankName || "Zenith Bank");
-  const [accountNumber, setAccountNumber] = useState(
-    profile.accountNumber || "",
-  );
+  const [accountNumber, setAccountNumber] = useState(profile.accountNumber || "");
   const [accountName, setAccountName] = useState(profile.accountName || "");
 
   // Notification States
@@ -1014,7 +370,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
       const reader = new FileReader();
       reader.readAsDataURL(file);
       reader.onload = (event) => {
-        const img = new Image();
+        const img = new window.Image();
         img.src = event.target?.result as string;
         img.onload = () => {
           const canvas = document.createElement("canvas");
@@ -1100,8 +456,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
       } else if (res?.success) {
         setStatusMessage({
           type: "success",
-          text:
-            res.message || "Profile and trade details updated successfully.",
+          text: res.message || "Profile and trade details updated successfully.",
         });
       }
     });
@@ -1118,10 +473,8 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
       });
       return;
     }
-
     const formData = new FormData();
     formData.append("nin", cleanNin);
-
     startTransition(async () => {
       const res = await submitVerificationAction(null, formData);
       if (res?.error) {
@@ -1257,12 +610,12 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50/70 pb-16 antialiased dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-dvh bg-slate-50/70 pb-16 antialiased dark:bg-slate-950 dark:text-slate-100">
       <div className="mx-auto max-w-6xl px-3.5 sm:px-6 pt-4 sm:pt-6">
         {/* Header Title */}
-        <div className="mb-4 sm:mb-6 flex flex-col gap-1.5">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300 w-fit">
-            <Sparkles className="h-3 w-3" />
+        <header className="mb-4 sm:mb-6 flex flex-col gap-1.5">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-300 w-fit">
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
             <span>Tasker Account &amp; Settings</span>
           </div>
           <h1 className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -1272,52 +625,61 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
             Manage your personal info, trade bio, starting rate, bank settlement
             account, and identity verification.
           </p>
-        </div>
+        </header>
 
         {/* Status Alerts */}
         {statusMessage && (
           <div
             role="alert"
-            className={`mb-4 sm:mb-6 flex items-start gap-2.5 rounded-2xl border p-3.5 sm:p-4 text-xs sm:text-sm font-semibold shadow-xs animate-in fade-in-50 duration-200 ${
+            aria-live="polite"
+            className={`mb-4 sm:mb-6 flex items-start gap-2.5 rounded-2xl border p-3.5 sm:p-4 text-xs sm:text-sm font-semibold shadow-sm animate-in fade-in-50 duration-200 ${
               statusMessage.type === "success"
                 ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200"
                 : "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200"
             }`}
           >
             {statusMessage.type === "success" ? (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             ) : (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
             )}
             <span className="flex-1 leading-relaxed">{statusMessage.text}</span>
           </div>
         )}
 
         {/* Mobile Horizontal Scrollable Tab Bar */}
-        <div className="lg:hidden mb-4 -mx-3.5 px-3.5 overflow-x-auto no-scrollbar">
-          <div className="flex items-center gap-1.5 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs min-w-max">
+        <div className="lg:hidden mb-4 -mx-3.5 px-3.5 overflow-x-auto scrollbar-none">
+          <div
+            role="tablist"
+            aria-label="Account Settings Tabs"
+            className="flex items-center gap-1.5 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm min-w-max"
+          >
             {navItems.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
+                  id={`tab-mobile-${tab.id}`}
+                  role="tab"
                   type="button"
+                  aria-selected={isActive}
+                  aria-controls={`panel-${tab.id}`}
                   onClick={() => {
                     setActiveTab(tab.id);
                     setStatusMessage(null);
                   }}
-                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all min-h-10.5 cursor-pointer whitespace-nowrap ${
+                  className={`flex min-h-11 items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     isActive
-                      ? "bg-emerald-600 text-white shadow-xs"
+                      ? "bg-emerald-600 text-white shadow-sm"
                       : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{tab.shortLabel}</span>
                   {tab.badge && (
                     <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
+                      className={`text-xs px-1.5 py-0.5 rounded-full font-black ${
                         isActive
                           ? "bg-emerald-800 text-white"
                           : tab.badge === "Verified"
@@ -1337,29 +699,37 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
         <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12 lg:items-start">
           {/* Desktop Navigation Sidebar (4 Cols) */}
           <aside className="hidden lg:block lg:col-span-4 space-y-4">
-            <nav className="rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-1">
+            <nav
+              role="tablist"
+              aria-label="Account Settings Desktop Tabs"
+              className="rounded-2xl border border-slate-200/90 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-1"
+            >
               {navItems.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
                 return (
                   <button
                     key={tab.id}
+                    id={`tab-desktop-${tab.id}`}
+                    role="tab"
                     type="button"
+                    aria-selected={isActive}
+                    aria-controls={`panel-${tab.id}`}
                     onClick={() => {
                       setActiveTab(tab.id);
                       setStatusMessage(null);
                     }}
-                    className={`flex w-full items-center gap-2.5 rounded-xl px-3.5 py-3 text-xs font-bold transition-all cursor-pointer min-h-11 ${
+                    className={`flex w-full min-h-11 items-center gap-2.5 rounded-xl px-3.5 py-3 text-xs font-bold transition-all cursor-pointer ${
                       isActive
                         ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60"
                         : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                     }`}
                   >
-                    <Icon className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Icon className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                     <span className="flex-1 text-left">{tab.label}</span>
                     {tab.badge ? (
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                           tab.badge === "Verified"
                             ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
                             : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
@@ -1368,7 +738,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                         {tab.badge}
                       </span>
                     ) : isActive ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
                     ) : null}
                   </button>
                 );
@@ -1378,10 +748,10 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
             {/* Privacy & Escrow Guarantee Box */}
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs dark:border-emerald-800/40 dark:bg-emerald-950/30">
               <div className="flex items-center gap-1.5 font-bold text-emerald-900 dark:text-emerald-200">
-                <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                 <span>Privacy &amp; Verified Escrow</span>
               </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-800/90 dark:text-emerald-300">
+              <p className="mt-1.5 text-xs leading-relaxed text-emerald-800/90 dark:text-emerald-300">
                 Your physical street address and house number are strictly
                 masked for safety. Only your Local Government Area (LGA) and
                 State appear publicly to Customers.
@@ -1389,9 +759,14 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
             </div>
           </aside>
 
-          {/* Form Content Area (8 Cols) */}
-          <main className="lg:col-span-8">
-            <div className="rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          {/* Form Content Area (8 Cols) - Avoid nested <main> inside CustomerLayout */}
+          <section
+            role="tabpanel"
+            id={`panel-${activeTab}`}
+            aria-labelledby={`tab-mobile-${activeTab} tab-desktop-${activeTab}`}
+            className="lg:col-span-8"
+          >
+            <div className="rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 lg:p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               {/* TAB 1: PROFILE & TRADE */}
               {activeTab === "profile" && (
                 <form
@@ -1410,13 +785,14 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
 
                   {/* Profile Photo Uploader */}
                   <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
-                    <div className="relative flex h-20 w-20 sm:h-24 sm:w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-emerald-500/30 bg-emerald-50 text-2xl font-bold text-emerald-800 shadow-xs dark:border-emerald-500/20 dark:bg-slate-800 dark:text-emerald-200">
+                    <div className="relative flex h-20 w-20 sm:h-24 sm:w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-emerald-500/30 bg-emerald-50 text-2xl font-bold text-emerald-800 shadow-sm dark:border-emerald-500/20 dark:bg-slate-800 dark:text-emerald-200">
                       {avatarPreview ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
+                        <Image
                           src={avatarPreview}
-                          alt={name}
-                          className="h-full w-full object-cover"
+                          alt={name || "User Avatar"}
+                          fill
+                          unoptimized
+                          className="object-cover"
                         />
                       ) : (
                         <span>{name ? name.charAt(0).toUpperCase() : "U"}</span>
@@ -1425,31 +801,33 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                     <div className="space-y-2 text-center sm:text-left flex-1 min-w-0">
                       <input
                         ref={fileInputRef}
+                        id={`${tablistId}-avatar-input`}
                         type="file"
                         accept="image/png, image/jpeg, image/webp"
                         onChange={handleAvatarChange}
                         className="hidden"
+                        aria-label="Upload profile photograph"
                       />
                       <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-2xs hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer min-h-10"
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
                         >
-                          <Camera className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <Camera className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                           <span>Change Photo</span>
                         </button>
                         {avatarPreview && (
                           <button
                             type="button"
                             onClick={() => setAvatarPreview(null)}
-                            className="rounded-xl px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer min-h-10"
+                            className="inline-flex min-h-11 items-center rounded-xl px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
                           >
                             Remove
                           </button>
                         )}
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                         High-resolution JPG, PNG or WebP. Auto-compressed for
                         fast rendering across directories.
                       </p>
@@ -1472,7 +850,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="e.g. Jane Smith"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
 
@@ -1490,9 +868,9 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                           type="email"
                           disabled
                           value={user.email}
-                          className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 py-2.5 pl-3.5 pr-10 text-base sm:text-sm font-semibold text-slate-500 dark:text-slate-400 cursor-not-allowed select-none"
+                          className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 py-2.5 pl-3.5 pr-10 text-base sm:text-sm font-semibold text-slate-500 dark:text-slate-400 cursor-not-allowed select-none"
                         />
-                        <Mail className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Mail className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                       </div>
                     </div>
 
@@ -1511,9 +889,9 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
                           placeholder="e.g. 08012345678"
-                          className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 pl-3.5 pr-10 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 pl-3.5 pr-10 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
-                        <Phone className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Phone className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                       </div>
                     </div>
 
@@ -1531,7 +909,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                         value={headline}
                         onChange={(e) => setHeadline(e.target.value)}
                         placeholder="e.g. Certified Inverter & Solar Installation Specialist"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
 
@@ -1555,10 +933,10 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                           value={hourlyRate}
                           onChange={(e) => setHourlyRate(e.target.value)}
                           placeholder="e.g. 15000"
-                          className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 pl-8 pr-3.5 text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 pl-8 pr-3.5 text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
                       </div>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-xs text-slate-400">
                         Leave blank for &quot;Quote on Request&quot;.
                       </p>
                     </div>
@@ -1579,7 +957,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                         value={yearsExperience}
                         onChange={(e) => setYearsExperience(e.target.value)}
                         placeholder="e.g. 5"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
 
@@ -1597,7 +975,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                         value={skills}
                         onChange={(e) => setSkills(e.target.value)}
                         placeholder="e.g. Electrical Wiring, Inverter Setup, Fault Finding, Conduit Piping"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
 
@@ -1617,10 +995,10 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                             const newState = e.target.value;
                             setSelectedState(newState);
                             setSelectedLga(
-                              NIGERIAN_STATES[newState]?.[0] || "",
+                              NIGERIAN_STATES[newState]?.[0] || ""
                             );
                           }}
-                          className="w-full appearance-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 pl-3.5 pr-10 text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                          className="w-full min-h-11 appearance-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 pl-3.5 pr-10 text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                         >
                           {Object.keys(NIGERIAN_STATES).map((st) => (
                             <option key={st} value={st}>
@@ -1628,7 +1006,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                             </option>
                           ))}
                         </select>
-                        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                       </div>
                     </div>
 
@@ -1645,7 +1023,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                           id="lga-select"
                           value={selectedLga}
                           onChange={(e) => setSelectedLga(e.target.value)}
-                          className="w-full appearance-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 pl-3.5 pr-10 text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                          className="w-full min-h-11 appearance-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 pl-3.5 pr-10 text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                         >
                           <option value="">Select your LGA</option>
                           {availableLgas.map((l) => (
@@ -1655,8 +1033,8 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                           ))}
                         </select>
                         <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1 pointer-events-none text-slate-400">
-                          <MapPin className="w-3.5 h-3.5" />
-                          <ChevronDown className="w-3.5 h-3.5" />
+                          <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                          <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
                         </div>
                       </div>
                     </div>
@@ -1675,7 +1053,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                         value={city}
                         onChange={(e) => setCity(e.target.value)}
                         placeholder="e.g. Ikeja, Surulere, Gwarinpa, Trans Amadi"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
                   </div>
@@ -1695,9 +1073,9 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
                       placeholder="e.g. 14 Ogunlana Drive, Surulere"
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-xs text-slate-400">
                       Kept private for safety. Customers will only see your LGA
                       and State.
                     </p>
@@ -1717,7 +1095,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                       value={bio}
                       onChange={(e) => setBio(e.target.value)}
                       placeholder="Detail your vocational training, major projects executed, equipment owned, and why Customers should hire you..."
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 text-base sm:text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-25"
+                      className="w-full min-h-28 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 text-base sm:text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
 
@@ -1725,11 +1103,11 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                     <button
                       type="submit"
                       disabled={isPending}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 py-3 text-xs sm:text-sm font-black text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-98 disabled:opacity-50 cursor-pointer min-h-12"
+                      className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 py-3 text-xs sm:text-sm font-black text-white shadow-sm transition-all hover:bg-emerald-700 active:scale-95 disabled:opacity-50 cursor-pointer"
                     >
                       {isPending ? (
                         <>
-                          <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                          <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
                           <span>Saving Changes...</span>
                         </>
                       ) : (
@@ -1758,7 +1136,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                   {isFullyVerified ? (
                     <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-800/40 dark:bg-emerald-950/40">
                       <div className="flex items-center gap-2 font-bold text-emerald-900 dark:text-emerald-200 text-xs sm:text-sm">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" aria-hidden="true" />
                         <span>Account Verified by Task 4 Cash Compliance</span>
                       </div>
                       <p className="mt-1 text-xs text-emerald-800/90 dark:text-emerald-300 leading-relaxed">
@@ -1770,7 +1148,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                   ) : isPendingVerification ? (
                     <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800/40 dark:bg-amber-950/40">
                       <div className="flex items-center gap-2 font-bold text-amber-900 dark:text-amber-200 text-xs sm:text-sm">
-                        <Clock className="h-4 w-4 text-amber-600 shrink-0" />
+                        <Clock className="h-4 w-4 text-amber-600 shrink-0" aria-hidden="true" />
                         <span>
                           Under Compliance Review (Pending Admin Verification)
                         </span>
@@ -1785,7 +1163,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                   ) : (
                     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
                       <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-xs sm:text-sm">
-                        <HelpCircle className="h-4 w-4 text-slate-600 dark:text-slate-400 shrink-0" />
+                        <HelpCircle className="h-4 w-4 text-slate-600 dark:text-slate-400 shrink-0" aria-hidden="true" />
                         <span>Verification Application Required</span>
                       </div>
                       <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -1818,9 +1196,9 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                           setNinInput(e.target.value.replace(/\D/g, ""))
                         }
                         placeholder="e.g. 12345678901"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 font-mono text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 font-mono text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-xs text-slate-400">
                         {profile.ninVerified ? (
                           <span className="font-bold text-emerald-600">
                             ✓ Verified with NIMC
@@ -1839,11 +1217,11 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                       <button
                         type="submit"
                         disabled={isPending}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 py-3 text-xs sm:text-sm font-black text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-98 disabled:opacity-50 cursor-pointer min-h-12"
+                        className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 py-3 text-xs sm:text-sm font-black text-white shadow-sm transition-all hover:bg-emerald-700 active:scale-95 disabled:opacity-50 cursor-pointer"
                       >
                         {isPending ? (
                           <>
-                            <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                            <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
                             <span>Submitting to Admin...</span>
                           </>
                         ) : (
@@ -1873,10 +1251,10 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
 
                   <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs dark:border-emerald-800/40 dark:bg-emerald-950/30">
                     <div className="flex items-center gap-1.5 font-bold text-emerald-900 dark:text-emerald-200">
-                      <CreditCard className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <CreditCard className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                       <span>Instant NIP Settlement</span>
                     </div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-emerald-800/90 dark:text-emerald-300">
+                    <p className="mt-1 text-xs leading-relaxed text-emerald-800/90 dark:text-emerald-300">
                       All Nigerian commercial banks and licensed digital banks
                       (Kuda, Moniepoint, OPay, Palmpay) are supported.
                     </p>
@@ -1896,7 +1274,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                           id="bank-name"
                           value={bankName}
                           onChange={(e) => setBankName(e.target.value)}
-                          className="w-full appearance-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 pl-3.5 pr-10 text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                          className="w-full min-h-11 appearance-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 pl-3.5 pr-10 text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                         >
                           {NIGERIAN_BANKS.map((b) => (
                             <option key={b} value={b}>
@@ -1904,7 +1282,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                             </option>
                           ))}
                         </select>
-                        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                       </div>
                     </div>
 
@@ -1926,7 +1304,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                           setAccountNumber(e.target.value.replace(/\D/g, ""))
                         }
                         placeholder="e.g. 0123456789"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 font-mono text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 font-mono text-base sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
 
@@ -1945,7 +1323,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                         value={accountName}
                         onChange={(e) => setAccountName(e.target.value)}
                         placeholder="e.g. JANE SMITH"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-bold uppercase text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-bold uppercase text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
                   </div>
@@ -1954,11 +1332,11 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                     <button
                       type="submit"
                       disabled={isPending}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 py-3 text-xs sm:text-sm font-black text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-98 disabled:opacity-50 cursor-pointer min-h-12"
+                      className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 py-3 text-xs sm:text-sm font-black text-white shadow-sm transition-all hover:bg-emerald-700 active:scale-95 disabled:opacity-50 cursor-pointer"
                     >
                       {isPending ? (
                         <>
-                          <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                          <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
                           <span>Saving Account...</span>
                         </>
                       ) : (
@@ -1986,7 +1364,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                   </div>
 
                   <div className="space-y-3 sm:space-y-4">
-                    <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors">
+                    <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors min-h-11">
                       <div className="space-y-0.5 min-w-0 flex-1">
                         <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                           New Task Matches in My Area
@@ -2004,7 +1382,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                       />
                     </label>
 
-                    <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors">
+                    <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors min-h-11">
                       <div className="space-y-0.5 min-w-0 flex-1">
                         <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                           Offer &amp; Bid Status Updates
@@ -2022,7 +1400,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                       />
                     </label>
 
-                    <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors">
+                    <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors min-h-11">
                       <div className="space-y-0.5 min-w-0 flex-1">
                         <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                           Escrow Payment &amp; Settlement Releases
@@ -2040,7 +1418,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                       />
                     </label>
 
-                    <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors">
+                    <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors min-h-11">
                       <div className="space-y-0.5 min-w-0 flex-1">
                         <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                           SMS Instant Updates
@@ -2063,11 +1441,11 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                     <button
                       type="submit"
                       disabled={isPending}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 py-3 text-xs sm:text-sm font-black text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-98 disabled:opacity-50 cursor-pointer min-h-12"
+                      className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 py-3 text-xs sm:text-sm font-black text-white shadow-sm transition-all hover:bg-emerald-700 active:scale-95 disabled:opacity-50 cursor-pointer"
                     >
                       {isPending ? (
                         <>
-                          <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                          <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
                           <span>Saving Preferences...</span>
                         </>
                       ) : (
@@ -2107,12 +1485,12 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                         id="security-current-password"
                         name="currentPassword"
                         type={showPassword ? "text" : "password"}
-                        autoComplete="off"
+                        autoComplete="current-password"
                         required
                         value={currentPassword}
                         onChange={(e) => setCurrentPassword(e.target.value)}
                         placeholder="••••••••"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
 
@@ -2133,7 +1511,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
                           placeholder="Min 8 characters"
-                          className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
                       </div>
 
@@ -2153,7 +1531,7 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
                           placeholder="Repeat new password"
-                          className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 py-2.5 px-3.5 text-base sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
                       </div>
                     </div>
@@ -2162,16 +1540,17 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 cursor-pointer min-h-8"
+                        className="flex min-h-11 items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 cursor-pointer"
+                        aria-label={showPassword ? "Hide passwords" : "Show passwords"}
                       >
                         {showPassword ? (
                           <>
-                            <EyeOff className="h-3.5 w-3.5" />
+                            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Hide Passwords</span>
                           </>
                         ) : (
                           <>
-                            <Eye className="h-3.5 w-3.5" />
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Show Passwords</span>
                           </>
                         )}
@@ -2182,11 +1561,11 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                       <button
                         type="submit"
                         disabled={isPending}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 py-3 text-xs sm:text-sm font-black text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-98 disabled:opacity-50 cursor-pointer min-h-12"
+                        className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 py-3 text-xs sm:text-sm font-black text-white shadow-sm transition-all hover:bg-emerald-700 active:scale-95 disabled:opacity-50 cursor-pointer"
                       >
                         {isPending ? (
                           <>
-                            <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                            <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
                             <span>Updating Password...</span>
                           </>
                         ) : (
@@ -2198,11 +1577,12 @@ export function SettingsCustomer({ user, profile }: SettingsCustomerProps) {
                 </div>
               )}
             </div>
-          </main>
+          </section>
         </div>
       </div>
     </div>
   );
 }
 
+export const SettingsClient = SettingsCustomer;
 export default SettingsCustomer;

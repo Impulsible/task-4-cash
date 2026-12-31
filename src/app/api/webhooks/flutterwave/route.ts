@@ -1,7 +1,10 @@
+export const instant = false;
+
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
 import { db } from "@/db";
-import { bookings, ledgerEntries } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { bookings, tasks, profiles, ledgerEntries } from "@/db/schema";
+import { eq, sql } from "drizzle-orm";
 import { recordEscrowDeposit } from "@/modules/ledger/service";
 import { verifyFlutterwaveTransaction } from "@/lib/payments/flutterwave";
 
@@ -11,9 +14,9 @@ export async function POST(req: NextRequest) {
     const secretHash =
       process.env.FLUTTERWAVE_SECRET_HASH || process.env.FLW_SECRET_HASH;
 
-    // 1. Verify Secret Hash
+    // 1. Verify Secret Hash Header
     if (secretHash && signature !== secretHash) {
-      console.warn("[Flutterwave Webhook] Invalid verif-hash received.");
+      console.warn("[Flutterwave Webhook] Invalid verif-hash signature received.");
       return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
     }
 
@@ -28,16 +31,16 @@ export async function POST(req: NextRequest) {
       const transactionId = data.id;
       const txRef = data.tx_ref;
 
-      // Server-side verification check directly with Flutterwave API
+      // Server-side verification directly with Flutterwave API for fraud prevention
       const verification = await verifyFlutterwaveTransaction(transactionId);
       if (!verification.success) {
         console.error(
           "[Flutterwave Webhook] Verification mismatch:",
-          verification,
+          verification
         );
         return NextResponse.json(
           { error: "Verification mismatch" },
-          { status: 400 },
+          { status: 400 }
         );
       }
 
@@ -61,13 +64,15 @@ export async function POST(req: NextRequest) {
           .where(eq(bookings.id, bookingId))
           .limit(1);
 
+        // Idempotency: verify booking has not already been confirmed
         if (
           booking &&
           !["confirmed", "in_progress", "completed"].includes(booking.status)
         ) {
           const agreedPrice = Number(booking.agreedPrice || 0);
+          const amountInKobo = Math.round(agreedPrice * 100);
 
-          // Double-Entry Ledger: Debit Flutterwave Asset, Credit Escrow Vault Liability
+          // A. Double-Entry Ledger: Debit Flutterwave Asset, Credit Escrow Vault Liability
           await recordEscrowDeposit({
             bookingId: booking.id,
             customerId: booking.customerId,
@@ -76,15 +81,47 @@ export async function POST(req: NextRequest) {
             providerReference: String(transactionId),
           });
 
-          // Update booking status to confirmed
+          // B. Update booking status to confirmed (Escrow is locked)
           await db
             .update(bookings)
-            .set({ status: "confirmed", updatedAt: new Date() })
+            .set({ 
+              status: "confirmed", 
+              updatedAt: new Date() 
+            })
             .where(eq(bookings.id, booking.id));
 
-          console.log(
-            `[Flutterwave Webhook] Escrow funded for booking ${booking.id}`,
-          );
+          // C. If associated with a Task, mark Task as 'in_progress'
+          if (booking.taskId) {
+            await db
+              .update(tasks)
+              .set({
+                status: "in_progress",
+                updatedAt: new Date(),
+              })
+              .where(eq(tasks.id, booking.taskId));
+          }
+
+          // D. AUTOMATIC CLIENT VERIFICATION UPGRADE
+          if (booking.customerId) {
+            await db
+              .update(profiles)
+              .set({
+                isPaymentVerified: true,
+                customerVerificationTier: sql`
+                  CASE 
+                    WHEN ${profiles.customerVerificationTier} = 'nin_verified' THEN 'nin_verified'
+                    ELSE 'payment_verified'
+                  END
+                `,
+                totalSpent: sql`COALESCE(${profiles.totalSpent}, 0) + ${amountInKobo}`,
+                updatedAt: new Date(),
+              })
+              .where(eq(profiles.userId, booking.customerId));
+
+            console.log(
+              `[Flutterwave Webhook] Client ${booking.customerId} verified via 3DS Escrow payment for booking ${booking.id}.`
+            );
+          }
         }
       }
     }
@@ -99,7 +136,7 @@ export async function POST(req: NextRequest) {
 
       if (status === "FAILED" || status === "REVERSED") {
         console.warn(
-          `[Flutterwave Payout Webhook] Transfer ${transferReference} failed/reversed. Refunding ₦${amount} to tasker wallet...`,
+          `[Flutterwave Payout Webhook] Transfer ${transferReference} failed/reversed. Refunding ₦${amount} to tasker wallet...`
         );
 
         // Find the original debit ledger entry
@@ -112,6 +149,7 @@ export async function POST(req: NextRequest) {
         if (failedEntry) {
           // Re-credit the tasker's wallet account in the ledger
           await db.insert(ledgerEntries).values({
+            id: crypto.randomUUID(),
             transactionId: failedEntry.transactionId,
             accountId: failedEntry.accountId,
             direction: "credit",
@@ -123,12 +161,12 @@ export async function POST(req: NextRequest) {
           });
 
           console.log(
-            `[Flutterwave Webhook] Successfully re-credited ₦${amount} to tasker.`,
+            `[Flutterwave Webhook] Successfully re-credited ₦${amount} to tasker wallet.`
           );
         }
       } else if (status === "SUCCESSFUL") {
         console.log(
-          `[Flutterwave Payout Webhook] Transfer ${transferReference} succeeded.`,
+          `[Flutterwave Payout Webhook] Transfer ${transferReference} succeeded.`
         );
       }
     }
@@ -138,7 +176,7 @@ export async function POST(req: NextRequest) {
     console.error("[Flutterwave Webhook Error]:", error);
     return NextResponse.json(
       { error: error?.message || "Internal server error" },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }

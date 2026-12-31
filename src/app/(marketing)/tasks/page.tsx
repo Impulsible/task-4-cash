@@ -1,9 +1,9 @@
-﻿/* eslint-disable @typescript-eslint/no-unused-vars */
-import { Suspense } from "react";
+﻿import { Suspense, cache } from "react";
 import Link from "next/link";
-import { cacheLife, cacheTag } from "next/cache";
+import type { Metadata } from "next";
+import { connection } from "next/server";
 import { db } from "@/db";
-import { tasks, categories, users, profiles, reviews } from "@/db/schema";
+import { tasks, categories, users, reviews } from "@/db/schema";
 import { eq, and, or, ilike, desc, asc, sql, SQL, inArray } from "drizzle-orm";
 import { TaskCard } from "@/components/shared/task-card";
 import {
@@ -24,29 +24,9 @@ import {
   Clock,
   Sparkles,
   Star,
-  Quote,
 } from "lucide-react";
 
-export const metadata = {
-  title: "Browse Open Tasks in Lagos | Task 4 Cash",
-  description:
-    "Find verified open tasks across Lekki, Ikeja, Yaba and all Lagos districts. Compare transparent budgets and get paid securely via escrow.",
-  openGraph: {
-    title: "Browse Open Tasks in Lagos — Task 4 Cash",
-    description:
-      "Verified customers, transparent NGN budgets, 100% escrow payment protection.",
-    type: "website",
-    locale: "en_NG",
-  },
-  alternates: { canonical: "/tasks" },
-};
-
-const PAGE_SIZE = 12;
-
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-interface SearchParams {
+export interface SearchParams {
   q?: string;
   category?: string;
   city?: string;
@@ -55,6 +35,10 @@ interface SearchParams {
   sort?: string;
   rating?: string;
   page?: string;
+}
+
+interface PageProps {
+  searchParams: Promise<SearchParams>;
 }
 
 export type CategoryLite = { id: string; name: string; slug: string };
@@ -69,6 +53,11 @@ export type TaskerReviewItem = {
   payout?: string;
   createdAt?: Date | string | null;
 };
+
+const PAGE_SIZE = 12;
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const FALLBACK_CATEGORIES: CategoryLite[] = [
   { id: "1", name: "Home & Office Cleaning", slug: "home-cleaning" },
@@ -127,9 +116,32 @@ const LAGOS_AREAS = [
 
 const BUDGET_PRESETS = [
   { label: "Under ₦20k", min: "", max: "20000" },
-  { label: "₦20–50k", min: "20000", max: "50000" },
+  { label: "₦20k–50k", min: "20000", max: "50000" },
   { label: "₦50k+", min: "50000", max: "" },
 ];
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const sp = await searchParams;
+  const area = sp.city ? ` in ${sp.city}` : " in Lagos";
+  const cat = sp.category ? `${formatSlug(sp.category)} ` : "";
+  const query = sp.q ? ` matching "${sp.q}"` : "";
+
+  const dynamicTitle = `Browse ${cat}Tasks${area}${query} | Task 4 Cash`;
+  const dynamicDesc = `Find verified open ${cat.toLowerCase()}tasks${area}. Transparent Naira budgets, NIN-verified clients, and guaranteed instant payout via escrow.`;
+
+  return {
+    title: dynamicTitle,
+    description: dynamicDesc,
+    openGraph: {
+      title: dynamicTitle,
+      description: dynamicDesc,
+      type: "website",
+      locale: "en_NG",
+      url: "https://task4cash.com/tasks",
+    },
+    alternates: { canonical: "/tasks" },
+  };
+}
 
 function buildTasksUrl(base: SearchParams, overrides: Partial<SearchParams> = {}) {
   const params = new URLSearchParams();
@@ -148,7 +160,7 @@ function getPaginationRange(current: number, total: number): (number | "…")[] 
   return [1, "…", current - 1, current, current + 1, "…", total];
 }
 
-function formatSlug(slug: string) {
+function formatSlug(slug: string): string {
   return slug
     .split("-")
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
@@ -330,45 +342,6 @@ function parseMediaUrls(media: unknown): string[] {
       }
     }
 
-    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-      const inner = trimmed.slice(1, -1).trim();
-      if (!inner) return [];
-
-      const items: string[] = [];
-      let current = "";
-      let inQuotes = false;
-      let escaped = false;
-
-      for (let i = 0; i < inner.length; i++) {
-        const char = inner[i];
-        if (escaped) {
-          current += char;
-          escaped = false;
-          continue;
-        }
-        if (char === "\\") {
-          escaped = true;
-          continue;
-        }
-        if (char === '"') {
-          inQuotes = !inQuotes;
-          continue;
-        }
-        if (char === "," && !inQuotes) {
-          if (current.trim()) items.push(current.trim());
-          current = "";
-          continue;
-        }
-        current += char;
-      }
-      if (current.trim()) items.push(current.trim());
-
-      for (const it of items) {
-        urls.push(...parseMediaUrls(it));
-      }
-      return Array.from(new Set(urls.filter((u) => !isInvalid(u))));
-    }
-
     if (trimmed.startsWith("data:image/") || trimmed.startsWith("data:video/")) {
       if (trimmed.includes(",data:")) {
         return trimmed
@@ -408,10 +381,7 @@ const budgetSortExpr = sql`GREATEST(
   COALESCE(NULLIF(regexp_replace(to_jsonb(tasks)->>'budget', '[^0-9.]', '', 'g'), '')::numeric, 0)
 )`;
 
-async function getFeaturedTaskerReviews(): Promise<TaskerReviewItem[]> {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("reviews");
+const getFeaturedTaskerReviews = cache(async (): Promise<TaskerReviewItem[]> => {
   try {
     const dbReviews = await db
       .select({
@@ -445,7 +415,21 @@ async function getFeaturedTaskerReviews(): Promise<TaskerReviewItem[]> {
     console.warn("[getFeaturedTaskerReviews] fallback used:", err);
   }
   return FALLBACK_TASKER_REVIEWS;
-}
+});
+
+const getAllCategoriesLite = cache(async (): Promise<CategoryLite[]> => {
+  try {
+    const rows = await db
+      .select({ id: categories.id, name: categories.name, slug: categories.slug })
+      .from(categories)
+      .where(eq(categories.isActive, true))
+      .orderBy(asc(categories.sortOrder));
+    if (rows.length > 0) return rows;
+  } catch (e) {
+    console.warn("[categories] fallback used:", e);
+  }
+  return FALLBACK_CATEGORIES;
+});
 
 async function getTasksPage(args: {
   q: string;
@@ -457,9 +441,7 @@ async function getTasksPage(args: {
   rating?: string;
   page: number;
 }) {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag("tasks");
+  await connection();
 
   const { q, category: categorySlug, city, min, max, sort, page } = args;
   const offset = (page - 1) * PAGE_SIZE;
@@ -471,7 +453,9 @@ async function getTasksPage(args: {
       const like = `%${q.trim()}%`;
       conditions.push(or(ilike(tasks.title, like), ilike(tasks.description, like))!);
     }
-    if (city.trim()) conditions.push(ilike(tasks.city, `%${city.trim()}%`));
+    if (city.trim()) {
+      conditions.push(ilike(tasks.city, `%${city.trim()}%`));
+    }
 
     if (min) {
       const n = Number(String(min).replace(/[^0-9.-]/g, ""));
@@ -491,8 +475,11 @@ async function getTasksPage(args: {
         .from(categories)
         .where(eq(categories.slug, categorySlug))
         .limit(1);
-      if (cat) conditions.push(eq(tasks.categoryId, cat.id));
-      else conditions.push(eq(tasks.id, "00000000-0000-0000-0000-000000000000"));
+      if (cat) {
+        conditions.push(eq(tasks.categoryId, cat.id));
+      } else {
+        conditions.push(eq(tasks.id, "00000000-0000-0000-0000-000000000000"));
+      }
     }
 
     const where = and(...conditions);
@@ -531,7 +518,7 @@ async function getTasksPage(args: {
           )`,
           categoryName: categories.name,
           categorySlug: categories.slug,
-          customerId: sql<string | null>`COALESCE(to_jsonb(tasks)->>'customer_id', to_jsonb(tasks)->>'customerId', to_jsonb(tasks)->>'user_id')`,
+          customerId: sql<string | null>`COALESCE(${tasks.customerId}::text, to_jsonb(tasks)->>'customer_id', to_jsonb(tasks)->>'customerId', to_jsonb(tasks)->>'user_id')`,
         })
         .from(tasks)
         .leftJoin(categories, eq(tasks.categoryId, categories.id))
@@ -561,7 +548,6 @@ async function getTasksPage(args: {
       }
     >();
 
-    // Batch query reviews to obtain verified average rating and review counts
     const reviewStatsMap = new Map<string, { rating: number; count: number }>();
     if (customerIds.length > 0) {
       try {
@@ -586,9 +572,7 @@ async function getTasksPage(args: {
       } catch (err) {
         console.warn("Non-fatal reviews fetch error in /tasks:", err);
       }
-    }
 
-    if (customerIds.length > 0) {
       try {
         const userRows = await db
           .select({
@@ -680,37 +664,22 @@ async function getTasksPage(args: {
   }
 }
 
-async function getAllCategoriesLite(): Promise<CategoryLite[]> {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("categories");
-  try {
-    const rows = await db
-      .select({ id: categories.id, name: categories.name, slug: categories.slug })
-      .from(categories)
-      .where(eq(categories.isActive, true))
-      .orderBy(asc(categories.sortOrder));
-    if (rows.length > 0) return rows;
-  } catch (e) {
-    console.warn("[categories] fallback used:", e);
-  }
-  return FALLBACK_CATEGORIES;
-}
-
-async function CategoryPills({
+async function CategoryPillsSection({
   searchParams,
-  categories,
 }: {
   searchParams: Promise<SearchParams>;
-  categories: CategoryLite[];
 }) {
-  const sp = await searchParams;
+  const [sp, categories] = await Promise.all([
+    searchParams,
+    getAllCategoriesLite(),
+  ]);
   const active = sp.category ?? "";
+
   return (
-    <div className="flex gap-2 overflow-x-auto py-1 scrollbar-none">
+    <div className="flex items-center gap-2 overflow-x-auto py-1 scrollbar-none">
       <Link
         href={buildTasksUrl(sp, { category: "", page: "" })}
-        className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition-all ${
+        className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
           active === ""
             ? "bg-white text-navy-950 shadow-md ring-2 ring-white/50"
             : "border border-white/20 bg-white/10 text-white hover:bg-white/20"
@@ -724,9 +693,9 @@ async function CategoryPills({
           <Link
             key={c.id}
             href={buildTasksUrl(sp, { category: isActive ? "" : c.slug, page: "" })}
-            className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold transition-all ${
+            className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
               isActive
-                ? "bg-emerald-400 text-navy-950 shadow-md font-bold"
+                ? "bg-emerald-400 font-bold text-navy-950 shadow-md"
                 : "border border-white/20 bg-white/10 text-white hover:bg-white/20"
             }`}
           >
@@ -740,23 +709,23 @@ async function CategoryPills({
 
 function TaskerReviewsSidebarWidget({ reviews }: { reviews: TaskerReviewItem[] }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+    <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-navy-900">
+      <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
         <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
             <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
           </span>
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-navy-950">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-navy-950 dark:text-slate-100">
               Tasker Reviews
             </h3>
-            <p className="text-[11px] font-medium text-slate-500">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Real Lagos artisan experiences
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">
-          <BadgeCheck className="h-3 w-3" /> 100% Payout
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-extrabold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+          <BadgeCheck className="h-3.5 w-3.5" /> 100% Payout
         </span>
       </div>
 
@@ -764,10 +733,12 @@ function TaskerReviewsSidebarWidget({ reviews }: { reviews: TaskerReviewItem[] }
         {reviews.map((rev) => (
           <div
             key={rev.id}
-            className="rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs transition-colors hover:border-slate-200"
+            className="rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs transition-colors hover:border-slate-200 dark:border-slate-800 dark:bg-navy-950/50 dark:hover:border-slate-700"
           >
             <div className="flex items-center justify-between">
-              <span className="font-extrabold text-navy-950">{rev.taskerName}</span>
+              <span className="font-extrabold text-navy-950 dark:text-slate-100">
+                {rev.taskerName}
+              </span>
               <div className="flex items-center gap-0.5">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <Star
@@ -775,45 +746,48 @@ function TaskerReviewsSidebarWidget({ reviews }: { reviews: TaskerReviewItem[] }
                     className={`h-3 w-3 ${
                       i < Math.floor(rev.rating)
                         ? "fill-amber-400 text-amber-400"
-                        : "text-slate-200"
+                        : "text-slate-200 dark:text-slate-700"
                     }`}
                   />
                 ))}
               </div>
             </div>
-            <p className="mt-1.5 line-clamp-3 text-[11px] italic leading-relaxed text-slate-600">
+            <p className="mt-1.5 line-clamp-3 text-xs italic leading-relaxed text-slate-600 dark:text-slate-300">
               &ldquo;{rev.comment}&rdquo;
             </p>
-            <div className="mt-2.5 flex items-center justify-between border-t border-slate-200/50 pt-2 text-[10px] font-semibold text-slate-400">
-              <span className="truncate max-w-30">{rev.category}</span>
-              <span className="font-bold text-emerald-700">{rev.payout}</span>
+            <div className="mt-2.5 flex items-center justify-between border-t border-slate-200/50 pt-2 text-xs font-semibold text-slate-400 dark:border-slate-800 dark:text-slate-400">
+              <span className="max-w-32 truncate">{rev.category}</span>
+              <span className="font-bold text-emerald-700 dark:text-emerald-400">{rev.payout}</span>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="mt-3.5 border-t border-slate-100 pt-3 text-center">
-        <p className="text-[11px] font-semibold text-slate-500">
-          Average Tasker Rating: <strong className="text-navy-950">4.9/5.0</strong>
+      <div className="mt-3.5 border-t border-slate-100 pt-3 text-center dark:border-slate-800">
+        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+          Average Tasker Rating: <strong className="text-navy-950 dark:text-slate-100">4.9/5.0</strong>
         </p>
       </div>
     </div>
   );
 }
 
-async function FilterSidebar({
+async function FilterSidebarSection({
   searchParams,
-  categories,
-  taskerReviews,
 }: {
   searchParams: Promise<SearchParams>;
-  categories: CategoryLite[];
-  taskerReviews: TaskerReviewItem[];
 }) {
-  const sp = await searchParams;
+  const [sp, categories, taskerReviews] = await Promise.all([
+    searchParams,
+    getAllCategoriesLite(),
+    getFeaturedTaskerReviews(),
+  ]);
+
   const activeSort = sp.sort ?? "";
   const activeCity = (sp.city ?? "").toLowerCase();
-  const hasActive = Boolean(sp.q || sp.category || sp.city || sp.sort || sp.min || sp.max || sp.rating);
+  const hasActive = Boolean(
+    sp.q || sp.category || sp.city || sp.sort || sp.min || sp.max || sp.rating
+  );
 
   const sorts = [
     { value: "", label: "Newest first", desc: "Fresh tasks at the top" },
@@ -823,188 +797,62 @@ async function FilterSidebar({
 
   return (
     <aside className="self-start space-y-5 lg:sticky lg:top-6">
-      <form
-        method="GET"
-        action="/tasks"
-        className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm"
-      >
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+      {/* Mobile Collapsible Filter Toggle */}
+      <details className="group overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs lg:hidden dark:border-slate-800 dark:bg-navy-900">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-5 py-3 font-extrabold text-navy-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-slate-100">
           <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-navy-950 text-white">
+            <SlidersHorizontal className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <span>Filter Tasks {hasActive ? "• Active" : ""}</span>
+          </div>
+          <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="border-t border-slate-100 p-4 dark:border-slate-800">
+          <FilterForm
+            sp={sp}
+            categories={categories}
+            sorts={sorts}
+            activeSort={activeSort}
+            activeCity={activeCity}
+            hasActive={hasActive}
+            idPrefix="m"
+          />
+        </div>
+      </details>
+
+      {/* Desktop Sticky Filters */}
+      <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm lg:block dark:border-slate-800 dark:bg-navy-900">
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-navy-950 text-white dark:bg-emerald-600">
               <SlidersHorizontal className="h-4 w-4" />
             </span>
-            <h2 className="text-sm font-extrabold text-navy-950">Filters</h2>
+            <h2 className="text-sm font-extrabold text-navy-950 dark:text-slate-100">Filters</h2>
           </div>
           {hasActive ? (
             <Link
               href="/tasks"
-              className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:text-emerald-800"
+              className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300"
             >
-              <RotateCcw className="h-3 w-3" /> Clear
+              <RotateCcw className="h-3.5 w-3.5" /> Clear
             </Link>
           ) : null}
         </div>
 
-        <div className="space-y-6 p-5">
-          <div>
-            <label
-              htmlFor="fq"
-              className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500"
-            >
-              Keywords
-            </label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                id="fq"
-                name="q"
-                defaultValue={sp.q ?? ""}
-                placeholder="Website, Painting, Gardening…"
-                className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm font-medium placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="fcat"
-              className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500"
-            >
-              Category
-            </label>
-            <div className="relative">
-              <Briefcase className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <select
-                id="fcat"
-                name="category"
-                defaultValue={sp.category ?? ""}
-                className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm font-semibold text-slate-700 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-              >
-                <option value="">All categories</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.slug}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="fcity"
-              className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500"
-            >
-              Location in Lagos
-            </label>
-            <div className="relative">
-              <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                id="fcity"
-                name="city"
-                defaultValue={sp.city ?? ""}
-                placeholder="e.g. Lekki, Ikeja"
-                className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm font-medium placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-              />
-            </div>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {LAGOS_AREAS.slice(0, 6).map((area) => {
-                const on = activeCity === area.toLowerCase();
-                return (
-                  <Link
-                    key={area}
-                    href={buildTasksUrl(sp, { city: on ? "" : area, page: "" })}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-all ${
-                      on
-                        ? "bg-navy-950 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                    }`}
-                  >
-                    {area}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-              Budget (₦)
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                name="min"
-                defaultValue={sp.min ?? ""}
-                inputMode="numeric"
-                placeholder="Min"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold tabular-nums focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-              />
-              <input
-                name="max"
-                defaultValue={sp.max ?? ""}
-                inputMode="numeric"
-                placeholder="Max"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold tabular-nums focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-              />
-            </div>
-            <div className="mt-2 grid grid-cols-3 gap-1.5">
-              {BUDGET_PRESETS.map((p) => {
-                const on = (sp.min ?? "") === p.min && (sp.max ?? "") === p.max;
-                return (
-                  <Link
-                    key={p.label}
-                    href={buildTasksUrl(sp, { min: p.min, max: p.max, page: "" })}
-                    className={`rounded-lg px-1 py-1.5 text-center text-[11px] font-bold transition-all ${
-                      on
-                        ? "bg-emerald-600 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                    }`}
-                  >
-                    {p.label}
-                  </Link>
-                );
-              })}
-            </div>
-            <p className="mt-1.5 text-[11px] leading-snug text-slate-400">
-              Amounts in Naira. Escrow protected.
-            </p>
-          </div>
-
-          <fieldset>
-            <legend className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-              Sort by
-            </legend>
-            <div className="space-y-2">
-              {sorts.map((s) => (
-                <label key={s.value || "new"} className="block cursor-pointer">
-                  <input
-                    type="radio"
-                    name="sort"
-                    value={s.value}
-                    defaultChecked={activeSort === s.value}
-                    className="peer sr-only"
-                  />
-                  <div className="rounded-xl border border-slate-200 px-3.5 py-2.5 transition-all peer-checked:border-emerald-500 peer-checked:bg-emerald-50/60 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500/40 hover:border-slate-300">
-                    <p className="text-[13px] font-bold text-navy-950">{s.label}</p>
-                    <p className="text-[11px] text-slate-500">{s.desc}</p>
-                  </div>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <button
-            type="submit"
-            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-navy-950 text-sm font-bold text-white transition-all hover:bg-emerald-700 active:scale-[0.99]"
-          >
-            <Search className="h-4 w-4" /> Apply filters
-          </button>
+        <div className="p-5">
+          <FilterForm
+            sp={sp}
+            categories={categories}
+            sorts={sorts}
+            activeSort={activeSort}
+            activeCity={activeCity}
+            hasActive={hasActive}
+            idPrefix="d"
+          />
         </div>
-      </form>
+      </div>
 
-      {/* Trust card */}
-      <div className="overflow-hidden rounded-2xl bg-navy-950 p-5 text-white shadow-lg">
+      {/* Escrow Protection Card */}
+      <div className="overflow-hidden rounded-2xl bg-navy-950 p-5 text-white shadow-lg dark:border dark:border-slate-800 dark:bg-navy-900">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-emerald-400" />
           <p className="text-sm font-extrabold">Escrow protects every task</p>
@@ -1028,14 +876,212 @@ async function FilterSidebar({
   );
 }
 
-async function TasksResults({
-  searchParams,
+function FilterForm({
+  sp,
   categories,
+  sorts,
+  activeSort,
+  activeCity,
+  hasActive,
+  idPrefix,
+}: {
+  sp: SearchParams;
+  categories: CategoryLite[];
+  sorts: { value: string; label: string; desc: string }[];
+  activeSort: string;
+  activeCity: string;
+  hasActive: boolean;
+  idPrefix: string;
+}) {
+  return (
+    <form method="GET" action="/tasks" className="space-y-6">
+      <div>
+        <label
+          htmlFor={`${idPrefix}-fq`}
+          className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+        >
+          Keywords
+        </label>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            id={`${idPrefix}-fq`}
+            name="q"
+            defaultValue={sp.q ?? ""}
+            placeholder="Website, Painting, Gardening…"
+            className="min-h-11 w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm font-medium placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-800 dark:bg-navy-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label
+          htmlFor={`${idPrefix}-fcat`}
+          className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+        >
+          Category
+        </label>
+        <div className="relative">
+          <Briefcase className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <select
+            id={`${idPrefix}-fcat`}
+            name="category"
+            defaultValue={sp.category ?? ""}
+            className="min-h-11 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm font-semibold text-slate-700 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-800 dark:bg-navy-950 dark:text-slate-200"
+          >
+            <option value="">All categories</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.slug}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        </div>
+      </div>
+
+      <div>
+        <label
+          htmlFor={`${idPrefix}-fcity`}
+          className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+        >
+          Location in Lagos
+        </label>
+        <div className="relative">
+          <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            id={`${idPrefix}-fcity`}
+            name="city"
+            defaultValue={sp.city ?? ""}
+            placeholder="e.g. Lekki, Ikeja"
+            className="min-h-11 w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm font-medium placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-800 dark:bg-navy-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+          />
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {LAGOS_AREAS.slice(0, 6).map((area) => {
+            const on = activeCity === area.toLowerCase();
+            return (
+              <Link
+                key={area}
+                href={buildTasksUrl(sp, { city: on ? "" : area, page: "" })}
+                className={`inline-flex min-h-8 items-center rounded-full px-2.5 py-1 text-xs font-bold transition-all ${
+                  on
+                    ? "bg-navy-950 text-white dark:bg-emerald-600"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-navy-800 dark:text-slate-300 dark:hover:bg-navy-700"
+                }`}
+              >
+                {area}
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          Budget (₦)
+        </span>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="sr-only" htmlFor={`${idPrefix}-min`}>
+            Minimum Budget
+          </label>
+          <input
+            id={`${idPrefix}-min`}
+            name="min"
+            defaultValue={sp.min ?? ""}
+            inputMode="numeric"
+            placeholder="Min"
+            className="min-h-11 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold tabular-nums focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-800 dark:bg-navy-950 dark:text-slate-100"
+          />
+          <label className="sr-only" htmlFor={`${idPrefix}-max`}>
+            Maximum Budget
+          </label>
+          <input
+            id={`${idPrefix}-max`}
+            name="max"
+            defaultValue={sp.max ?? ""}
+            inputMode="numeric"
+            placeholder="Max"
+            className="min-h-11 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold tabular-nums focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-800 dark:bg-navy-950 dark:text-slate-100"
+          />
+        </div>
+        <div className="mt-2 grid grid-cols-3 gap-1.5">
+          {BUDGET_PRESETS.map((p) => {
+            const on = (sp.min ?? "") === p.min && (sp.max ?? "") === p.max;
+            return (
+              <Link
+                key={p.label}
+                href={buildTasksUrl(sp, { min: p.min, max: p.max, page: "" })}
+                className={`inline-flex min-h-9 items-center justify-center rounded-lg px-1 py-1.5 text-center text-xs font-bold transition-all ${
+                  on
+                    ? "bg-emerald-600 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-navy-800 dark:text-slate-300 dark:hover:bg-navy-700"
+                }`}
+              >
+                {p.label}
+              </Link>
+            );
+          })}
+        </div>
+        <p className="mt-1.5 text-xs leading-snug text-slate-500 dark:text-slate-400">
+          Amounts in Naira. Escrow protected.
+        </p>
+      </div>
+
+      <fieldset>
+        <legend className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          Sort by
+        </legend>
+        <div className="space-y-2">
+          {sorts.map((s) => (
+            <label key={s.value || "new"} className="block cursor-pointer">
+              <input
+                type="radio"
+                name="sort"
+                value={s.value}
+                defaultChecked={activeSort === s.value}
+                className="peer sr-only"
+              />
+              <div className="rounded-xl border border-slate-200 px-3.5 py-2.5 transition-all peer-checked:border-emerald-500 peer-checked:bg-emerald-50/60 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500/40 hover:border-slate-300 dark:border-slate-800 dark:peer-checked:bg-emerald-950/30 dark:hover:border-slate-700">
+                <p className="text-sm font-bold text-navy-950 dark:text-slate-100">{s.label}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{s.desc}</p>
+              </div>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <button
+        type="submit"
+        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-navy-950 text-sm font-bold text-white transition-all hover:bg-emerald-700 active:scale-[0.99] dark:bg-emerald-600 dark:hover:bg-emerald-500"
+      >
+        <Search className="h-4 w-4" /> Apply filters
+      </button>
+
+      {hasActive && (
+        <div className="text-center">
+          <Link
+            href="/tasks"
+            className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-slate-500 hover:text-navy-950 dark:text-slate-400 dark:hover:text-slate-200"
+          >
+            <RotateCcw className="h-3.5 w-3.5" /> Reset all filters
+          </Link>
+        </div>
+      )}
+    </form>
+  );
+}
+
+async function TasksResultsSection({
+  searchParams,
 }: {
   searchParams: Promise<SearchParams>;
-  categories: CategoryLite[];
 }) {
-  const sp = await searchParams;
+  const [sp, categories] = await Promise.all([
+    searchParams,
+    getAllCategoriesLite(),
+  ]);
+
   const page = Math.max(1, Number(sp.page) || 1);
   const { rows, total } = await getTasksPage({
     q: sp.q ?? "",
@@ -1053,9 +1099,19 @@ async function TasksResults({
   const activeCat = categories.find((c) => c.slug === sp.category);
 
   const chips: { key: string; label: string; href: string }[] = [];
-  if (sp.q) chips.push({ key: "q", label: `“${sp.q}”`, href: buildTasksUrl(sp, { q: "", page: "" }) });
-  if (sp.category) chips.push({ key: "cat", label: activeCat?.name ?? formatSlug(sp.category), href: buildTasksUrl(sp, { category: "", page: "" }) });
-  if (sp.city) chips.push({ key: "city", label: sp.city, href: buildTasksUrl(sp, { city: "", page: "" }) });
+  if (sp.q) {
+    chips.push({ key: "q", label: `“${sp.q}”`, href: buildTasksUrl(sp, { q: "", page: "" }) });
+  }
+  if (sp.category) {
+    chips.push({
+      key: "cat",
+      label: activeCat?.name ?? formatSlug(sp.category),
+      href: buildTasksUrl(sp, { category: "", page: "" }),
+    });
+  }
+  if (sp.city) {
+    chips.push({ key: "city", label: sp.city, href: buildTasksUrl(sp, { city: "", page: "" }) });
+  }
   if (sp.min || sp.max) {
     const lbl =
       sp.min && sp.max
@@ -1077,58 +1133,61 @@ async function TasksResults({
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-slate-200/80 pb-4">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-slate-200/80 pb-4 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2">
             <span className="relative flex h-2.5 w-2.5">
               <span className="absolute h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
             </span>
-            <h2 className="text-lg font-extrabold tracking-tight text-navy-950">
+            <h2 className="text-lg font-extrabold tracking-tight text-navy-950 dark:text-slate-100">
               {total} open {total === 1 ? "task" : "tasks"}
             </h2>
           </div>
-          <p className="mt-0.5 text-xs font-medium text-slate-500">
+          <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
             Live across Lagos{sp.city ? ` • ${sp.city}` : ""}{activeCat ? ` • ${activeCat.name}` : ""}
           </p>
         </div>
-        <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
+        <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
           <Clock className="h-3.5 w-3.5" /> Updated in real-time • Escrow secured
         </p>
       </div>
 
       {chips.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
             <Sparkles className="h-3.5 w-3.5 text-amber-500" /> Active:
           </span>
           {chips.map((c) => (
             <Link
               key={c.key}
               href={c.href}
-              className="group inline-flex max-w-55 items-center gap-1.5 rounded-full border border-slate-200 bg-white py-1 pl-3 pr-1.5 text-xs font-semibold text-navy-950 shadow-xs transition hover:border-rose-300"
+              className="group inline-flex max-w-56 items-center gap-1.5 rounded-full border border-slate-200 bg-white py-1 pl-3 pr-1.5 text-xs font-semibold text-navy-950 shadow-xs transition hover:border-rose-300 dark:border-slate-800 dark:bg-navy-900 dark:text-slate-200 dark:hover:border-rose-700"
             >
               <span className="truncate">{c.label}</span>
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 transition group-hover:bg-rose-100 group-hover:text-rose-600">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 transition group-hover:bg-rose-100 group-hover:text-rose-600 dark:bg-navy-800 dark:group-hover:bg-rose-950 dark:group-hover:text-rose-400">
                 <X className="h-3 w-3" />
               </span>
             </Link>
           ))}
-          <Link href="/tasks" className="text-xs font-bold text-emerald-700 hover:underline">
+          <Link
+            href="/tasks"
+            className="inline-flex min-h-8 items-center text-xs font-bold text-emerald-700 hover:underline dark:text-emerald-400"
+          >
             Clear all
           </Link>
         </div>
       )}
 
       {rows.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-xs sm:p-12">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-xs sm:p-12 dark:border-slate-800 dark:bg-navy-900">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-navy-800 dark:text-slate-500">
             <Search className="h-7 w-7" />
           </div>
-          <h3 className="mt-4 text-lg font-extrabold text-navy-950">
+          <h3 className="mt-4 text-lg font-extrabold text-navy-950 dark:text-slate-100">
             {chips.length > 0 ? "No tasks match your filters" : "No open tasks right now"}
           </h3>
-          <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-slate-500">
+          <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-slate-500 dark:text-slate-400">
             {chips.length > 0
               ? "Try widening your budget, clearing the area filter, or searching a broader keyword."
               : "New Lagos tasks are posted every hour. Check back soon or post your own task."}
@@ -1137,14 +1196,14 @@ async function TasksResults({
             {chips.length > 0 && (
               <Link
                 href="/tasks"
-                className="inline-flex min-h-10.5 items-center gap-1.5 rounded-xl bg-navy-950 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-navy-950 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 dark:bg-navy-800 dark:hover:bg-navy-700"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Clear all filters
               </Link>
             )}
             <Link
-              href="/login?redirect=/tasks/create"
-              className="inline-flex min-h-10.5 items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+              href={`/login?callbackUrl=${encodeURIComponent("/tasks/create")}`}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
             >
               <Plus className="h-3.5 w-3.5" /> Post a task
             </Link>
@@ -1203,27 +1262,27 @@ async function TasksResults({
       )}
 
       {totalPages > 1 && (
-        <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-slate-200/80 pt-6 sm:flex-row">
-          <p className="text-xs font-medium text-slate-500">
-            Showing <strong className="text-navy-950">{start + 1}–{Math.min(start + PAGE_SIZE, total)}</strong> of{" "}
-            <strong className="text-navy-950">{total}</strong>
+        <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-slate-200/80 pt-6 sm:flex-row dark:border-slate-800">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Showing <strong className="text-navy-950 dark:text-slate-100">{start + 1}–{Math.min(start + PAGE_SIZE, total)}</strong> of{" "}
+            <strong className="text-navy-950 dark:text-slate-100">{total}</strong>
           </p>
           <nav aria-label="Pagination" className="flex items-center gap-1.5">
             {page > 1 ? (
               <Link
                 href={buildTasksUrl(sp, { page: String(page - 1) })}
-                className="inline-flex min-h-9.5 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-navy-950 hover:bg-slate-50"
+                className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-navy-950 hover:bg-slate-50 dark:border-slate-800 dark:bg-navy-900 dark:text-slate-200 dark:hover:bg-navy-800"
               >
                 <ChevronLeft className="h-4 w-4" /> Prev
               </Link>
             ) : (
-              <span className="inline-flex min-h-9.5 cursor-not-allowed items-center gap-1 rounded-xl border border-slate-100 bg-slate-50 px-3 text-xs font-semibold text-slate-300">
+              <span className="inline-flex min-h-11 cursor-not-allowed items-center gap-1 rounded-xl border border-slate-100 bg-slate-50 px-3.5 text-xs font-semibold text-slate-300 dark:border-slate-800 dark:bg-navy-950 dark:text-slate-600">
                 <ChevronLeft className="h-4 w-4" /> Prev
               </span>
             )}
             {getPaginationRange(page, totalPages).map((p, i) =>
               p === "…" ? (
-                <span key={`e${i}`} className="px-1 text-xs font-bold text-slate-400">
+                <span key={`ellipsis-${i}`} className="px-1 text-xs font-bold text-slate-400">
                   …
                 </span>
               ) : (
@@ -1231,10 +1290,10 @@ async function TasksResults({
                   key={p}
                   href={buildTasksUrl(sp, { page: String(p) })}
                   aria-current={p === page ? "page" : undefined}
-                  className={`inline-flex h-9.5 min-w-9.5 items-center justify-center rounded-xl px-2 text-xs font-bold tabular-nums transition-all ${
+                  className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl px-2.5 text-xs font-bold tabular-nums transition-all ${
                     p === page
-                      ? "bg-navy-950 text-white shadow-md"
-                      : "border border-slate-200 bg-white text-navy-950 hover:bg-slate-50"
+                      ? "bg-navy-950 text-white shadow-md dark:bg-emerald-600"
+                      : "border border-slate-200 bg-white text-navy-950 hover:bg-slate-50 dark:border-slate-800 dark:bg-navy-900 dark:text-slate-200 dark:hover:bg-navy-800"
                   }`}
                 >
                   {p}
@@ -1244,12 +1303,12 @@ async function TasksResults({
             {page < totalPages ? (
               <Link
                 href={buildTasksUrl(sp, { page: String(page + 1) })}
-                className="inline-flex min-h-9.5 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-navy-950 hover:bg-slate-50"
+                className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-navy-950 hover:bg-slate-50 dark:border-slate-800 dark:bg-navy-900 dark:text-slate-200 dark:hover:bg-navy-800"
               >
                 Next <ChevronRight className="h-4 w-4" />
               </Link>
             ) : (
-              <span className="inline-flex min-h-9.5 cursor-not-allowed items-center gap-1 rounded-xl border border-slate-100 bg-slate-50 px-3 text-xs font-semibold text-slate-300">
+              <span className="inline-flex min-h-11 cursor-not-allowed items-center gap-1 rounded-xl border border-slate-100 bg-slate-50 px-3.5 text-xs font-semibold text-slate-300 dark:border-slate-800 dark:bg-navy-950 dark:text-slate-600">
                 Next <ChevronRight className="h-4 w-4" />
               </span>
             )}
@@ -1260,24 +1319,36 @@ async function TasksResults({
   );
 }
 
+function CategoryPillsSkeleton() {
+  return (
+    <div className="flex items-center gap-2 overflow-hidden py-1">
+      <div className="h-11 w-24 shrink-0 animate-pulse rounded-full bg-white/10" />
+      <div className="h-11 w-32 shrink-0 animate-pulse rounded-full bg-white/10" />
+      <div className="h-11 w-40 shrink-0 animate-pulse rounded-full bg-white/10" />
+      <div className="h-11 w-36 shrink-0 animate-pulse rounded-full bg-white/10" />
+      <div className="h-11 w-28 shrink-0 animate-pulse rounded-full bg-white/10" />
+    </div>
+  );
+}
+
 function FilterSkeleton() {
   return (
     <aside className="animate-pulse self-start space-y-5">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5">
-        <div className="h-8 w-32 rounded-lg bg-slate-200" />
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-navy-900">
+        <div className="h-8 w-32 rounded-lg bg-slate-200 dark:bg-slate-800" />
         <div className="mt-5 space-y-4">
-          <div className="h-10 rounded-xl bg-slate-100" />
-          <div className="h-10 rounded-xl bg-slate-100" />
-          <div className="h-10 rounded-xl bg-slate-100" />
+          <div className="h-11 rounded-xl bg-slate-100 dark:bg-navy-950" />
+          <div className="h-11 rounded-xl bg-slate-100 dark:bg-navy-950" />
+          <div className="h-11 rounded-xl bg-slate-100 dark:bg-navy-950" />
           <div className="grid grid-cols-2 gap-2">
-            <div className="h-10 rounded-xl bg-slate-100" />
-            <div className="h-10 rounded-xl bg-slate-100" />
+            <div className="h-11 rounded-xl bg-slate-100 dark:bg-navy-950" />
+            <div className="h-11 rounded-xl bg-slate-100 dark:bg-navy-950" />
           </div>
-          <div className="h-11 rounded-xl bg-slate-200" />
+          <div className="h-11 rounded-xl bg-slate-200 dark:bg-slate-800" />
         </div>
       </div>
-      <div className="h-44 rounded-2xl bg-slate-200" />
-      <div className="h-56 rounded-2xl bg-slate-200" />
+      <div className="h-44 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+      <div className="h-56 rounded-2xl bg-slate-200 dark:bg-slate-800" />
     </aside>
   );
 }
@@ -1285,23 +1356,23 @@ function FilterSkeleton() {
 function ResultsSkeleton() {
   return (
     <div className="animate-pulse">
-      <div className="mb-4 flex justify-between border-b border-slate-200 pb-4">
-        <div className="h-5 w-44 rounded bg-slate-200" />
-        <div className="h-4 w-32 rounded bg-slate-100" />
+      <div className="mb-4 flex justify-between border-b border-slate-200 pb-4 dark:border-slate-800">
+        <div className="h-5 w-44 rounded bg-slate-200 dark:bg-slate-800" />
+        <div className="h-4 w-32 rounded bg-slate-100 dark:bg-navy-950" />
       </div>
       <div className="grid gap-5 sm:grid-cols-2">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div key={i} className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-navy-900">
             <div className="flex justify-between">
-              <div className="h-6 w-28 rounded-full bg-slate-200" />
-              <div className="h-4 w-14 rounded bg-slate-100" />
+              <div className="h-6 w-28 rounded-full bg-slate-200 dark:bg-slate-800" />
+              <div className="h-4 w-14 rounded bg-slate-100 dark:bg-navy-950" />
             </div>
-            <div className="mt-3 h-4 w-3/4 rounded bg-slate-200" />
-            <div className="mt-2 h-3 w-full rounded bg-slate-100" />
-            <div className="mt-1 h-3 w-4/5 rounded bg-slate-100" />
-            <div className="mt-4 border-t border-slate-100 pt-4">
-              <div className="h-5 w-28 rounded bg-slate-200" />
-              <div className="mt-3 h-10 rounded-xl bg-slate-200" />
+            <div className="mt-3 h-4 w-3/4 rounded bg-slate-200 dark:bg-slate-800" />
+            <div className="mt-2 h-3 w-full rounded bg-slate-100 dark:bg-navy-950" />
+            <div className="mt-1 h-3 w-4/5 rounded bg-slate-100 dark:bg-navy-950" />
+            <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <div className="h-5 w-28 rounded bg-slate-200 dark:bg-slate-800" />
+              <div className="mt-3 h-11 rounded-xl bg-slate-200 dark:bg-slate-800" />
             </div>
           </div>
         ))}
@@ -1310,28 +1381,41 @@ function ResultsSkeleton() {
   );
 }
 
-export default async function TasksPage({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParams>;
-}) {
-  const [allCategories, taskerReviews] = await Promise.all([
-    getAllCategoriesLite(),
-    getFeaturedTaskerReviews(),
-  ]);
+export default function TasksPage({ searchParams }: PageProps) {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: "Open Tasks in Lagos | Task 4 Cash",
+    description:
+      "Browse verified open tasks in Lekki, Ikeja, Yaba and all Lagos districts with transparent NGN budgets and 100% escrow protection.",
+    url: "https://task4cash.com/tasks",
+    provider: {
+      "@type": "Organization",
+      name: "Task 4 Cash Nigeria",
+      url: "https://task4cash.com",
+    },
+  };
 
   return (
-    <div className="min-h-screen bg-cream">
-      <section className="relative overflow-hidden bg-navy-950 text-white">
+    <div className="min-h-dvh bg-slate-50 text-slate-900 transition-colors dark:bg-navy-950 dark:text-slate-100">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+
+      <section className="relative overflow-hidden bg-navy-950 text-white dark:bg-navy-950">
         <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-emerald-500/20 blur-3xl" />
         <div className="pointer-events-none absolute -left-24 bottom-0 h-72 w-72 rounded-full bg-amber-400/10 blur-3xl" />
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-size-[28px_28px] mask-[radial-gradient(ellipse_70%_60%_at_50%_0%,black,transparent)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.08)_1px,transparent_1px)] bg-size-[28px_28px] opacity-60" />
 
         <div className="relative mx-auto max-w-7xl px-4 pb-8 pt-10 sm:px-6 sm:pt-14 lg:px-8">
           <nav aria-label="Breadcrumb">
             <ol className="flex items-center gap-1.5 text-xs font-medium text-white/60">
               <li>
-                <Link href="/" className="hover:text-white">
+                <Link
+                  href="/"
+                  className="rounded-sm hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
                   Home
                 </Link>
               </li>
@@ -1344,14 +1428,14 @@ export default async function TasksPage({
 
           <div className="mt-6 grid gap-10 lg:grid-cols-[1fr_340px] lg:items-center">
             <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-emerald-300 backdrop-blur">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-emerald-300 backdrop-blur-sm">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Verified Lagos Marketplace • Escrow Protected
               </div>
-              <h1 className="mt-4 max-w-2xl text-3xl font-black leading-[1.1] tracking-tight sm:text-4xl lg:text-[44px]">
+              <h1 className="mt-4 max-w-2xl text-3xl font-black leading-[1.1] tracking-tight sm:text-4xl lg:text-5xl">
                 Browse open tasks <span className="text-emerald-400">that pay on completion.</span>
               </h1>
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-[15px]">
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
                 From Lekki to Ikeja — compare transparent Naira budgets, engage verified customers, and withdraw securely the moment work is approved.
               </p>
 
@@ -1365,15 +1449,15 @@ export default async function TasksPage({
                 <span className="inline-flex items-center gap-1.5">
                   <Zap className="h-4 w-4 text-amber-400" /> Instant payout
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold">
+                <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
                   <Star className="h-4 w-4 fill-amber-400 text-amber-400" /> 4.9★ Tasker Satisfaction
                 </span>
               </div>
             </div>
 
             <div className="hidden lg:block">
-              <div className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+              <div className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-sm">
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-300">
                   For customers
                 </p>
                 <p className="mt-1 text-xl font-extrabold">Need work done today?</p>
@@ -1381,8 +1465,8 @@ export default async function TasksPage({
                   Post in 2 minutes. Receive quotes from vetted Lagos artisans within hours.
                 </p>
                 <Link
-                  href="/login?redirect=/tasks/create"
-                  className="mt-4 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 text-sm font-bold text-navy-950 transition hover:bg-emerald-400"
+                  href={`/login?callbackUrl=${encodeURIComponent("/tasks/create")}`}
+                  className="mt-4 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-bold text-navy-950 transition hover:bg-emerald-400 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   <Plus className="h-4 w-4 stroke-[2.5]" /> Post a task
                 </Link>
@@ -1391,17 +1475,10 @@ export default async function TasksPage({
           </div>
         </div>
 
-        <div className="relative border-t border-white/10 bg-black/20 backdrop-blur">
+        <div className="relative border-t border-white/10 bg-black/20 backdrop-blur-sm">
           <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
-            <Suspense
-              fallback={
-                <div className="flex gap-2 py-1">
-                  <div className="h-8 w-24 animate-pulse rounded-full bg-white/10" />
-                  <div className="h-8 w-32 animate-pulse rounded-full bg-white/10" />
-                </div>
-              }
-            >
-              <CategoryPills searchParams={searchParams} categories={allCategories} />
+            <Suspense fallback={<CategoryPillsSkeleton />}>
+              <CategoryPillsSection searchParams={searchParams} />
             </Suspense>
           </div>
         </div>
@@ -1410,15 +1487,11 @@ export default async function TasksPage({
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         <div className="grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
           <Suspense fallback={<FilterSkeleton />}>
-            <FilterSidebar
-              searchParams={searchParams}
-              categories={allCategories}
-              taskerReviews={taskerReviews}
-            />
+            <FilterSidebarSection searchParams={searchParams} />
           </Suspense>
           <div className="min-w-0">
             <Suspense fallback={<ResultsSkeleton />}>
-              <TasksResults searchParams={searchParams} categories={allCategories} />
+              <TasksResultsSection searchParams={searchParams} />
             </Suspense>
           </div>
         </div>

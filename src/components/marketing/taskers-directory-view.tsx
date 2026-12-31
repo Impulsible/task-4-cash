@@ -10,8 +10,10 @@ import {
   ArrowRight,
   PlusCircle,
   Briefcase,
+  X,
+  Sparkles,
 } from "lucide-react";
-import { TaskerCard, TaskerCardProps } from "@/components/shared/tasker-card";
+import { TaskerCard, type TaskerCardProps } from "@/components/shared/tasker-card";
 import { cn } from "@/lib/utils";
 
 const TRADE_FILTERS = [
@@ -24,7 +26,7 @@ const TRADE_FILTERS = [
   "Carpentry",
   "Inverter & Solar",
   "Moving & Logistics",
-];
+] as const;
 
 const LAGOS_LOCATIONS = [
   "All Lagos",
@@ -36,7 +38,7 @@ const LAGOS_LOCATIONS = [
   "Ajah",
   "Maryland",
   "Magodo",
-];
+] as const;
 
 export interface TaskersDirectoryViewProps {
   initialTaskers: TaskerCardProps[];
@@ -46,8 +48,8 @@ export function TaskersDirectoryView({
   initialTaskers,
 }: TaskersDirectoryViewProps) {
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [selectedTrade, setSelectedTrade] = React.useState("All Trades");
-  const [selectedLocation, setSelectedLocation] = React.useState("All Lagos");
+  const [selectedTrade, setSelectedTrade] = React.useState<string>("All Trades");
+  const [selectedLocation, setSelectedLocation] = React.useState<string>("All Lagos");
   const [verifiedOnly, setVerifiedOnly] = React.useState(false);
 
   const filteredTaskers = React.useMemo(() => {
@@ -58,7 +60,8 @@ export function TaskersDirectoryView({
         (tasker.name && tasker.name.toLowerCase().includes(q)) ||
         (tasker.headline && tasker.headline.toLowerCase().includes(q)) ||
         (tasker.skills &&
-          tasker.skills.some((s: string) => s.toLowerCase().includes(q)));
+          tasker.skills.some((s: string) => s.toLowerCase().includes(q))) ||
+        (tasker.bio && tasker.bio.toLowerCase().includes(q));
 
       const matchesTrade =
         selectedTrade === "All Trades" ||
@@ -74,11 +77,9 @@ export function TaskersDirectoryView({
         (tasker.city &&
           tasker.city.toLowerCase().includes(selectedLocation.toLowerCase())) ||
         (tasker.state &&
-          tasker.state
-            .toLowerCase()
-            .includes(selectedLocation.toLowerCase())) ||
-        (tasker.lga &&
-          tasker.lga.toLowerCase().includes(selectedLocation.toLowerCase()));
+          tasker.state.toLowerCase().includes(selectedLocation.toLowerCase())) ||
+        (tasker.location &&
+          tasker.location.toLowerCase().includes(selectedLocation.toLowerCase()));
 
       const matchesVerified = !verifiedOnly || tasker.isVerified;
 
@@ -94,44 +95,62 @@ export function TaskersDirectoryView({
     verifiedOnly,
   ]);
 
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    selectedTrade !== "All Trades" ||
+    selectedLocation !== "All Lagos" ||
+    verifiedOnly;
+
+  const handleResetFilters = () => {
+    setSearchQuery("");
+    setSelectedTrade("All Trades");
+    setSelectedLocation("All Lagos");
+    setVerifiedOnly(false);
+  };
+
   return (
-    <div className="min-h-screen bg-cream text-navy-950 dark:bg-navy-950 dark:text-navy-50">
-      {/* 1. Header / Hero */}
-      <section className="relative overflow-hidden border-b border-navy-800/10 bg-linear-to-b from-navy-900 via-navy-900 to-navy-950 py-16 text-white sm:py-20">
+    <div className="min-h-dvh bg-slate-50 text-slate-900 antialiased dark:bg-navy-950 dark:text-slate-100">
+      {/* 1. Header / Hero Section */}
+      <section className="relative overflow-hidden border-b border-navy-800/20 bg-linear-to-b from-navy-900 via-navy-900 to-navy-950 py-14 text-white sm:py-20">
         <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#087F5B_1px,transparent_1px)] bg-size-[24px_24px]" />
 
         <div className="relative mx-auto max-w-6xl px-4 text-center sm:px-6 lg:px-8">
-          <div className="inline-flex items-center gap-2 rounded-full border border-brand-400/30 bg-brand-400/10 px-4 py-1.5 text-xs font-bold text-brand-300">
-            <ShieldCheck className="h-4 w-4 text-brand-400" />
-            <span>NIN & BVN Screened Taskers Across Lagos</span>
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-4 py-1.5 text-xs font-bold text-emerald-300">
+            <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+            <span>NIN &amp; BVN Screened Taskers Across Lagos</span>
           </div>
 
-          <h1 className="mt-5 font-heading text-3xl font-extrabold tracking-tight sm:text-5xl">
+          <h1 className="mt-5 text-3xl font-black tracking-tight sm:text-5xl lg:text-6xl leading-tight">
             Find Trusted Lagos Taskers
           </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-base text-navy-200 sm:text-lg">
+          <p className="mx-auto mt-4 max-w-2xl text-sm sm:text-base lg:text-lg text-slate-300 leading-relaxed">
             Hire verified electricians, plumbers, generator mechanics, cleaners,
-            and taskers backed by 100% Escrow Protection.
+            and trade technicians backed by 100% Paystack Escrow Protection.
           </p>
 
-          {/* Search Box */}
+          {/* Search Input Box */}
           <div className="mx-auto mt-8 max-w-2xl">
             <div className="relative flex items-center">
-              <Search className="absolute left-4.5 h-5 w-5 text-navy-400" />
+              <label htmlFor="tasker-search" className="sr-only">
+                Search taskers by name, trade, or skill
+              </label>
+              <Search className="absolute left-4.5 h-5 w-5 text-slate-400" />
               <input
+                id="tasker-search"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search by name, trade (e.g. AC Repair, Plumber, Inverter), or skill..."
-                className="w-full rounded-2xl border border-white/10 bg-white/10 py-4 pr-12 pl-12 text-sm text-white placeholder-navy-300 backdrop-blur-md transition-all focus:border-gold-400 focus:bg-white/15 focus:outline-hidden focus:ring-2 focus:ring-gold-400/30"
+                className="w-full min-h-12 rounded-2xl border border-white/15 bg-white/10 py-3.5 pr-14 pl-12 text-sm text-white placeholder-slate-400 backdrop-blur-md transition-all focus:border-emerald-400 focus:bg-white/15 focus:outline-hidden focus:ring-2 focus:ring-emerald-400/30"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-4 rounded-lg px-2 py-1 text-xs font-semibold text-navy-300 hover:text-white"
+                  aria-label="Clear search query"
+                  className="absolute right-2 flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-400 transition-colors hover:text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400"
                 >
-                  Clear
+                  <X className="h-4 w-4" />
                 </button>
               )}
             </div>
@@ -140,11 +159,15 @@ export function TaskersDirectoryView({
       </section>
 
       {/* 2. Filters & Directory Container */}
-      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         {/* Filter Controls Bar */}
-        <div className="flex flex-col gap-4 border-b border-navy-800/10 pb-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 dark:border-navy-800 lg:flex-row lg:items-center lg:justify-between">
           {/* Trade Filter Pills */}
-          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
+          <div
+            role="toolbar"
+            aria-label="Filter taskers by trade"
+            className="scrollbar-none flex items-center gap-2 overflow-x-auto pb-1"
+          >
             {TRADE_FILTERS.map((trade) => {
               const isActive = selectedTrade === trade;
               return (
@@ -152,11 +175,12 @@ export function TaskersDirectoryView({
                   type="button"
                   key={trade}
                   onClick={() => setSelectedTrade(trade)}
+                  aria-pressed={isActive}
                   className={cn(
-                    "shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition-all",
+                    "inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl px-4 text-xs font-bold transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500",
                     isActive
-                      ? "bg-navy-900 text-white shadow-xs dark:bg-brand-600"
-                      : "border border-navy-800/10 bg-white text-navy-700 hover:bg-navy-50 hover:text-navy-950 dark:border-navy-800 dark:bg-navy-900 dark:text-navy-300",
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:border-navy-800 dark:bg-navy-900 dark:text-slate-300 dark:hover:bg-navy-800 dark:hover:text-white",
                   )}
                 >
                   {trade}
@@ -166,43 +190,59 @@ export function TaskersDirectoryView({
           </div>
 
           {/* Secondary Controls: Location + Verified Switch */}
-          <div className="flex items-center gap-3">
-            <select
-              aria-label="Filter by Location"
-              value={selectedLocation}
-              onChange={(e) => setSelectedLocation(e.target.value)}
-              className="rounded-xl border border-navy-800/10 bg-white px-3 py-2 text-xs font-bold text-navy-800 focus:outline-hidden dark:border-navy-800 dark:bg-navy-900 dark:text-navy-200"
-            >
-              {LAGOS_LOCATIONS.map((loc) => (
-                <option key={loc} value={loc}>
-                  {loc}
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative">
+              <select
+                aria-label="Filter by Lagos Location"
+                value={selectedLocation}
+                onChange={(e) => setSelectedLocation(e.target.value)}
+                className="min-h-11 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-2xs transition-colors hover:border-slate-300 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-navy-800 dark:bg-navy-900 dark:text-slate-200"
+              >
+                {LAGOS_LOCATIONS.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             <button
               type="button"
               onClick={() => setVerifiedOnly((prev) => !prev)}
+              aria-pressed={verifiedOnly}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors",
+                "inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500",
                 verifiedOnly
-                  ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300"
-                  : "border-navy-800/10 bg-white text-navy-700 hover:bg-navy-50 dark:border-navy-800 dark:bg-navy-900 dark:text-navy-300",
+                  ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-navy-800 dark:bg-navy-900 dark:text-slate-300 dark:hover:bg-navy-800",
               )}
             >
-              <ShieldCheck className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
+              <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               <span>Verified Only</span>
             </button>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="min-h-11 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300 dark:hover:bg-navy-700"
+              >
+                Reset
+              </button>
+            )}
           </div>
         </div>
 
         {/* Results Counter */}
-        <div className="mt-6 flex items-center justify-between text-xs text-navy-600 dark:text-navy-400">
+        <div
+          aria-live="polite"
+          className="mt-6 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400"
+        >
           <span>
-            Showing <strong>{filteredTaskers.length}</strong> available taskers
+            Showing <strong className="text-slate-900 dark:text-white">{filteredTaskers.length}</strong> available taskers
           </span>
           <span className="hidden sm:inline">
-            All hires protected by <strong>Task 4 Cash Escrow</strong>
+            All hires protected by <strong className="text-emerald-600 dark:text-emerald-400">Task 4 Cash Escrow</strong>
           </span>
         </div>
 
@@ -211,37 +251,33 @@ export function TaskersDirectoryView({
           {filteredTaskers.length > 0 ? (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {filteredTaskers.map((tasker) => (
-                <TaskerCard key={tasker.userId} {...tasker} />
+                <TaskerCard key={tasker.userId || tasker.id} {...tasker} />
               ))}
             </div>
           ) : (
-            <div className="rounded-3xl border border-dashed border-navy-200 bg-white p-12 text-center dark:border-navy-800 dark:bg-navy-900">
-              <Users2 className="mx-auto h-12 w-12 text-navy-300 dark:text-navy-600" />
-              <h3 className="mt-4 font-heading text-lg font-bold text-navy-950 dark:text-white">
+            <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-8 sm:p-12 text-center dark:border-navy-800 dark:bg-navy-900">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-navy-800 dark:text-slate-500">
+                <Users2 className="h-7 w-7" />
+              </div>
+              <h3 className="mt-4 text-lg font-bold text-slate-900 dark:text-white">
                 No taskers match your current filter
               </h3>
-              <p className="mx-auto mt-1 max-w-md text-xs text-navy-600 dark:text-navy-400">
+              <p className="mx-auto mt-1 max-w-md text-xs text-slate-600 leading-relaxed dark:text-slate-400">
                 Try widening your trade category or search query, or post a task
-                to receive competitive quotes directly from taskers in your
-                area.
+                to receive competitive quotes directly from taskers in your area.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setSelectedTrade("All Trades");
-                    setSelectedLocation("All Lagos");
-                    setVerifiedOnly(false);
-                  }}
-                  className="rounded-xl bg-navy-900 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-navy-800 dark:bg-navy-800"
+                  onClick={handleResetFilters}
+                  className="flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-slate-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-navy-800 dark:hover:bg-navy-700"
                 >
                   Reset All Filters
                 </button>
                 <Link
                   href="/tasks/create"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-brand-500"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   <PlusCircle className="h-4 w-4" />
                   <span>Post a Task Now</span>
@@ -253,54 +289,52 @@ export function TaskersDirectoryView({
 
         {/* 3. Bottom Trust Bar */}
         <div className="mt-16 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="flex items-start gap-3.5 rounded-2xl border border-navy-800/8 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-950 dark:text-brand-400">
+          <div className="flex items-start gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400">
               <Lock className="h-5 w-5" />
             </div>
             <div>
-              <h4 className="font-heading text-sm font-bold text-navy-950 dark:text-white">
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">
                 100% Escrow Vault
               </h4>
-              <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
+              <p className="mt-1 text-xs text-slate-600 leading-relaxed dark:text-slate-400">
                 Payment is locked upfront and only released when you inspect and
-                approve the job.
+                approve the completed work.
               </p>
             </div>
           </div>
 
-          <div className="flex items-start gap-3.5 rounded-2xl border border-navy-800/8 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold-50 text-gold-600 dark:bg-gold-950 dark:text-gold-400">
+          <div className="flex items-start gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <h4 className="font-heading text-sm font-bold text-navy-950 dark:text-white">
-                NIN & BVN Validated
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                NIN &amp; BVN Validated
               </h4>
-              <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-                Identity and bank accounts matched against federal Nigerian
-                databases.
+              <p className="mt-1 text-xs text-slate-600 leading-relaxed dark:text-slate-400">
+                Identity and bank accounts matched against federal Nigerian databases for safety and trust.
               </p>
             </div>
           </div>
 
-          <div className="flex items-start gap-3.5 rounded-2xl border border-navy-800/8 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy-100 text-navy-800 dark:bg-navy-800 dark:text-navy-200">
+          <div className="flex items-start gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-navy-800 dark:bg-navy-900">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-800 dark:bg-navy-800 dark:text-slate-200">
               <Briefcase className="h-5 w-5" />
             </div>
             <div>
-              <h4 className="font-heading text-sm font-bold text-navy-950 dark:text-white">
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white">
                 Become a Tasker
               </h4>
-              <p className="mt-1 text-xs text-navy-600 dark:text-navy-400">
-                Have a trade or skill in Lagos? Start earning guaranteed cash
-                with daily payouts.
+              <p className="mt-1 text-xs text-slate-600 leading-relaxed dark:text-slate-400">
+                Have a trade or skill in Lagos? Start earning guaranteed cash with fast daily payouts.
               </p>
               <Link
                 href="/become-a-tasker"
-                className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:underline dark:text-brand-400"
+                className="mt-2 inline-flex min-h-7 items-center gap-1.5 text-xs font-bold text-emerald-600 transition-colors hover:text-emerald-700 hover:underline dark:text-emerald-400"
               >
                 <span>Register as Tasker</span>
-                <ArrowRight className="h-3 w-3" />
+                <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </div>

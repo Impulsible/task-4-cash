@@ -1,6 +1,6 @@
 ﻿import { Metadata } from "next";
 import Link from "next/link";
-import { cacheLife, cacheTag } from "next/cache";
+import { Suspense } from "react";
 import { db } from "@/db";
 import { categories } from "@/db/schema";
 import { eq, asc } from "drizzle-orm";
@@ -37,8 +37,17 @@ export const metadata: Metadata = {
   },
 };
 
+export interface CategoryItem {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  isHighRisk: boolean;
+  sortOrder: number | null;
+}
+
 /* ─── Canonical fallback - prevents crash if DB is empty / not migrated ─── */
-const FALLBACK_CATEGORIES = [
+const FALLBACK_CATEGORIES: CategoryItem[] = [
   {
     id: "home-cleaning",
     name: "Home & Office Cleaning",
@@ -149,11 +158,7 @@ const FALLBACK_CATEGORIES = [
   },
 ];
 
-async function getAllCategories() {
-  "use cache";
-  cacheLife("hours");
-  cacheTag("categories");
-
+async function getAllCategories(): Promise<CategoryItem[]> {
   try {
     const dbResults = await db
       .select({
@@ -168,7 +173,16 @@ async function getAllCategories() {
       .where(eq(categories.isActive, true))
       .orderBy(asc(categories.sortOrder));
 
-    if (dbResults && dbResults.length > 0) return dbResults;
+    if (dbResults && dbResults.length > 0) {
+      return dbResults.map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+        slug: cat.slug,
+        description: cat.description,
+        isHighRisk: Boolean(cat.isHighRisk),
+        sortOrder: cat.sortOrder,
+      }));
+    }
   } catch (error) {
     console.warn("[CATEGORIES] DB not ready, using canonical fallback:", error);
   }
@@ -176,28 +190,125 @@ async function getAllCategories() {
   return FALLBACK_CATEGORIES;
 }
 
-export default async function CategoriesPage() {
+function CategoriesGridSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div className="space-y-2">
+          <div className="h-3 w-28 rounded bg-slate-200" />
+          <div className="h-6 w-48 rounded-lg bg-slate-200" />
+        </div>
+        <div className="h-8 w-28 rounded-full bg-slate-200" />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div
+            key={i}
+            className="animate-pulse rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs"
+          >
+            <div className="h-10 w-10 rounded-xl bg-slate-100" />
+            <div className="mt-4 h-5 w-3/4 rounded-md bg-slate-200" />
+            <div className="mt-2 h-3.5 w-full rounded bg-slate-100" />
+            <div className="mt-1 h-3.5 w-5/6 rounded bg-slate-100" />
+            <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3">
+              <div className="h-3 w-16 rounded bg-slate-100" />
+              <div className="h-3 w-4 rounded bg-slate-100" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+async function CategoriesSection() {
   const dbCategories = await getAllCategories();
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: "Service Categories in Lagos | Task 4 Cash",
+    description:
+      "Browse verified home improvement, artisan, dispatch, and professional services across Lagos, Nigeria.",
+    url: "https://task4cash.ng/categories",
+    mainEntity: {
+      "@type": "ItemList",
+      itemListElement: dbCategories.map((cat, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: cat.name,
+        url: `https://task4cash.ng/categories/${cat.slug}`,
+        description: cat.description ?? undefined,
+      })),
+    },
+  };
+
   return (
-    <div className="min-h-screen bg-cream">
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+
+      <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+            Service Directory
+          </p>
+          <h2
+            id="categories-heading"
+            className="mt-1 font-heading text-xl font-bold text-navy-950 sm:text-2xl"
+          >
+            Explore all categories
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Select a trade to view live tasks, pricing signals, and verified
+            local taskers.
+          </p>
+        </div>
+        <p className="self-start rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-600 shadow-2xs sm:self-auto">
+          {dbCategories.length} categories available
+        </p>
+      </div>
+
+      <CategoriesView categories={dbCategories} />
+    </>
+  );
+}
+
+export default function CategoriesPage() {
+  return (
+    <div className="min-h-dvh bg-slate-50 text-slate-900">
       {/* ── HERO ── */}
       <section className="relative overflow-hidden bg-navy-950 text-white">
-        {/* Decorative glows */}
-        <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-emerald-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute -left-24 bottom-0 h-72 w-72 rounded-full bg-gold/20 blur-3xl" />
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.04)_1px,transparent_1px)] bg-size-[32px_32px] mask-[radial-gradient(ellipse_70%_60%_at_50%_0%,black,transparent)]" />
+        {/* Decorative ambient gradients */}
+        <div
+          className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-emerald-500/20 blur-3xl"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute -left-24 bottom-0 h-72 w-72 rounded-full bg-amber-500/15 blur-3xl"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(#ffffff0a_1px,transparent_1px)] bg-size-[24px_24px] opacity-70"
+          aria-hidden="true"
+        />
 
-        <div className="relative mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+        <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8 lg:py-16">
           <nav aria-label="Breadcrumb">
-            <ol className="flex items-center gap-1.5 text-xs font-medium text-white/60">
+            <ol className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-white/70">
               <li>
-                <Link href="/" className="transition-colors hover:text-white">
+                <Link
+                  href="/"
+                  className="rounded p-1 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
                   Home
                 </Link>
               </li>
-              <li>
-                <ChevronRight className="h-3.5 w-3.5 text-white/30" />
+              <li aria-hidden="true">
+                <ChevronRight className="h-3.5 w-3.5 text-white/40" />
               </li>
               <li className="font-semibold text-white" aria-current="page">
                 Categories
@@ -207,22 +318,23 @@ export default async function CategoriesPage() {
 
           <div className="mt-6 flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 backdrop-blur">
-                <ShieldCheck className="h-3.5 w-3.5" />
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 backdrop-blur-sm">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                 <span>Verified Lagos Service Directory</span>
               </div>
-              <h1 className="font-heading mt-4 text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-[44px] lg:leading-[1.1]">
+              <h1 className="mt-4 font-heading text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl lg:leading-tight">
                 Browse Task Categories
               </h1>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-                Connect with background-checked taskers and professionals across
-                Lagos. Every booking is backed by immutable escrow protection.
+                Connect with background-checked taskers, artisans, and
+                professionals across Lagos. Every booking is safeguarded by
+                milestone escrow protection.
               </p>
 
               <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
                 <Link
-                  href="/login?redirect=/tasks/create"
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-900/40 transition hover:bg-emerald-700 active:scale-[0.98]"
+                  href={`/login?callbackUrl=${encodeURIComponent("/tasks/create")}`}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-950/40 transition hover:bg-emerald-500 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                 >
                   <Sparkles className="h-4 w-4" />
                   <span>Post a Custom Task</span>
@@ -230,41 +342,41 @@ export default async function CategoriesPage() {
                 </Link>
                 <Link
                   href="/tasks"
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20 active:scale-[0.98]"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                 >
-                  <Zap className="h-4 w-4 text-gold" />
+                  <Zap className="h-4 w-4 text-amber-400" />
                   <span>View Live Tasks</span>
                 </Link>
               </div>
             </div>
 
             {/* Stats */}
-            <div className="grid grid-cols-3 gap-6 border-t border-white/10 pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-              <div>
+            <div className="grid grid-cols-3 gap-4 border-t border-white/10 pt-6 sm:gap-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+              <div className="text-left">
                 <p className="font-heading text-2xl font-extrabold text-white tabular-nums sm:text-3xl">
-                  {dbCategories.length}+
+                  12+
                 </p>
-                <p className="mt-1 text-[11px] font-medium uppercase tracking-wider text-white/60">
+                <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
                   Curated
                   <br />
                   Categories
                 </p>
               </div>
-              <div>
+              <div className="text-left">
                 <p className="font-heading text-2xl font-extrabold text-white tabular-nums sm:text-3xl">
                   100%
                 </p>
-                <p className="mt-1 text-[11px] font-medium uppercase tracking-wider text-white/60">
+                <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
                   Escrow
                   <br />
                   Protected
                 </p>
               </div>
-              <div>
+              <div className="text-left">
                 <p className="font-heading text-2xl font-extrabold text-white tabular-nums sm:text-3xl">
                   20+
                 </p>
-                <p className="mt-1 text-[11px] font-medium uppercase tracking-wider text-white/60">
+                <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
                   Lagos LGAs
                   <br />
                   Covered
@@ -276,34 +388,37 @@ export default async function CategoriesPage() {
       </section>
 
       {/* ── TRUST PILLARS (overlapping cards) ── */}
-      <section className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <section
+        aria-label="Platform Trust Safeguards"
+        className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"
+      >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:-mt-6">
           {[
             {
               icon: BadgeCheck,
-              bg: "bg-emerald-50 text-emerald-700",
+              bg: "bg-emerald-50 text-emerald-700 border-emerald-200",
               title: "NIN & BVN Verified",
-              desc: "Tasker identities checked",
+              desc: "Tasker identities confirmed",
             },
             {
               icon: Lock,
-              bg: "bg-navy-950 text-white",
+              bg: "bg-navy-950 text-white border-navy-800",
               title: "Escrow Safeguard",
-              desc: "Released only on approval",
+              desc: "Funds released on satisfaction",
             },
             {
               icon: MapPin,
-              bg: "bg-amber-50 text-amber-700",
+              bg: "bg-amber-50 text-amber-700 border-amber-200",
               title: "Island & Mainland",
               desc: "Lekki, Ikeja, Yaba, VI & more",
             },
           ].map((item) => (
             <div
               key={item.title}
-              className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm"
+              className="flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm transition hover:shadow-md"
             >
               <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${item.bg}`}
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${item.bg}`}
               >
                 <item.icon className="h-5 w-5" />
               </div>
@@ -319,80 +434,77 @@ export default async function CategoriesPage() {
         </div>
       </section>
 
-      {/* ── MAIN GRID ── */}
-      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
-        <div className="mb-6 flex items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-brand">
-              Service Directory
-            </p>
-            <h2 className="font-heading mt-1 text-xl font-bold text-navy-950 sm:text-2xl">
-              Explore all categories
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Select a trade to view live tasks, pricing signals, and verified
-              taskers.
-            </p>
-          </div>
-          <p className="hidden shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 sm:block">
-            {dbCategories.length} categories available
-          </p>
-        </div>
-
-        <CategoriesView categories={dbCategories} />
+      {/* ── MAIN GRID / DIRECTORY (Suspense Streamed) ── */}
+      <section
+        aria-labelledby="categories-heading"
+        className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8"
+      >
+        <Suspense fallback={<CategoriesGridSkeleton />}>
+          <CategoriesSection />
+        </Suspense>
       </section>
 
-      {/* ── COMPLIANCE NOTICE ── */}
-      <section className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 sm:pb-16 lg:px-8">
-        <div className="relative overflow-hidden rounded-3xl border border-amber-200/80 bg-linear-to-br from-amber-50 via-white to-amber-50/60 p-6 sm:p-8 lg:p-10">
-          <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-amber-200/30 blur-3xl" />
+      {/* ── COMPLIANCE & ACCREDITATION NOTICE ── */}
+      <section
+        aria-labelledby="compliance-heading"
+        className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 sm:pb-16 lg:px-8"
+      >
+        <div className="relative overflow-hidden rounded-3xl border border-amber-200/90 bg-linear-to-br from-amber-50 via-white to-amber-50/60 p-6 sm:p-8 lg:p-10 shadow-xs">
+          <div
+            className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-amber-200/30 blur-3xl"
+            aria-hidden="true"
+          />
 
           <div className="relative grid gap-8 lg:grid-cols-[1fr_320px] lg:items-center">
             <div>
-              <div className="inline-flex items-center gap-2 rounded-lg bg-amber-900 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-50">
+              <div className="inline-flex items-center gap-2 rounded-lg bg-amber-900 px-3 py-1 text-xs font-bold uppercase tracking-wider text-amber-50">
                 <ShieldAlert className="h-3.5 w-3.5" />
                 <span>Regulatory Safety & Trade Compliance</span>
               </div>
-              <h2 className="font-heading mt-3 text-xl font-bold text-navy-950 sm:text-2xl">
+              <h2
+                id="compliance-heading"
+                className="mt-3 font-heading text-xl font-bold text-navy-950 sm:text-2xl"
+              >
                 High-Risk Categories Require Verified Credentials
               </h2>
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-700">
                 Categories flagged with{" "}
-                <span className="font-bold text-amber-900">
+                <strong className="font-bold text-amber-950">
                   “Qualification Required”
-                </span>{" "}
-                involve high-voltage circuits, structural work, or gas systems.
-                Taskers must upload accredited certificates before bidding.
+                </strong>{" "}
+                involve high-voltage electrical circuits, structural loads, or
+                flammable gas systems. Taskers must upload accredited trade
+                certifications before placing quotes.
               </p>
-              <ul className="mt-4 grid gap-2 text-xs font-medium text-slate-700 sm:grid-cols-2">
+              <ul className="mt-4 grid gap-2 text-xs font-semibold text-slate-800 sm:grid-cols-2">
                 {[
-                  "Licensed electricians only",
-                  "Structural safety checks",
-                  "Verified trade certificates",
-                  "Insurance-backed jobs",
-                ].map((t) => (
-                  <li key={t} className="flex items-center gap-2">
+                  "Licensed electricians & solar installers",
+                  "Structural & load-bearing safety checks",
+                  "Certified plumbing & gas technicians",
+                  "Insurance & escrow-backed guarantees",
+                ].map((text) => (
+                  <li key={text} className="flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>{t}</span>
+                    <span>{text}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
             <div className="rounded-2xl bg-navy-950 p-6 text-white shadow-xl">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
-                <FileCheck className="h-5 w-5 text-gold" />
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10">
+                <FileCheck className="h-5 w-5 text-amber-400" />
               </div>
-              <p className="font-heading mt-3 text-base font-bold">
-                Are you a certified tasker?
+              <p className="mt-3 font-heading text-base font-bold">
+                Are you a certified artisan or tasker?
               </p>
               <p className="mt-1 text-xs leading-relaxed text-slate-300">
                 Get verified once and unlock premium high-risk jobs with higher
-                payouts.
+                Lagos market payouts.
               </p>
               <Link
-                href="/register?role=tasker"
-                className="mt-4 inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-navy-950 transition hover:bg-slate-100"
+                href="/become-a-tasker"
+                className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-navy-950 transition hover:bg-slate-100 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <span>Get Certified as a Tasker</span>
                 <ArrowRight className="h-4 w-4" />

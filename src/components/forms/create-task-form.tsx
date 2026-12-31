@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import * as React from "react";
@@ -60,7 +59,12 @@ interface FormFieldErrors {
   media?: string;
 }
 
-const NIGERIA_STATES = [
+type TimeOfDay = "anytime" | "morning" | "afternoon" | "evening";
+type DateType = "today" | "tomorrow" | "within_week" | "specific" | "flexible";
+type BudgetType = "fixed" | "range";
+type LocationType = "on_site" | "remote";
+
+const NIGERIA_STATES: readonly string[] = [
   "Lagos",
   "Abuja (FCT)",
   "Rivers",
@@ -79,7 +83,7 @@ const NIGERIA_STATES = [
   "Abia",
   "Plateau",
   "Other State",
-];
+] as const;
 
 const POPULAR_AREAS_BY_STATE: Record<string, string[]> = {
   Lagos: [
@@ -199,8 +203,7 @@ async function processImageFile(file: File): Promise<string> {
         const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.78);
         resolve(compressedDataUrl);
       };
-      img.onerror = () =>
-        reject(new Error("Failed to load image for processing"));
+      img.onerror = () => reject(new Error("Failed to load image for processing"));
     };
     reader.onerror = () => reject(new Error("Failed to read image file"));
   });
@@ -211,8 +214,8 @@ async function processVideoFile(file: File): Promise<string> {
     if (file.size > 15 * 1024 * 1024) {
       reject(
         new Error(
-          "Video exceeds maximum limit of 15MB. Please upload a shorter clip.",
-        ),
+          "Video exceeds maximum limit of 15MB. Please upload a shorter clip."
+        )
       );
       return;
     }
@@ -233,17 +236,27 @@ export function CreateTaskForm({
   const [success, setSuccess] = React.useState<string | null>(null);
   const [isProcessingMedia, setIsProcessingMedia] = React.useState(false);
 
+  // Field ID generators for WCAG label matching
+  const titleId = React.useId();
+  const categoryIdField = React.useId();
+  const descriptionId = React.useId();
+  const stateId = React.useId();
+  const lgaId = React.useId();
+  const customLgaId = React.useId();
+  const specificDateId = React.useId();
+  const budgetFixedId = React.useId();
+  const budgetMinId = React.useId();
+  const budgetMaxId = React.useId();
+
   // Form State
   const [title, setTitle] = React.useState(
-    () => getTemplateDefaults(initialTemplate).title,
+    () => getTemplateDefaults(initialTemplate).title
   );
   const [description, setDescription] = React.useState(
-    () => getTemplateDefaults(initialTemplate).description,
+    () => getTemplateDefaults(initialTemplate).description
   );
   const [categoryId, setCategoryId] = React.useState(categories[0]?.id || "");
-  const [locationType, setLocationType] = React.useState<"on_site" | "remote">(
-    "on_site",
-  );
+  const [locationType, setLocationType] = React.useState<LocationType>("on_site");
 
   // Location States: Safe LGA + State Only
   const [stateName, setStateName] = React.useState("Lagos");
@@ -251,22 +264,13 @@ export function CreateTaskForm({
   const [customLga, setCustomLga] = React.useState("");
 
   // Timeline / Date States
-  const todayStr = React.useMemo(
-    () => new Date().toISOString().split("T")[0],
-    [],
-  );
-  const [dateType, setDateType] = React.useState<
-    "today" | "tomorrow" | "within_week" | "specific" | "flexible"
-  >("today");
+  const todayStr = React.useMemo(() => new Date().toISOString().split("T")[0], []);
+  const [dateType, setDateType] = React.useState<DateType>("today");
   const [specificDate, setSpecificDate] = React.useState<string>(todayStr);
-  const [timeOfDay, setTimeOfDay] = React.useState<
-    "anytime" | "morning" | "afternoon" | "evening"
-  >("anytime");
+  const [timeOfDay, setTimeOfDay] = React.useState<TimeOfDay>("anytime");
 
   // Budget States (1:1 Whole Naira)
-  const [budgetType, setBudgetType] = React.useState<"fixed" | "range">(
-    "fixed",
-  );
+  const [budgetType, setBudgetType] = React.useState<BudgetType>("fixed");
   const [budget, setBudget] = React.useState<string>("10000");
   const [budgetMin, setBudgetMin] = React.useState<string>("8000");
   const [budgetMax, setBudgetMax] = React.useState<string>("15000");
@@ -330,7 +334,7 @@ export function CreateTaskForm({
             file,
             name: file.name,
           };
-        }),
+        })
       );
 
       setMediaItems((prev) => [...prev, ...processed].slice(0, 5));
@@ -350,7 +354,6 @@ export function CreateTaskForm({
     clearFieldError("media");
   };
 
-  // Computes the actual ISO date string depending on user selection
   const resolveComputedDueDate = (): {
     date: string | null;
     isUrgent: boolean;
@@ -376,7 +379,6 @@ export function CreateTaskForm({
     return { date: null, isUrgent: false };
   };
 
-  // Compulsory Form Validation
   const validateForm = (): boolean => {
     const errors: FormFieldErrors = {};
 
@@ -395,8 +397,7 @@ export function CreateTaskForm({
 
     if (locationType === "on_site") {
       if (!stateName || stateName.trim() === "") {
-        errors.state =
-          "Please select the state where this task will take place.";
+        errors.state = "Please select the state where this task will take place.";
       }
 
       const isCustomRequired =
@@ -466,14 +467,12 @@ export function CreateTaskForm({
       formData.append("lga", "Remote");
     }
 
-    // ── DATE & URGENCY RESOLUTION ──
     const { date, isUrgent } = resolveComputedDueDate();
     if (date) {
       formData.append("dueDate", date);
     }
     formData.append("isUrgent", isUrgent ? "true" : "false");
     formData.append("timeOfDay", timeOfDay);
-
     formData.append("budgetType", budgetType);
 
     if (budgetType === "fixed") {
@@ -503,17 +502,21 @@ export function CreateTaskForm({
 
         if (!result.success) {
           setError(
-            result.error || "Failed to post task. Please review your entries.",
+            result.error || "Failed to post task. Please review your entries."
           );
           window.scrollTo({ top: 0, behavior: "smooth" });
           return;
         }
 
         setSuccess("Task published successfully! Redirecting...");
+        const resultData = result as {
+          redirectTo?: string;
+          data?: { taskId?: string };
+        };
         const dest =
-          (result as any).redirectTo ||
-          (result.data?.taskId ? `/tasks/${result.data.taskId}` : "/tasks");
-        window.location.href = dest;
+          resultData.redirectTo ||
+          (resultData.data?.taskId ? `/tasks/${resultData.data.taskId}` : "/tasks");
+        window.location.assign(dest);
       } catch (err: unknown) {
         const message =
           err instanceof Error
@@ -529,12 +532,12 @@ export function CreateTaskForm({
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="w-full max-w-full min-w-0 rounded-3xl border border-slate-200/90 dark:border-navy-800 bg-white dark:bg-navy-900 p-4 sm:p-8 shadow-xs space-y-7"
+      className="w-full max-w-full min-w-0 rounded-3xl border border-slate-200 bg-white p-4 sm:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-7"
     >
       {/* ── BREADCRUMB NAVIGATION & BACK LINK ── */}
       <nav
         aria-label="Breadcrumb"
-        className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-navy-800"
+        className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800"
       >
         <ol className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
           <li>
@@ -542,11 +545,11 @@ export function CreateTaskForm({
               href="/dashboard"
               className="flex items-center gap-1 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
             >
-              <LayoutDashboard className="w-3.5 h-3.5" />
+              <LayoutDashboard className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Dashboard</span>
             </Link>
           </li>
-          <li>
+          <li aria-hidden="true">
             <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
           </li>
           <li>
@@ -557,7 +560,7 @@ export function CreateTaskForm({
               Tasks
             </Link>
           </li>
-          <li>
+          <li aria-hidden="true">
             <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
           </li>
           <li
@@ -570,20 +573,23 @@ export function CreateTaskForm({
 
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white px-3 py-1.5 rounded-xl border border-slate-200 dark:border-navy-700 hover:bg-slate-50 dark:hover:bg-navy-800 transition-colors cursor-pointer"
+          className="inline-flex min-h-11 items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
+          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
           <span className="hidden sm:inline">Back to Dashboard</span>
           <span className="sm:hidden">Back</span>
         </Link>
       </nav>
 
       {error && (
-        <div className="flex items-start gap-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 p-4 text-xs sm:text-sm text-rose-800 dark:text-rose-200 animate-in fade-in">
-          <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" />
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 p-4 text-xs sm:text-sm text-rose-800 dark:text-rose-200 animate-in fade-in"
+        >
+          <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" aria-hidden="true" />
           <div className="min-w-0">
             <strong className="font-bold block mb-0.5">
-              Please check your form:
+              Please review your entries:
             </strong>
             <span className="wrap-break-word">{error}</span>
           </div>
@@ -591,8 +597,11 @@ export function CreateTaskForm({
       )}
 
       {success && (
-        <div className="flex items-center gap-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 p-4 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 animate-in fade-in">
-          <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
+        <div
+          role="status"
+          className="flex items-center gap-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 p-4 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 animate-in fade-in"
+        >
+          <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" aria-hidden="true" />
           <span className="min-w-0 wrap-break-word font-semibold">
             {success}
           </span>
@@ -602,53 +611,68 @@ export function CreateTaskForm({
       {/* 1. Title & Category */}
       <div className="space-y-4 min-w-0">
         <div>
-          <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white mb-1.5">
-            What do you need done? <span className="text-rose-500">*</span>
+          <label
+            htmlFor={titleId}
+            className="block text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white mb-1.5"
+          >
+            What do you need done? <span className="text-rose-500" aria-hidden="true">*</span>
           </label>
           <input
+            id={titleId}
             type="text"
             required
             minLength={10}
             value={title}
+            aria-invalid={Boolean(fieldErrors.title)}
+            aria-describedby={fieldErrors.title ? `${titleId}-error` : `${titleId}-hint`}
             onChange={(e) => {
               setTitle(e.target.value);
               clearFieldError("title");
             }}
             placeholder="e.g. Repair split AC blowing warm air or Fix leaking kitchen pipe"
             className={cn(
-              "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-4 text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden focus:ring-2",
+              "w-full min-h-11 rounded-xl border bg-slate-50/70 dark:bg-slate-800 px-4 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white transition-colors focus-visible:outline-none focus-visible:ring-2",
               fieldErrors.title
-                ? "border-rose-500 focus:border-rose-500 focus:ring-rose-500/20 bg-rose-50/20"
-                : "border-slate-200 dark:border-navy-700 focus:border-emerald-500 focus:ring-emerald-500/20",
+                ? "border-rose-500 focus-visible:border-rose-500 focus-visible:ring-rose-500/20 bg-rose-50/20"
+                : "border-slate-200 dark:border-slate-700 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20"
             )}
           />
           {fieldErrors.title ? (
-            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <p
+              id={`${titleId}-error`}
+              className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400"
+            >
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{fieldErrors.title}</span>
             </p>
           ) : (
-            <p className="mt-1 text-[11px] text-slate-400">
+            <p id={`${titleId}-hint`} className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Be clear and specific (at least 10 characters)
             </p>
           )}
         </div>
 
         <div>
-          <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white mb-1.5">
-            Service Category <span className="text-rose-500">*</span>
+          <label
+            htmlFor={categoryIdField}
+            className="block text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white mb-1.5"
+          >
+            Service Category <span className="text-rose-500" aria-hidden="true">*</span>
           </label>
           <select
+            id={categoryIdField}
             value={categoryId}
+            aria-invalid={Boolean(fieldErrors.categoryId)}
+            aria-describedby={fieldErrors.categoryId ? `${categoryIdField}-error` : undefined}
             onChange={(e) => {
               setCategoryId(e.target.value);
               clearFieldError("categoryId");
             }}
             className={cn(
-              "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-4 text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+              "w-full min-h-11 rounded-xl border bg-slate-50/70 dark:bg-slate-800 px-4 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 cursor-pointer",
               fieldErrors.categoryId
-                ? "border-rose-500 bg-rose-50/20"
-                : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+                ? "border-rose-500 bg-rose-50/20 focus-visible:ring-rose-500/20"
+                : "border-slate-200 dark:border-slate-700 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20"
             )}
           >
             <option value="">-- Choose Category --</option>
@@ -659,8 +683,11 @@ export function CreateTaskForm({
             ))}
           </select>
           {fieldErrors.categoryId && (
-            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <p
+              id={`${categoryIdField}-error`}
+              className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400"
+            >
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{fieldErrors.categoryId}</span>
             </p>
           )}
@@ -669,37 +696,50 @@ export function CreateTaskForm({
 
       {/* 2. Detailed Description */}
       <div className="min-w-0">
-        <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white mb-1.5">
-          Provide Details <span className="text-rose-500">*</span>
+        <label
+          htmlFor={descriptionId}
+          className="block text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white mb-1.5"
+        >
+          Provide Details <span className="text-rose-500" aria-hidden="true">*</span>
         </label>
         <textarea
+          id={descriptionId}
           required
           rows={4}
           minLength={25}
           value={description}
+          aria-invalid={Boolean(fieldErrors.description)}
+          aria-describedby={
+            fieldErrors.description ? `${descriptionId}-error` : `${descriptionId}-counter`
+          }
           onChange={(e) => {
             setDescription(e.target.value);
             clearFieldError("description");
           }}
           placeholder="Describe the issue, dimensions, floor level, materials you have, or any specific requirements..."
           className={cn(
-            "w-full rounded-2xl border bg-slate-50/50 dark:bg-navy-800 p-4 text-sm font-medium text-navy-950 dark:text-white leading-relaxed transition-colors focus:outline-hidden",
+            "w-full rounded-2xl border bg-slate-50/70 dark:bg-slate-800 p-4 text-xs sm:text-sm font-medium text-slate-900 dark:text-white leading-relaxed transition-colors focus-visible:outline-none focus-visible:ring-2",
             fieldErrors.description
-              ? "border-rose-500 focus:border-rose-500 bg-rose-50/20"
-              : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+              ? "border-rose-500 focus-visible:border-rose-500 bg-rose-50/20 focus-visible:ring-rose-500/20"
+              : "border-slate-200 dark:border-slate-700 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20"
           )}
         />
         {fieldErrors.description ? (
-          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <p
+            id={`${descriptionId}-error`}
+            className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400"
+          >
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{fieldErrors.description}</span>
           </p>
         ) : (
-          <div className="flex justify-between items-center mt-1 text-[11px] text-slate-400">
-            <span>
-              Detailed descriptions receive faster and more accurate quotes.
-            </span>
-            <span>{description.length}/25 min characters</span>
+          <div
+            id={`${descriptionId}-counter`}
+            className="flex justify-between items-center mt-1 text-xs text-slate-500 dark:text-slate-400"
+            aria-live="polite"
+          >
+            <span>Detailed descriptions receive faster and more accurate quotes.</span>
+            <span>{description.length} / min 25 chars</span>
           </div>
         )}
       </div>
@@ -708,18 +748,18 @@ export function CreateTaskForm({
       <div className="space-y-3 min-w-0">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <div>
-            <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
               Add Photos or Short Video of Fault{" "}
-              <span className="text-slate-400 font-normal normal-case">
-                (Recommended)
+              <span className="text-slate-500 dark:text-slate-400 font-normal lowercase">
+                (recommended)
               </span>
             </label>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Tasks with photos receive 3x more quotes from verified taskers.
             </p>
           </div>
-          <span className="text-[11px] font-bold text-slate-400 shrink-0">
-            {mediaItems.length}/5 uploaded
+          <span className="text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">
+            {mediaItems.length} / 5 uploaded
           </span>
         </div>
 
@@ -741,9 +781,9 @@ export function CreateTaskForm({
             className="min-h-11 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-emerald-500/60 bg-emerald-50/50 dark:bg-emerald-950/20 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/60 transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
           >
             {isProcessingMedia ? (
-              <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+              <Loader2 className="w-4 h-4 animate-spin text-emerald-600" aria-hidden="true" />
             ) : (
-              <Camera className="w-4 h-4 text-emerald-600" />
+              <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             )}
             <span>
               {isProcessingMedia ? "Processing..." : "Take Photo / Add Image"}
@@ -754,16 +794,16 @@ export function CreateTaskForm({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={mediaItems.length >= 5 || isProcessingMedia}
-            className="min-h-11 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-navy-700 bg-slate-50 dark:bg-navy-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
+            className="min-h-11 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
           >
-            <Video className="w-4 h-4 text-slate-500" />
+            <Video className="w-4 h-4 text-slate-500" aria-hidden="true" />
             <span>Record Video Clip (max 15MB)</span>
           </button>
         </div>
 
         {fieldErrors.media && (
           <p className="flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{fieldErrors.media}</span>
           </p>
         )}
@@ -773,7 +813,7 @@ export function CreateTaskForm({
             {mediaItems.map((media, idx) => (
               <div
                 key={media.id}
-                className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-navy-700 aspect-square bg-slate-100 dark:bg-navy-800 shadow-xs"
+                className="relative group rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-square bg-slate-100 dark:bg-slate-800 shadow-xs"
               >
                 {media.type === "image" ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -783,12 +823,12 @@ export function CreateTaskForm({
                     className="w-full h-full object-cover transition-transform group-hover:scale-105"
                   />
                 ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center bg-navy-950 text-white p-2 text-center">
+                  <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 text-white p-2 text-center">
                     <div className="h-8 w-8 rounded-full bg-emerald-600 flex items-center justify-center mb-1">
-                      <Play className="w-4 h-4 fill-white text-white ml-0.5" />
+                      <Play className="w-4 h-4 fill-white text-white ml-0.5" aria-hidden="true" />
                     </div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                      Video Attached
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+                      Video Clip
                     </span>
                   </div>
                 )}
@@ -796,10 +836,10 @@ export function CreateTaskForm({
                 <button
                   type="button"
                   onClick={() => handleRemoveMedia(idx)}
-                  className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-navy-950/80 hover:bg-rose-600 text-white flex items-center justify-center transition-colors shadow-sm cursor-pointer"
-                  aria-label="Remove item"
+                  className="min-h-11 min-w-11 absolute top-1 right-1 rounded-full bg-slate-950/80 hover:bg-rose-600 text-white flex items-center justify-center transition-colors shadow-sm cursor-pointer"
+                  aria-label={`Remove media attachment ${idx + 1}`}
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             ))}
@@ -807,64 +847,79 @@ export function CreateTaskForm({
         )}
       </div>
 
-      {/* 4. Compulsory Safe Location (LGA + State Only) */}
-      <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-navy-800 min-w-0">
-        <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white">
-          Where will this task take place?{" "}
-          <span className="text-rose-500">*</span>
-        </label>
-        <div className="grid grid-cols-2 gap-3">
+      {/* 4. Safe Location (LGA + State Only) */}
+      <fieldset className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800 min-w-0">
+        <legend className="block text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white mb-2">
+          Where will this task take place? <span className="text-rose-500" aria-hidden="true">*</span>
+        </legend>
+
+        <div
+          role="radiogroup"
+          aria-label="Location format"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+        >
           <button
             type="button"
+            role="radio"
+            aria-checked={locationType === "on_site"}
             onClick={() => {
               setLocationType("on_site");
               clearFieldError("state");
               clearFieldError("lga");
             }}
             className={cn(
-              "min-h-11 flex items-center justify-center gap-2 rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-bold transition-all cursor-pointer",
+              "min-h-11 flex items-center justify-center gap-2 rounded-xl border py-2.5 px-4 text-xs sm:text-sm font-bold transition-all cursor-pointer",
               locationType === "on_site"
-                ? "border-emerald-600 bg-emerald-50/80 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
-                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
+                ? "border-emerald-600 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
             )}
           >
-            <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span className="truncate">In-Person (On-Site)</span>
+            <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+            <span>In-Person (On-Site)</span>
           </button>
+
           <button
             type="button"
+            role="radio"
+            aria-checked={locationType === "remote"}
             onClick={() => {
               setLocationType("remote");
               clearFieldError("state");
               clearFieldError("lga");
             }}
             className={cn(
-              "min-h-11 flex items-center justify-center gap-2 rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-bold transition-all cursor-pointer",
+              "min-h-11 flex items-center justify-center gap-2 rounded-xl border py-2.5 px-4 text-xs sm:text-sm font-bold transition-all cursor-pointer",
               locationType === "remote"
-                ? "border-emerald-600 bg-emerald-50/80 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
-                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
+                ? "border-emerald-600 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
             )}
           >
-            <Briefcase className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span className="truncate">Online / Remote</span>
+            <Briefcase className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+            <span>Online / Remote</span>
           </button>
         </div>
 
         {locationType === "on_site" && (
-          <div className="space-y-4 pt-1">
+          <div className="space-y-4 pt-2">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
-                  State <span className="text-rose-500">*</span>
+                <label
+                  htmlFor={stateId}
+                  className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5"
+                >
+                  State <span className="text-rose-500" aria-hidden="true">*</span>
                 </label>
                 <select
+                  id={stateId}
                   value={stateName}
+                  aria-invalid={Boolean(fieldErrors.state)}
+                  aria-describedby={fieldErrors.state ? `${stateId}-error` : undefined}
                   onChange={(e) => handleStateChange(e.target.value)}
                   className={cn(
-                    "w-full h-11 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                    "w-full min-h-11 rounded-xl border bg-slate-50/70 dark:bg-slate-800 px-3.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 cursor-pointer",
                     fieldErrors.state
-                      ? "border-rose-500 bg-rose-50/20"
-                      : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+                      ? "border-rose-500 bg-rose-50/20 focus-visible:ring-rose-500/20"
+                      : "border-slate-200 dark:border-slate-700 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20"
                   )}
                 >
                   <option value="">-- Select State --</option>
@@ -875,30 +930,39 @@ export function CreateTaskForm({
                   ))}
                 </select>
                 {fieldErrors.state && (
-                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-rose-600">
-                    <AlertCircle className="w-3 h-3 shrink-0" />
+                  <p
+                    id={`${stateId}-error`}
+                    className="mt-1 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>{fieldErrors.state}</span>
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
-                  City / LGA / Area <span className="text-rose-500">*</span>
+                <label
+                  htmlFor={lgaId}
+                  className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5"
+                >
+                  City / LGA / Area <span className="text-rose-500" aria-hidden="true">*</span>
                 </label>
                 {availableAreas.length > 0 ? (
                   <div className="space-y-2">
                     <select
+                      id={lgaId}
                       value={lga}
+                      aria-invalid={Boolean(fieldErrors.lga)}
+                      aria-describedby={fieldErrors.lga ? `${lgaId}-error` : undefined}
                       onChange={(e) => {
                         setLga(e.target.value);
                         clearFieldError("lga");
                       }}
                       className={cn(
-                        "w-full h-11 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                        "w-full min-h-11 rounded-xl border bg-slate-50/70 dark:bg-slate-800 px-3.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 cursor-pointer",
                         fieldErrors.lga
-                          ? "border-rose-500 bg-rose-50/20"
-                          : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+                          ? "border-rose-500 bg-rose-50/20 focus-visible:ring-rose-500/20"
+                          : "border-slate-200 dark:border-slate-700 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20"
                       )}
                     >
                       {availableAreas.map((area) => (
@@ -910,6 +974,7 @@ export function CreateTaskForm({
 
                     {lga.startsWith("Other") && (
                       <input
+                        id={customLgaId}
                         type="text"
                         value={customLga}
                         onChange={(e) => {
@@ -918,16 +983,17 @@ export function CreateTaskForm({
                         }}
                         placeholder="Type your specific town, neighborhood or LGA"
                         className={cn(
-                          "w-full h-11 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                          "w-full min-h-11 rounded-xl border bg-slate-50/70 dark:bg-slate-800 px-3.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white transition-colors focus-visible:outline-none focus-visible:ring-2",
                           fieldErrors.lga
-                            ? "border-rose-500 bg-rose-50/20"
-                            : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+                            ? "border-rose-500 bg-rose-50/20 focus-visible:ring-rose-500/20"
+                            : "border-slate-200 dark:border-slate-700 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20"
                         )}
                       />
                     )}
                   </div>
                 ) : (
                   <input
+                    id={customLgaId}
                     type="text"
                     value={customLga}
                     onChange={(e) => {
@@ -936,70 +1002,77 @@ export function CreateTaskForm({
                     }}
                     placeholder="e.g. Area, Town, or LGA"
                     className={cn(
-                      "w-full h-11 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                      "w-full min-h-11 rounded-xl border bg-slate-50/70 dark:bg-slate-800 px-3.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white transition-colors focus-visible:outline-none focus-visible:ring-2",
                       fieldErrors.lga
-                        ? "border-rose-500 bg-rose-50/20"
-                        : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+                        ? "border-rose-500 bg-rose-50/20 focus-visible:ring-rose-500/20"
+                        : "border-slate-200 dark:border-slate-700 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20"
                     )}
                   />
                 )}
                 {fieldErrors.lga && (
-                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-rose-600">
-                    <AlertCircle className="w-3 h-3 shrink-0" />
+                  <p
+                    id={`${lgaId}-error`}
+                    className="mt-1 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>{fieldErrors.lga}</span>
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs">
-              <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-600" />
+            <div className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200 text-xs">
+              <ShieldCheck className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <span>
-                <strong>Privacy Guaranteed:</strong> For user safety, only your
-                general area (
+                <strong>Privacy Guaranteed:</strong> Only your general area (
                 <strong>
                   {lga.startsWith("Other") && customLga ? customLga : lga},{" "}
                   {stateName}
                 </strong>
-                ) is displayed to taskers. Street addresses are never made
-                public.
+                ) is displayed to taskers. Street addresses are never made public.
               </span>
             </div>
           </div>
         )}
-      </div>
+      </fieldset>
 
-      {/* 5. ── TIMELINE & WHEN DO YOU NEED THIS DONE? ── */}
-      <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-navy-800 min-w-0">
+      {/* 5. ── TIMELINE & SCHEDULE ── */}
+      <fieldset className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800 min-w-0">
         <div>
-          <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white mb-1">
-            When do you need this done? <span className="text-rose-500">*</span>
-          </label>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          <legend className="block text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white mb-1">
+            When do you need this done? <span className="text-rose-500" aria-hidden="true">*</span>
+          </legend>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Helps taskers know if this is an urgent emergency or routine work.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div
+          role="radiogroup"
+          aria-label="Due date timeline"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+        >
           {/* Today (Urgent) */}
           <button
             type="button"
+            role="radio"
+            aria-checked={dateType === "today"}
             onClick={() => {
               setDateType("today");
               clearFieldError("dueDate");
             }}
             className={cn(
-              "flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer gap-1",
+              "min-h-11 flex flex-col items-center justify-center p-3 rounded-2xl border text-xs font-bold transition-all text-center cursor-pointer gap-0.5",
               dateType === "today"
                 ? "border-rose-500 bg-rose-50/90 text-rose-950 dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-500 shadow-xs"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
             )}
           >
             <div className="flex items-center gap-1 text-rose-600 dark:text-rose-400">
-              <Zap className="w-4 h-4 fill-rose-500 text-rose-500" />
+              <Zap className="w-4 h-4 fill-rose-500 text-rose-500" aria-hidden="true" />
               <span>Today (Urgent)</span>
             </div>
-            <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
               ASAP / Emergency
             </span>
           </button>
@@ -1007,22 +1080,24 @@ export function CreateTaskForm({
           {/* Tomorrow */}
           <button
             type="button"
+            role="radio"
+            aria-checked={dateType === "tomorrow"}
             onClick={() => {
               setDateType("tomorrow");
               clearFieldError("dueDate");
             }}
             className={cn(
-              "flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer gap-1",
+              "min-h-11 flex flex-col items-center justify-center p-3 rounded-2xl border text-xs font-bold transition-all text-center cursor-pointer gap-0.5",
               dateType === "tomorrow"
-                ? "border-emerald-600 bg-emerald-50/90 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
+                ? "border-emerald-600 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
             )}
           >
             <div className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
-              <Clock className="w-4 h-4" />
+              <Clock className="w-4 h-4" aria-hidden="true" />
               <span>Tomorrow</span>
             </div>
-            <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
               Next 24-48 hrs
             </span>
           </button>
@@ -1030,22 +1105,24 @@ export function CreateTaskForm({
           {/* Within a Week */}
           <button
             type="button"
+            role="radio"
+            aria-checked={dateType === "within_week"}
             onClick={() => {
               setDateType("within_week");
               clearFieldError("dueDate");
             }}
             className={cn(
-              "flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer gap-1",
+              "min-h-11 flex flex-col items-center justify-center p-3 rounded-2xl border text-xs font-bold transition-all text-center cursor-pointer gap-0.5",
               dateType === "within_week"
-                ? "border-emerald-600 bg-emerald-50/90 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
+                ? "border-emerald-600 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
             )}
           >
             <div className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
-              <Calendar className="w-4 h-4" />
-              <span>In Next 7 Days</span>
+              <Calendar className="w-4 h-4" aria-hidden="true" />
+              <span>In 7 Days</span>
             </div>
-            <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
               Within a week
             </span>
           </button>
@@ -1053,46 +1130,56 @@ export function CreateTaskForm({
           {/* Specific Date */}
           <button
             type="button"
+            role="radio"
+            aria-checked={dateType === "specific"}
             onClick={() => {
               setDateType("specific");
               clearFieldError("dueDate");
             }}
             className={cn(
-              "flex flex-col items-center justify-center p-3 rounded-xl border text-xs font-bold transition-all text-center cursor-pointer gap-1",
+              "min-h-11 flex flex-col items-center justify-center p-3 rounded-2xl border text-xs font-bold transition-all text-center cursor-pointer gap-0.5",
               dateType === "specific"
-                ? "border-emerald-600 bg-emerald-50/90 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-300",
+                ? "border-emerald-600 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
             )}
           >
             <div className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
-              <Calendar className="w-4 h-4" />
-              <span>Choose Date</span>
+              <Calendar className="w-4 h-4" aria-hidden="true" />
+              <span>Pick Date</span>
             </div>
-            <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
-              Pick calendar date
+            <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+              Calendar choice
             </span>
           </button>
         </div>
 
-        {/* Specific Date Picker View */}
         {dateType === "specific" && (
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-navy-800/80 border border-slate-200 dark:border-navy-700 animate-in fade-in space-y-2">
-            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-              Select Deadline Date <span className="text-rose-500">*</span>
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 animate-in fade-in space-y-2">
+            <label
+              htmlFor={specificDateId}
+              className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider"
+            >
+              Select Deadline Date <span className="text-rose-500" aria-hidden="true">*</span>
             </label>
             <input
+              id={specificDateId}
               type="date"
               min={todayStr}
               value={specificDate}
+              aria-invalid={Boolean(fieldErrors.dueDate)}
+              aria-describedby={fieldErrors.dueDate ? `${specificDateId}-error` : undefined}
               onChange={(e) => {
                 setSpecificDate(e.target.value);
                 clearFieldError("dueDate");
               }}
-              className="w-full h-11 rounded-xl border border-slate-200 dark:border-navy-700 bg-white dark:bg-navy-900 px-3 text-xs sm:text-sm font-semibold text-navy-950 dark:text-white focus:border-emerald-500 focus:outline-hidden"
+              className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             />
             {fieldErrors.dueDate && (
-              <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-rose-600">
-                <AlertCircle className="w-3 h-3 shrink-0" />
+              <p
+                id={`${specificDateId}-error`}
+                className="mt-1 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400"
+              >
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{fieldErrors.dueDate}</span>
               </p>
             )}
@@ -1100,20 +1187,24 @@ export function CreateTaskForm({
         )}
 
         {/* Optional Time-of-Day Preference */}
-        <div className="space-y-1.5 pt-1">
-          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
+        <div className="space-y-2 pt-1">
+          <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
             Preferred Time of Arrival
           </label>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div
+            role="radiogroup"
+            aria-label="Time of arrival preference"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+          >
             {[
-              { id: "anytime", label: "Anytime", icon: Clock },
-              { id: "morning", label: "Morning (8am - 12pm)", icon: Sun },
+              { id: "anytime" as const, label: "Anytime", icon: Clock },
+              { id: "morning" as const, label: "Morning (8am - 12pm)", icon: Sun },
               {
-                id: "afternoon",
+                id: "afternoon" as const,
                 label: "Afternoon (12pm - 5pm)",
                 icon: Sunset,
               },
-              { id: "evening", label: "Evening (5pm - 8pm)", icon: Moon },
+              { id: "evening" as const, label: "Evening (5pm - 8pm)", icon: Moon },
             ].map((t) => {
               const Icon = t.icon;
               const isSelected = timeOfDay === t.id;
@@ -1121,32 +1212,39 @@ export function CreateTaskForm({
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setTimeOfDay(t.id as any)}
+                  role="radio"
+                  aria-checked={isSelected}
+                  onClick={() => setTimeOfDay(t.id)}
                   className={cn(
-                    "flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer",
+                    "min-h-11 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer",
                     isSelected
-                      ? "border-emerald-600 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-500 shadow-2xs"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-800 dark:text-slate-400",
+                      ? "border-emerald-600 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-500 shadow-xs"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
                   )}
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span className="truncate">{t.label}</span>
                 </button>
               );
             })}
           </div>
         </div>
-      </div>
+      </fieldset>
 
       {/* 6. Budget */}
-      <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-navy-800 min-w-0">
+      <fieldset className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800 min-w-0">
         <div className="flex items-center justify-between gap-2">
-          <label className="block text-xs font-black uppercase tracking-wider text-navy-950 dark:text-white truncate">
-            Estimated Budget (₦ Naira) <span className="text-rose-500">*</span>
-          </label>
-          <div className="inline-flex rounded-lg bg-slate-100 dark:bg-navy-800 p-0.5 text-[11px] font-bold shrink-0">
+          <legend className="block text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white truncate">
+            Estimated Budget (₦ Naira) <span className="text-rose-500" aria-hidden="true">*</span>
+          </legend>
+          <div
+            role="group"
+            aria-label="Budget specification format"
+            className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold shrink-0"
+          >
             <button
               type="button"
+              aria-pressed={budgetType === "fixed"}
               onClick={() => {
                 setBudgetType("fixed");
                 clearFieldError("budget");
@@ -1154,16 +1252,17 @@ export function CreateTaskForm({
                 clearFieldError("budgetMax");
               }}
               className={cn(
-                "rounded-md px-2.5 py-1 transition-colors cursor-pointer",
+                "min-h-9 rounded-lg px-3 py-1.5 transition-colors cursor-pointer",
                 budgetType === "fixed"
-                  ? "bg-white text-navy-950 shadow-xs dark:bg-navy-700 dark:text-white"
-                  : "text-slate-500",
+                  ? "bg-white text-slate-950 shadow-xs dark:bg-slate-700 dark:text-white"
+                  : "text-slate-500 dark:text-slate-400"
               )}
             >
               Fixed Price
             </button>
             <button
               type="button"
+              aria-pressed={budgetType === "range"}
               onClick={() => {
                 setBudgetType("range");
                 clearFieldError("budget");
@@ -1171,10 +1270,10 @@ export function CreateTaskForm({
                 clearFieldError("budgetMax");
               }}
               className={cn(
-                "rounded-md px-2.5 py-1 transition-colors cursor-pointer",
+                "min-h-9 rounded-lg px-3 py-1.5 transition-colors cursor-pointer",
                 budgetType === "range"
-                  ? "bg-white text-navy-950 shadow-xs dark:bg-navy-700 dark:text-white"
-                  : "text-slate-500",
+                  ? "bg-white text-slate-950 shadow-xs dark:bg-slate-700 dark:text-white"
+                  : "text-slate-500 dark:text-slate-400"
               )}
             >
               Budget Range
@@ -1185,13 +1284,19 @@ export function CreateTaskForm({
         {budgetType === "fixed" ? (
           <div>
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-base font-black text-slate-400">
+              <span
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400"
+                aria-hidden="true"
+              >
                 ₦
               </span>
               <input
+                id={budgetFixedId}
                 type="text"
                 inputMode="numeric"
                 value={budget}
+                aria-invalid={Boolean(fieldErrors.budget)}
+                aria-describedby={fieldErrors.budget ? `${budgetFixedId}-error` : `${budgetFixedId}-hint`}
                 onChange={(e) => {
                   const val = e.target.value.replace(/[^0-9]/g, "");
                   setBudget(val);
@@ -1199,35 +1304,43 @@ export function CreateTaskForm({
                 }}
                 placeholder="50,000"
                 className={cn(
-                  "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 pl-9 pr-4 text-sm font-bold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                  "w-full min-h-11 rounded-xl border bg-slate-50/70 dark:bg-slate-800 pl-9 pr-4 text-xs sm:text-sm font-bold text-slate-900 dark:text-white transition-colors focus-visible:outline-none focus-visible:ring-2",
                   fieldErrors.budget
-                    ? "border-rose-500 bg-rose-50/20"
-                    : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+                    ? "border-rose-500 bg-rose-50/20 focus-visible:ring-rose-500/20"
+                    : "border-slate-200 dark:border-slate-700 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20"
                 )}
               />
             </div>
             {fieldErrors.budget ? (
-              <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <p
+                id={`${budgetFixedId}-error`}
+                className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400"
+              >
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{fieldErrors.budget}</span>
               </p>
             ) : (
-              <p className="mt-1 text-[11px] text-slate-400">
-                taskers can counter-offer with their quotes
+              <p id={`${budgetFixedId}-hint`} className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Taskers can submit quote proposals around or below this amount
               </p>
             )}
           </div>
         ) : (
           <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <span className="block text-[11px] font-bold text-slate-500 mb-1">
+                <label
+                  htmlFor={budgetMinId}
+                  className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1"
+                >
                   Minimum (₦)
-                </span>
+                </label>
                 <input
+                  id={budgetMinId}
                   type="text"
                   inputMode="numeric"
                   value={budgetMin}
+                  aria-invalid={Boolean(fieldErrors.budgetMin)}
                   onChange={(e) => {
                     const val = e.target.value.replace(/[^0-9]/g, "");
                     setBudgetMin(val);
@@ -1236,21 +1349,26 @@ export function CreateTaskForm({
                   }}
                   placeholder="20,000"
                   className={cn(
-                    "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-sm font-bold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                    "w-full min-h-11 rounded-xl border bg-slate-50/70 dark:bg-slate-800 px-4 text-xs sm:text-sm font-bold text-slate-900 dark:text-white transition-colors focus-visible:outline-none focus-visible:ring-2",
                     fieldErrors.budgetMin
-                      ? "border-rose-500 bg-rose-50/20"
-                      : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+                      ? "border-rose-500 bg-rose-50/20 focus-visible:ring-rose-500/20"
+                      : "border-slate-200 dark:border-slate-700 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20"
                   )}
                 />
               </div>
               <div>
-                <span className="block text-[11px] font-bold text-slate-500 mb-1">
+                <label
+                  htmlFor={budgetMaxId}
+                  className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1"
+                >
                   Maximum (₦)
-                </span>
+                </label>
                 <input
+                  id={budgetMaxId}
                   type="text"
                   inputMode="numeric"
                   value={budgetMax}
+                  aria-invalid={Boolean(fieldErrors.budgetMax)}
                   onChange={(e) => {
                     const val = e.target.value.replace(/[^0-9]/g, "");
                     setBudgetMax(val);
@@ -1259,31 +1377,30 @@ export function CreateTaskForm({
                   }}
                   placeholder="50,000"
                   className={cn(
-                    "w-full h-12 rounded-xl border bg-slate-50/50 dark:bg-navy-800 px-3 text-sm font-bold text-navy-950 dark:text-white transition-colors focus:outline-hidden",
+                    "w-full min-h-11 rounded-xl border bg-slate-50/70 dark:bg-slate-800 px-4 text-xs sm:text-sm font-bold text-slate-900 dark:text-white transition-colors focus-visible:outline-none focus-visible:ring-2",
                     fieldErrors.budgetMax
-                      ? "border-rose-500 bg-rose-50/20"
-                      : "border-slate-200 dark:border-navy-700 focus:border-emerald-500",
+                      ? "border-rose-500 bg-rose-50/20 focus-visible:ring-rose-500/20"
+                      : "border-slate-200 dark:border-slate-700 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20"
                   )}
                 />
               </div>
             </div>
             {(fieldErrors.budgetMin || fieldErrors.budgetMax) && (
               <p className="flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{fieldErrors.budgetMin || fieldErrors.budgetMax}</span>
               </p>
             )}
           </div>
         )}
-      </div>
+      </fieldset>
 
       {/* Escrow Guarantee Banner */}
-      <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 dark:bg-emerald-950/30 p-4 flex items-center gap-3 min-w-0">
-        <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
-        <p className="text-xs text-emerald-950 dark:text-emerald-200 font-medium min-w-0">
-          <strong className="font-bold">100% Platform Protected:</strong> Money
-          is held in Escrow. Your payment is released only after you inspect and
-          sign off on the work.
+      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/30 p-4 flex items-center gap-3 min-w-0">
+        <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+        <p className="text-xs text-emerald-950 dark:text-emerald-200 font-medium min-w-0 leading-relaxed">
+          <strong className="font-bold">100% Escrow Protected:</strong> Money
+          remains locked in escrow until you inspect and approve the completed job.
         </p>
       </div>
 
@@ -1291,17 +1408,18 @@ export function CreateTaskForm({
       <button
         type="submit"
         disabled={isPending || isProcessingMedia}
-        className="w-full min-h-12 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-400/80 py-3.5 px-4 text-sm font-black uppercase tracking-wider text-white shadow-md shadow-emerald-600/20 active:scale-[0.99] transition-all cursor-pointer"
+        aria-busy={isPending}
+        className="w-full min-h-12 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 py-3.5 px-6 text-xs sm:text-sm font-bold uppercase tracking-wider text-white shadow-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 cursor-pointer"
       >
         {isPending ? (
           <>
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
             <span>Publishing Task...</span>
           </>
         ) : (
           <>
             <span>Post Task for Free</span>
-            <ArrowRight className="w-4 h-4" />
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </>
         )}
       </button>

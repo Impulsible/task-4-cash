@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Play,
   Maximize2,
@@ -48,17 +48,17 @@ export function TaskMediaGallery({ mediaUrls }: TaskMediaGalleryProps) {
 
   const handlePrev = useCallback(() => {
     setSelectedIndex((prev) =>
-      prev !== null && prev > 0 ? prev - 1 : mediaList.length - 1,
+      prev !== null && prev > 0 ? prev - 1 : mediaList.length - 1
     );
   }, [mediaList.length]);
 
   const handleNext = useCallback(() => {
     setSelectedIndex((prev) =>
-      prev !== null && prev < mediaList.length - 1 ? prev + 1 : 0,
+      prev !== null && prev < mediaList.length - 1 ? prev + 1 : 0
     );
   }, [mediaList.length]);
 
-  // Handle keyboard events (ESC to close, Left/Right arrows to cycle)
+  // Keyboard navigation listener (ESC to close, ArrowLeft / ArrowRight to cycle)
   useEffect(() => {
     if (selectedIndex === null) return;
 
@@ -85,19 +85,20 @@ export function TaskMediaGallery({ mediaUrls }: TaskMediaGalleryProps) {
   const activeMedia = selectedIndex !== null ? mediaList[selectedIndex] : null;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
+      {/* Header Bar */}
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
           Task Media ({mediaList.length})
         </span>
-        <span className="text-[10px] font-medium text-slate-400">
-          Click any media to expand
+        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          Click any thumbnail to expand
         </span>
       </div>
 
       {/* Grid Thumbnail Strip */}
       <div
-        className={`grid gap-2 ${
+        className={`grid gap-2.5 ${
           mediaList.length === 1
             ? "grid-cols-1"
             : mediaList.length === 2
@@ -114,7 +115,8 @@ export function TaskMediaGallery({ mediaUrls }: TaskMediaGalleryProps) {
               key={item.url + idx}
               type="button"
               onClick={() => setSelectedIndex(idx)}
-              className="group relative aspect-video w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-900 shadow-2xs transition-all hover:border-emerald-500 hover:shadow-md dark:border-navy-700 cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+              className="group relative aspect-video w-full min-h-11 overflow-hidden rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-900 shadow-2xs transition-all hover:border-emerald-500 hover:shadow-md cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 dark:focus:ring-offset-navy-900"
+              aria-label={`Open attachment ${idx + 1}`}
             >
               {item.isVideo ? (
                 <div className="flex h-full w-full items-center justify-center bg-slate-950">
@@ -122,10 +124,12 @@ export function TaskMediaGallery({ mediaUrls }: TaskMediaGalleryProps) {
                     src={item.url}
                     className="h-full w-full object-cover opacity-75"
                     preload="metadata"
+                    playsInline
+                    muted
                   />
                   <div className="absolute inset-0 flex items-center justify-center bg-black/40 transition-colors group-hover:bg-black/20">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600/90 text-white shadow-sm">
-                      <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-white shadow-sm">
+                      <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
                     </div>
                   </div>
                 </div>
@@ -140,8 +144,8 @@ export function TaskMediaGallery({ mediaUrls }: TaskMediaGalleryProps) {
               )}
 
               {/* Hover Zoom Icon */}
-              <div className="absolute top-1.5 right-1.5 rounded-md bg-black/60 p-1 text-white opacity-0 backdrop-blur-xs transition-opacity group-hover:opacity-100">
-                <Maximize2 className="h-3 w-3" />
+              <div className="absolute top-2 right-2 rounded-lg bg-black/60 p-1.5 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
               </div>
 
               {/* Overflow Badge if > 4 items */}
@@ -160,6 +164,7 @@ export function TaskMediaGallery({ mediaUrls }: TaskMediaGalleryProps) {
         <div
           role="dialog"
           aria-modal="true"
+          aria-label="Media Preview Dialog"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-3 sm:p-6 backdrop-blur-md animate-in fade-in duration-200"
           onClick={handleClose}
         >
@@ -170,11 +175,11 @@ export function TaskMediaGallery({ mediaUrls }: TaskMediaGalleryProps) {
             {/* Top Toolbar */}
             <div className="mb-3 flex w-full items-center justify-between text-white">
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5 text-xs font-semibold backdrop-blur-xs">
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold backdrop-blur-sm">
                   {activeMedia.isVideo ? (
-                    <Film className="h-3.5 w-3.5 text-emerald-400" />
+                    <Film className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
                   ) : (
-                    <ImageIcon className="h-3.5 w-3.5 text-emerald-400" />
+                    <ImageIcon className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
                   )}
                   <span>
                     Attachment {selectedIndex + 1} of {mediaList.length}
@@ -185,9 +190,9 @@ export function TaskMediaGallery({ mediaUrls }: TaskMediaGalleryProps) {
                   href={activeMedia.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5 text-xs font-medium text-slate-300 hover:bg-white/20 hover:text-white cursor-pointer transition-colors"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/20 hover:text-white cursor-pointer transition-colors focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                 >
-                  <ExternalLink className="h-3 w-3" />
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Open Original</span>
                 </a>
               </div>
@@ -195,50 +200,50 @@ export function TaskMediaGallery({ mediaUrls }: TaskMediaGalleryProps) {
               <button
                 type="button"
                 onClick={handleClose}
-                className="rounded-full bg-white/10 p-1.5 text-white hover:bg-white/25 cursor-pointer transition-colors focus:outline-hidden"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/25 cursor-pointer transition-colors focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                 aria-label="Close Preview"
               >
-                <X className="h-5 w-5" />
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
             {/* Media Display Area */}
-            <div className="relative flex max-h-[75vh] w-full items-center justify-center overflow-hidden rounded-xl bg-black/60">
+            <div className="relative flex max-h-[75vh] w-full items-center justify-center overflow-hidden rounded-2xl bg-black/60">
               {activeMedia.isVideo ? (
                 <video
                   src={activeMedia.url}
                   controls
                   autoPlay
                   playsInline
-                  className="max-h-[75vh] max-w-full rounded-xl object-contain shadow-2xl"
+                  className="max-h-[75vh] max-w-full rounded-2xl object-contain shadow-2xl"
                 />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={activeMedia.url}
                   alt={`Task attachment expanded ${selectedIndex + 1}`}
-                  className="max-h-[75vh] max-w-full rounded-xl object-contain shadow-2xl select-none"
+                  className="max-h-[75vh] max-w-full rounded-2xl object-contain shadow-2xl select-none"
                 />
               )}
 
-              {/* Prev / Next Chevrons */}
+              {/* Prev / Next Chevrons (44px min touch target) */}
               {mediaList.length > 1 && (
                 <>
                   <button
                     type="button"
                     onClick={handlePrev}
-                    className="absolute left-3 rounded-full bg-black/60 p-2 text-white hover:bg-black/80 hover:text-emerald-400 backdrop-blur-xs transition-colors cursor-pointer"
+                    className="absolute left-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 hover:text-emerald-400 backdrop-blur-sm transition-colors cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                     aria-label="Previous Media"
                   >
-                    <ChevronLeft className="h-6 w-6" />
+                    <ChevronLeft className="h-6 w-6" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={handleNext}
-                    className="absolute right-3 rounded-full bg-black/60 p-2 text-white hover:bg-black/80 hover:text-emerald-400 backdrop-blur-xs transition-colors cursor-pointer"
+                    className="absolute right-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 hover:text-emerald-400 backdrop-blur-sm transition-colors cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                     aria-label="Next Media"
                   >
-                    <ChevronRight className="h-6 w-6" />
+                    <ChevronRight className="h-6 w-6" aria-hidden="true" />
                   </button>
                 </>
               )}
@@ -246,27 +251,28 @@ export function TaskMediaGallery({ mediaUrls }: TaskMediaGalleryProps) {
 
             {/* Bottom Thumbnail Strip */}
             {mediaList.length > 1 && (
-              <div className="mt-3 flex max-w-full items-center gap-2 overflow-x-auto py-1 px-2">
+              <div className="mt-3.5 flex max-w-full items-center gap-2 overflow-x-auto py-1 px-2 scrollbar-none">
                 {mediaList.map((item, idx) => (
                   <button
                     key={item.url + idx}
                     type="button"
                     onClick={() => setSelectedIndex(idx)}
-                    className={`relative h-12 w-16 shrink-0 overflow-hidden rounded-md border-2 transition-all cursor-pointer ${
+                    className={`relative h-12 w-16 shrink-0 min-h-11 overflow-hidden rounded-lg border-2 transition-all cursor-pointer focus:outline-hidden ${
                       selectedIndex === idx
                         ? "border-emerald-500 scale-105"
                         : "border-transparent opacity-60 hover:opacity-100"
                     }`}
+                    aria-label={`Jump to media ${idx + 1}`}
                   >
                     {item.isVideo ? (
                       <div className="flex h-full w-full items-center justify-center bg-slate-900">
-                        <Play className="h-3.5 w-3.5 fill-current text-white" />
+                        <Play className="h-3.5 w-3.5 fill-current text-white" aria-hidden="true" />
                       </div>
                     ) : (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={item.url}
-                        alt={`Thumb ${idx + 1}`}
+                        alt={`Thumbnail preview ${idx + 1}`}
                         className="h-full w-full object-cover"
                       />
                     )}

@@ -11,6 +11,10 @@
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 
+/**
+ * Universal User Profiles (Both Clients and Taskers)
+ * Houses common bio, location, and Client Verification telemetry.
+ */
 export const profiles = pgTable(
   "profiles",
   {
@@ -22,7 +26,7 @@ export const profiles = pgTable(
     location: text("location"),
     city: text("city"),
     state: text("state"),
-    country: text("country").default("NG"),
+    country: text("country").default("NG").notNull(),
     latitude: text("latitude"),
     longitude: text("longitude"),
     skills: jsonb("skills").$type<string[]>().default([]).notNull(),
@@ -34,12 +38,40 @@ export const profiles = pgTable(
       .$type<Array<{ title: string; url: string; description?: string }>>()
       .default([])
       .notNull(),
+
+    // Role Flags
     isTasker: boolean("is_tasker").default(false).notNull(),
-    // Fixed: change "is_Customer" to lowercase "is_customer"
     isCustomer: boolean("is_customer").default(true).notNull(),
+
+    // -------------------------------------------------------------------------
+    // CLIENT / CUSTOMER VERIFICATION FIELDS
+    // -------------------------------------------------------------------------
+    /** True if phone number confirmed via SMS OTP */
+    isPhoneVerified: boolean("is_phone_verified").default(false).notNull(),
+    /** True once client successfully funds escrow via 3DS card/NUBAN bank */
+    isPaymentVerified: boolean("is_payment_verified").default(false).notNull(),
+    /** True if NIN / BVN identity has been matched against Nigerian databases */
+    isIdentityVerified: boolean("is_identity_verified").default(false).notNull(),
+    /**
+     * Customer Verification Tier:
+     * - 'none': Email signup only
+     * - 'phone_verified': OTP confirmed
+     * - 'payment_verified': 3D-Secure escrow funded
+     * - 'nin_verified': High-trust verified citizen
+     */
+    customerVerificationTier: text("customer_verification_tier")
+      .default("none")
+      .notNull(),
+    /** Total amount funded into escrow in minor units (Kobo: ₦1,000 = 100000) */
+    totalSpent: integer("total_spent").default(0).notNull(),
+    /** Track dispute count to identify bad-faith chargebackers */
+    disputeCount: integer("dispute_count").default(0).notNull(),
+
+    // Platform Track Record
     completedTasksCount: integer("completed_tasks_count").default(0).notNull(),
     averageRating: text("average_rating").default("0").notNull(),
     totalReviews: integer("total_reviews").default(0).notNull(),
+
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -50,9 +82,20 @@ export const profiles = pgTable(
   (t) => ({
     userIdx: uniqueIndex("profiles_user_idx").on(t.userId),
     isTaskerIdx: index("profiles_is_tasker_idx").on(t.isTasker),
-  }),
+    isCustomerIdx: index("profiles_is_customer_idx").on(t.isCustomer),
+    customerTierIdx: index("profiles_customer_tier_idx").on(
+      t.customerVerificationTier
+    ),
+    isPaymentVerifiedIdx: index("profiles_is_payment_verified_idx").on(
+      t.isPaymentVerified
+    ),
+  })
 );
 
+/**
+ * Tasker Profiles
+ * Dedicated trade, rate, and artisan verification attributes.
+ */
 export const taskerProfiles = pgTable(
   "tasker_profiles",
   {
@@ -70,8 +113,12 @@ export const taskerProfiles = pgTable(
       .default(["English"])
       .notNull(),
     yearsExperience: integer("years_experience").default(0).notNull(),
+    
+    // Tasker-specific verification
     isVerified: boolean("is_verified").default(false).notNull(),
-    verificationLevel: text("verification_level").default("none").notNull(),
+    verificationLevel: text("verification_level").default("none").notNull(), // 'none' | 'nin' | 'bvn' | 'trade_certified'
+    ninLast4: text("nin_last_4"),
+    
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -82,11 +129,15 @@ export const taskerProfiles = pgTable(
   (t) => ({
     userIdx: uniqueIndex("tasker_profiles_user_idx").on(t.userId),
     availabilityIdx: index("tasker_profiles_availability_idx").on(
-      t.availability,
+      t.availability
     ),
-  }),
+    isVerifiedIdx: index("tasker_profiles_is_verified_idx").on(t.isVerified),
+  })
 );
 
+/**
+ * Saved Addresses (Home, Office, Work Site)
+ */
 export const addresses = pgTable(
   "addresses",
   {
@@ -113,5 +164,6 @@ export const addresses = pgTable(
   },
   (t) => ({
     userIdx: index("addresses_user_idx").on(t.userId),
-  }),
+    stateCityIdx: index("addresses_state_city_idx").on(t.state, t.city),
+  })
 );

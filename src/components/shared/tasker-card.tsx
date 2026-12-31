@@ -1,5 +1,4 @@
-﻿/* eslint-disable @typescript-eslint/no-unused-vars */
-import * as React from "react";
+﻿import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -76,11 +75,11 @@ export function TaskerCard({
   const hasReviews = totalReviews > 0 && Number(rating) > 0;
   const numericRating = hasReviews ? Number(rating) : 0;
 
-  // 2. Anti-circumvention: mask phone numbers / WhatsApp links in public text
+  // 2. Anti-circumvention: mask phone numbers / WhatsApp links in public preview text
   const sanitizedHeadline = headline ? maskContactInfo(headline, false) : null;
   const sanitizedBio = bio ? maskContactInfo(bio, false) : null;
 
-  // 3. Dynamic Years of Experience: cleanly omitted if null or 0
+  // 3. Dynamic Years of Experience: cleanly omitted if null, zero, or unrecorded
   const rawExp = yearsExperience ?? yearsOfExperience;
   const numExp =
     typeof rawExp === "number" && !isNaN(rawExp) && rawExp > 0
@@ -106,7 +105,7 @@ export function TaskerCard({
         ? Number(rawRate)
         : null;
 
-  // 5. Safe Location Formatting: Displays LGA/City and State
+  // 5. Location Formatting: Displays LGA/City and State
   const locationText = React.useMemo(() => {
     if (lga && state && state !== "Nigeria") return `${lga}, ${state}`;
     if (city && state && state !== "Nigeria") return `${city}, ${state}`;
@@ -117,7 +116,7 @@ export function TaskerCard({
     return "Lagos, Nigeria";
   }, [lga, city, state, location]);
 
-  // 6. Fallback user initials generator
+  // 6. User initials avatar fallback
   const initials = React.useMemo(() => {
     if (!name) return "TK";
     const parts = name.trim().split(" ");
@@ -131,7 +130,7 @@ export function TaskerCard({
     <div
       className={cn(
         "group relative flex flex-col justify-between rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-emerald-500/40 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900",
-        className,
+        className
       )}
     >
       <div>
@@ -154,7 +153,7 @@ export function TaskerCard({
 
             {isVerified ? (
               <span
-                title="NIN & BVN Verified"
+                title="Identity & BVN/NIN Verified"
                 className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white ring-2 ring-white dark:ring-slate-900"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -180,12 +179,12 @@ export function TaskerCard({
               {isVerified && (
                 <ShieldCheck
                   className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                  aria-label="NIN & BVN Verified"
+                  aria-label="Identity & BVN/NIN Verified"
                 />
               )}
             </div>
 
-            {/* Headline */}
+            {/* Professional Headline */}
             <p className="truncate text-xs font-medium text-slate-600 dark:text-slate-400">
               {sanitizedHeadline ||
                 (isVerified
@@ -213,7 +212,7 @@ export function TaskerCard({
               {/* Completed Tasks Count Badge */}
               {totalCompleted > 0 && (
                 <>
-                  <span>•</span>
+                  <span className="text-slate-300 dark:text-slate-700">•</span>
                   <div className="flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
                     <Briefcase className="h-3 w-3 shrink-0" />
                     <span>
@@ -226,7 +225,7 @@ export function TaskerCard({
               {/* Years of Experience */}
               {expText && (
                 <>
-                  <span>•</span>
+                  <span className="text-slate-300 dark:text-slate-700">•</span>
                   <div className="flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-300">
                     <Award className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                     <span>{expText}</span>
@@ -234,7 +233,7 @@ export function TaskerCard({
                 </>
               )}
 
-              <span>•</span>
+              <span className="text-slate-300 dark:text-slate-700">•</span>
 
               {/* Safe Location */}
               <div className="flex items-center gap-1 text-slate-500 dark:text-slate-400">
@@ -272,7 +271,7 @@ export function TaskerCard({
         )}
       </div>
 
-      {/* Footer: Starting Rate vs. Custom Quote */}
+      {/* Footer: Starting Rate vs Custom Quote */}
       <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -301,7 +300,7 @@ export function TaskerCard({
 
           <Link
             href={`/taskers/${profileId}`}
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-all hover:bg-emerald-600 group-hover:bg-emerald-600 dark:bg-slate-800 dark:hover:bg-emerald-600"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-all hover:bg-emerald-600 group-hover:bg-emerald-600 dark:bg-slate-800 dark:hover:bg-emerald-600 cursor-pointer"
           >
             <span>View Profile</span>
             <ArrowRight className="h-3.5 w-3.5" />

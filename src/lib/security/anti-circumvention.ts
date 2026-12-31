@@ -73,30 +73,39 @@ export function validatePreEscrowContent(
       continue;
     }
 
+    PHONE_REGEX.lastIndex = 0;
+    SPELLED_PHONE_REGEX.lastIndex = 0;
     if (PHONE_REGEX.test(content) || SPELLED_PHONE_REGEX.test(content)) {
       if (!detectedPatterns.includes("phone_number")) detectedPatterns.push("phone_number");
     }
 
+    EMAIL_REGEX.lastIndex = 0;
     if (EMAIL_REGEX.test(content)) {
       if (!detectedPatterns.includes("email_address")) detectedPatterns.push("email_address");
     }
 
+    INSTAGRAM_REGEX.lastIndex = 0;
     if (INSTAGRAM_REGEX.test(content)) {
       if (!detectedPatterns.includes("instagram_handle_or_link")) detectedPatterns.push("instagram_handle_or_link");
     }
 
+    SNAPCHAT_REGEX.lastIndex = 0;
     if (SNAPCHAT_REGEX.test(content)) {
       if (!detectedPatterns.includes("snapchat_handle_or_link")) detectedPatterns.push("snapchat_handle_or_link");
     }
 
+    SOCIAL_URL_REGEX.lastIndex = 0;
+    OTHER_SOCIAL_REGEX.lastIndex = 0;
     if (SOCIAL_URL_REGEX.test(content) || OTHER_SOCIAL_REGEX.test(content)) {
       if (!detectedPatterns.includes("social_link_or_handle")) detectedPatterns.push("social_link_or_handle");
     }
 
+    SOLICIT_CONTACT_REGEX.lastIndex = 0;
     if (SOLICIT_CONTACT_REGEX.test(content)) {
       if (!detectedPatterns.includes("contact_solicitation")) detectedPatterns.push("contact_solicitation");
     }
 
+    OFF_PLATFORM_KEYWORDS_REGEX.lastIndex = 0;
     if (OFF_PLATFORM_KEYWORDS_REGEX.test(content)) {
       if (!detectedPatterns.includes("off_platform_payment")) detectedPatterns.push("off_platform_payment");
     }
@@ -170,6 +179,11 @@ export function maskMessageContent(
     }
   }
 
+  // Collapse consecutive duplicate masked notices into a single clean badge
+  const escapedNotice = MASKED_NOTICE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const duplicateRegex = new RegExp(`(?:${escapedNotice}\\s*)+`, "g");
+  maskedText = maskedText.replace(duplicateRegex, `${MASKED_NOTICE} `).trim();
+
   return {
     cleanContent: maskedText,
     isMasked: detectedCount > 0,
@@ -190,6 +204,18 @@ export function maskContactInfo(
 export function maskSensitiveInfo(text: string | null | undefined): string {
   return maskContactInfo(text, false);
 }
+
+/**
+ * Standardized function used across proposal lists, task overviews, and dashboards
+ */
+export function maskAntiCircumventionContact(
+  content: string | null | undefined,
+  isEscrowFunded: boolean = false,
+): string {
+  return maskMessageContent(content, isEscrowFunded).cleanContent;
+}
+
+export const sanitizeProposalText = maskAntiCircumventionContact;
 
 /**
  * Quick boolean check if content contains direct contact details or social handles.

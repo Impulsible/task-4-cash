@@ -1,6 +1,9 @@
-﻿import { Suspense } from "react";
+﻿export const instant = false;
+
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { eq, desc, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -28,47 +31,115 @@ import {
   ExternalLink,
   ShieldCheck,
   Lock,
+  ChevronRight,
 } from "lucide-react";
+import { maskMessageContent } from "@/lib/security/anti-circumvention";
+
 interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-function formatTaskBudget(minVal: string | null, maxVal: string | null) {
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { id } = await params;
+  return {
+    title: "Task Overview & Proposals | TASK 4 CASH Lagos",
+    description:
+      "Manage your task scope, review quotes from verified Lagos artisans, and monitor escrow milestones.",
+    robots: {
+      index: false,
+      follow: false,
+    },
+  };
+}
+
+/**
+ * Currency formatter with zero-failure fallback
+ */
+function formatNaira(amount: number | string | null | undefined): string {
+  if (amount == null || isNaN(Number(amount))) return "₦0";
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    maximumFractionDigits: 0,
+  }).format(Number(amount));
+}
+
+function formatTaskBudget(minVal: string | null, maxVal: string | null): string {
   const min = minVal ? Number(minVal) : null;
   const max = maxVal ? Number(maxVal) : null;
 
   if (min && max) {
-    if (min === max) return `₦${min.toLocaleString()}`;
-    return `₦${min.toLocaleString()} - ₦${max.toLocaleString()}`;
+    if (min === max) return formatNaira(min);
+    return `${formatNaira(min)} - ${formatNaira(max)}`;
   }
-  if (min) return `₦${min.toLocaleString()}`;
-  if (max) return `₦${max.toLocaleString()}`;
+  if (min) return formatNaira(min);
+  if (max) return formatNaira(max);
   return "Negotiable";
 }
 
+/**
+ * Zero-CLS structural skeleton matching task overview layout
+ */
 function TaskDetailSkeleton() {
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 animate-pulse space-y-6">
-      <div className="h-4 w-32 rounded bg-slate-200 dark:bg-slate-800" />
-      <div className="h-56 rounded-xl bg-slate-200 dark:bg-slate-800" />
-      <div className="space-y-4 pt-4">
-        <div className="h-6 w-48 rounded bg-slate-200 dark:bg-slate-800" />
-        <div className="h-32 rounded-xl bg-slate-200 dark:bg-slate-800" />
+    <div
+      aria-busy="true"
+      aria-label="Loading task details"
+      className="mx-auto max-w-5xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 animate-pulse space-y-6"
+    >
+      {/* Breadcrumb Skeleton */}
+      <div className="h-6 w-36 rounded bg-slate-200 dark:bg-slate-800" />
+
+      {/* Main Task Card Skeleton */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-6 space-y-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-2">
+            <div className="flex gap-2">
+              <div className="h-6 w-20 rounded-md bg-slate-200 dark:bg-slate-800" />
+              <div className="h-6 w-20 rounded-md bg-slate-200 dark:bg-slate-800" />
+              <div className="h-6 w-32 rounded-full bg-slate-200 dark:bg-slate-800" />
+            </div>
+            <div className="h-8 w-64 max-w-full rounded-lg bg-slate-200 dark:bg-slate-800" />
+          </div>
+          <div className="flex gap-2">
+            <div className="h-11 w-28 rounded-xl bg-slate-200 dark:bg-slate-800" />
+          </div>
+        </div>
+
+        <div className="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <div className="h-4 w-28 rounded bg-slate-200 dark:bg-slate-800" />
+          <div className="h-16 w-full rounded-lg bg-slate-100 dark:bg-slate-800/60" />
+        </div>
+
+        {/* 3 Metric Cards Skeleton */}
+        <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 dark:border-slate-800 sm:grid-cols-3">
+          <div className="h-20 rounded-xl bg-slate-100 dark:bg-slate-800/60" />
+          <div className="h-20 rounded-xl bg-slate-100 dark:bg-slate-800/60" />
+          <div className="h-20 rounded-xl bg-slate-100 dark:bg-slate-800/60" />
+        </div>
+      </div>
+
+      {/* Escrow Guarantee Pill Skeleton */}
+      <div className="h-16 w-full rounded-xl bg-slate-200 dark:bg-slate-800" />
+
+      {/* Proposals Section Skeleton */}
+      <div className="space-y-4 pt-2">
+        <div className="flex justify-between items-center">
+          <div className="h-7 w-48 rounded bg-slate-200 dark:bg-slate-800" />
+          <div className="h-9 w-32 rounded-xl bg-slate-200 dark:bg-slate-800" />
+        </div>
+        <div className="h-40 w-full rounded-2xl bg-slate-200 dark:bg-slate-800" />
       </div>
     </div>
   );
 }
 
-async function TaskDetailContent({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+async function TaskDetailContent({ params }: { params: Promise<{ id: string }> }) {
   const { id: taskId } = await params;
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect(`/login?callbackUrl=/my-tasks/${taskId}`);
+    redirect(`/login?callbackUrl=${encodeURIComponent(`/my-tasks/${taskId}`)}`);
   }
 
   const [task] = await db
@@ -94,9 +165,9 @@ async function TaskDetailContent({
 
   const isEscrowFunded = Boolean(
     booking &&
-    ["confirmed", "in_progress", "completed"].includes(
-      String(booking.status).toLowerCase(),
-    ),
+      ["confirmed", "in_progress", "completed"].includes(
+        String(booking.status).toLowerCase(),
+      ),
   );
 
   // Fetch proposals with actual ratings and metrics
@@ -131,7 +202,7 @@ async function TaskDetailContent({
     .where(eq(applications.taskId, taskId))
     .orderBy(desc(applications.createdAt));
 
-  // 🛡️ ANTI-CIRCUMVENTION: Dynamically mask phone numbers and WhatsApp in proposal pitches & bios
+  // ANTI-CIRCUMVENTION: Dynamically mask direct contact details
   const applicants: ApplicantData[] = rawApplicants.map((app) => {
     const isThisAppAccepted =
       app.status === "accepted" &&
@@ -208,8 +279,8 @@ async function TaskDetailContent({
 
   const hasAgreedPrice = Boolean(
     agreedPrice !== null &&
-    agreedPrice > 0 &&
-    (isAssigned || acceptedApplicant || booking),
+      agreedPrice > 0 &&
+      (isAssigned || acceptedApplicant || booking),
   );
 
   const ESCROW_FEE_RATE = 0.1;
@@ -221,26 +292,30 @@ async function TaskDetailContent({
   const initialBudgetDisplay = formatTaskBudget(task.budgetMin, task.budgetMax);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
-      {/* Breadcrumb Navigation */}
-      <nav aria-label="Breadcrumb" className="mb-4">
+    <main className="mx-auto max-w-5xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 space-y-6">
+      {/* ── BREADCRUMB NAVIGATION ── */}
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
         <Link
-          href="/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 transition-colors"
+          href="/my-tasks"
+          className="inline-flex min-h-11 items-center gap-1.5 transition-colors hover:text-[#087F5B] active:scale-[0.98] dark:hover:text-emerald-400"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Dashboard
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>My Tasks</span>
         </Link>
+        <span>/</span>
+        <span className="text-slate-900 dark:text-white truncate max-w-xs sm:max-w-md">
+          {task.title}
+        </span>
       </nav>
 
-      {/* Main Task Card */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+      {/* ── MAIN TASK CARD ── */}
+      <header className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="space-y-2">
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge
                 variant="outline"
-                className="capitalize text-xs font-medium"
+                className="capitalize text-xs font-semibold"
               >
                 {(task.categoryId || "General Task").replace(/_/g, " ")}
               </Badge>
@@ -252,43 +327,44 @@ async function TaskDetailContent({
                       ? "secondary"
                       : "outline"
                 }
-                className="capitalize text-xs"
+                className="capitalize text-xs font-semibold"
               >
                 {task.status.replace(/_/g, " ")}
               </Badge>
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300">
-                <ShieldCheck className="h-3 w-3" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 10% Escrow Protected
               </span>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-2xl md:text-3xl">
               {task.title}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Action CTAs */}
+          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 sm:pt-0 sm:border-t-0 shrink-0">
             {task.status === "open" && (
               <Button
                 asChild
                 variant="outline"
-                size="sm"
-                className="gap-1.5 min-h-11 sm:min-h-9"
+                className="min-h-11 gap-2 rounded-xl text-xs sm:text-sm font-semibold active:scale-[0.98]"
               >
-                <Link href={`/tasks/${taskId}/edit`}>
-                  <FileEdit className="h-3.5 w-3.5" />
-                  Edit Task
+                <Link href={`/my-tasks/${taskId}/edit`}>
+                  <FileEdit className="h-4 w-4" aria-hidden="true" />
+                  <span>Edit Task</span>
                 </Link>
               </Button>
             )}
+
             {booking && (
               <Button
                 asChild
-                size="sm"
-                className="gap-1.5 min-h-11 sm:min-h-9 bg-[#087F5B] hover:bg-[#066347]"
+                className="min-h-11 gap-2 rounded-xl bg-[#087F5B] text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-[#066347] active:scale-[0.98]"
               >
                 <Link href={`/bookings/${booking.id}`}>
-                  View Booking Workspace
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>Booking Workspace</span>
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </Button>
             )}
@@ -296,59 +372,58 @@ async function TaskDetailContent({
         </div>
 
         {/* Description */}
-        <div className="mt-5 border-t border-slate-100 dark:border-slate-800 pt-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+        <section aria-labelledby="task-desc-heading" className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <h2
+            id="task-desc-heading"
+            className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500"
+          >
             Task Description
-          </h3>
-          <p className="mt-2 text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
+          </h2>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-800 dark:text-slate-200">
             {task.description}
           </p>
-        </div>
+        </section>
 
-        {/* Task Details Grid */}
-        <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-slate-100 dark:border-slate-800 pt-4 text-xs">
-          <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3">
-            <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1 font-medium">
+        {/* Task Details Semantic Description List */}
+        <dl className="mt-6 grid grid-cols-1 gap-3.5 border-t border-slate-100 pt-4 text-xs dark:border-slate-800 sm:grid-cols-3">
+          {/* Financial Breakdown Card */}
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800/80 dark:bg-slate-800/40">
+            <dt className="flex items-center gap-1.5 font-medium text-slate-500 dark:text-slate-400">
               {hasAgreedPrice && (
-                <Lock className="h-3 w-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               )}
-              <span>
-                {hasAgreedPrice ? "Agreed Job Price" : "Client Budget"}
-              </span>
-            </span>
-            <span className="text-base font-bold text-slate-900 dark:text-slate-100">
+              <span>{hasAgreedPrice ? "Agreed Job Price" : "Client Budget"}</span>
+            </dt>
+            <dd className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-100 sm:text-xl">
               {hasAgreedPrice && agreedPrice !== null
-                ? `₦${agreedPrice.toLocaleString()}`
+                ? formatNaira(agreedPrice)
                 : initialBudgetDisplay}
-            </span>
+            </dd>
             {hasAgreedPrice && agreedPrice !== null && (
-              <span className="block mt-0.5 text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">
-                Net Payout: ₦{netPayout.toLocaleString()} (10% fee: ₦
-                {escrowFee.toLocaleString()})
-              </span>
+              <p className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                Net Payout: {formatNaira(netPayout)} | Escrow Fee (10%): {formatNaira(escrowFee)}
+              </p>
             )}
           </div>
 
-          <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3">
-            <span className="text-slate-500 dark:text-slate-400 block font-medium">
-              Location
-            </span>
-            <div className="mt-0.5 flex items-center gap-1 font-medium text-slate-800 dark:text-slate-200">
-              <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          {/* Location Card */}
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800/80 dark:bg-slate-800/40">
+            <dt className="font-medium text-slate-500 dark:text-slate-400">Location</dt>
+            <dd className="mt-1 flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 text-sm">
+              <MapPin className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <span className="truncate">
-                {task.locationType === "online"
+                {task.locationType === "online" || task.locationType === "remote"
                   ? "Remote / Online"
-                  : `${task.lga ? `${task.lga}, ` : ""}${task.state || "Nigeria"}`}
+                  : `${task.city ? `${task.city}, ` : ""}${task.state || "Lagos"}`}
               </span>
-            </div>
+            </dd>
           </div>
 
-          <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3">
-            <span className="text-slate-500 dark:text-slate-400 block font-medium">
-              Due Date
-            </span>
-            <div className="mt-0.5 flex items-center gap-1 font-medium text-slate-800 dark:text-slate-200">
-              <Calendar className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          {/* Due Date Card */}
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-slate-800/80 dark:bg-slate-800/40">
+            <dt className="font-medium text-slate-500 dark:text-slate-400">Due Date</dt>
+            <dd className="mt-1 flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200 text-sm">
+              <Calendar className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <span>
                 {task.dueDate
                   ? new Date(task.dueDate).toLocaleDateString("en-NG", {
@@ -358,43 +433,50 @@ async function TaskDetailContent({
                     })
                   : "Flexible"}
               </span>
-            </div>
+            </dd>
           </div>
-        </div>
-      </div>
+        </dl>
+      </header>
 
-      {/* Escrow Guarantee Pill */}
-      <div className="mt-6 flex items-center gap-3 rounded-lg border border-emerald-500/20 bg-emerald-50 dark:bg-emerald-950/40 p-3.5 text-xs text-slate-800 dark:text-slate-200">
-        <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-        <div>
-          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+      {/* ── ESCROW GUARANTEE BANNER ── */}
+      <aside
+        aria-label="Escrow Protection Guarantee"
+        className="flex items-start gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-50/90 p-4 text-xs text-slate-800 shadow-xs dark:bg-emerald-950/40 dark:text-slate-200 sm:text-sm"
+      >
+        <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+        <div className="leading-relaxed">
+          <strong className="font-semibold text-emerald-800 dark:text-emerald-300">
             10% Escrow Protection:
-          </span>{" "}
+          </strong>{" "}
           When you accept a quote, funds are locked securely in escrow. A 10%
           platform escrow fee is deducted, and 90% net take-home payout is
           released to the tasker only after you inspect and approve the
           completed job.
         </div>
-      </div>
+      </aside>
 
-      {/* Proposals Section */}
-      <div className="mt-8 space-y-4">
-        <div className="flex items-center justify-between">
+      {/* ── PROPOSALS SECTION ── */}
+      <section aria-labelledby="proposals-heading" className="space-y-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
           <div className="flex items-center gap-2">
-            <Users className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-            <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+            <Users className="h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <h2
+              id="proposals-heading"
+              className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-xl"
+            >
               Proposals & Quotes ({applicants.length})
             </h2>
           </div>
+
           {applicants.length > 0 && (
             <Button
               asChild
               variant="outline"
-              size="sm"
-              className="text-xs min-h-11 sm:min-h-9"
+              className="min-h-11 text-xs sm:text-sm font-semibold self-start sm:self-auto active:scale-[0.98]"
             >
               <Link href={`/my-tasks/${taskId}/applicants`}>
-                Full Review Mode
+                <span>Full Review Mode</span>
+                <ChevronRight className="ml-1 h-4 w-4" aria-hidden="true" />
               </Link>
             </Button>
           )}
@@ -411,21 +493,21 @@ async function TaskDetailContent({
             ))}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 py-12 px-4 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 mb-3">
-              <Clock className="h-6 w-6" />
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-12 text-center shadow-2xs dark:border-slate-800 dark:bg-slate-900/50 sm:py-16">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+              <Clock className="h-6 w-6" aria-hidden="true" />
             </div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="mt-4 text-base font-semibold text-slate-900 dark:text-slate-100">
               Awaiting Tasker Proposals
             </h3>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-sm">
+            <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
               Your task is live on the marketplace. Verified taskers will submit
-              their proposals shortly.
+              their proposals and price quotes shortly.
             </p>
           </div>
         )}
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
 
@@ -435,47 +517,4 @@ export default function CustomerTaskDetailPage({ params }: PageProps) {
       <TaskDetailContent params={params} />
     </Suspense>
   );
-}
-
-function maskMessageContent(
-  content: string,
-  isThisAppAccepted: boolean,
-): { cleanContent: string } {
-  if (isThisAppAccepted || !content) {
-    return { cleanContent: content };
-  }
-
-  let cleanContent = content;
-
-  // Hide direct URLs, including WhatsApp and social-media links.
-  cleanContent = cleanContent.replace(
-    /\b(?:https?:\/\/|www\.)[^\s<]+/gi,
-    "[Link Hidden]",
-  );
-
-  // Hide email addresses.
-  cleanContent = cleanContent.replace(
-    /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,
-    "[Email Hidden]",
-  );
-
-  // Hide Nigerian phone numbers, with or without country code and separators.
-  cleanContent = cleanContent.replace(
-    /(?:\+?234[-.\s]?[789]\d(?:[-.\s]?\d){7,9}|0[789]\d(?:[-.\s]?\d){7,9}|\+?[1-9]\d(?:[-.\s]?\d){8,12})\b/g,
-    "[Phone Number Hidden]",
-  );
-
-  // Mask WhatsApp-specific text when written without a link or phone number.
-  cleanContent = cleanContent.replace(
-    /\b(?:wa\.me|whatsapp(?:\.com)?|whats app)\b/gi,
-    "[Messaging App Hidden]",
-  );
-
-  // Social handles are also a common way to move a conversation off-platform.
-  cleanContent = cleanContent.replace(
-    /(?<!\w)@[A-Z0-9_]{2,}(?!\w)/gi,
-    "[Social Handle Hidden]",
-  );
-
-  return { cleanContent };
 }

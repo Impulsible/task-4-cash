@@ -4,24 +4,29 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { db } from "@/db";
 import { profiles, users, taskerProfiles, reviews } from "@/db/schema";
-import { eq, isNotNull, inArray, desc } from "drizzle-orm";
-import { sql } from "drizzle-orm";
+import { eq, isNotNull, inArray, sql } from "drizzle-orm";
 import { TaskersDirectoryView } from "@/components/marketing/taskers-directory-view";
 import type { TaskerCardProps } from "@/components/shared/tasker-card";
 
 export const metadata: Metadata = {
-  title: "Find Verified Taskers in Nigeria | Task 4 Cash",
+  title: "Find Verified Taskers in Lagos & Nigeria | Task 4 Cash",
   description:
-    "Discover NIN & BVN screened taskers, electricians, plumbers, AC technicians, and cleaners across Nigeria. Protected by 100% Escrow Guarantee.",
+    "Discover NIN & BVN screened taskers, electricians, plumbers, AC technicians, and cleaners across Lagos, Nigeria. Protected by 100% Escrow Guarantee.",
   openGraph: {
-    title: "Find Verified Taskers in Nigeria | Task 4 Cash",
+    title: "Find Verified Taskers in Lagos & Nigeria | Task 4 Cash",
     description:
       "Browse top-rated Nigerian trade professionals with verified reviews, transparent rates, and instant escrow booking.",
+    url: "https://task4cash.com/taskers",
+    type: "website",
+    locale: "en_NG",
+  },
+  alternates: {
+    canonical: "/taskers",
   },
 };
 
 /**
- * Safely parses skills without injecting fake placeholder data.
+ * Safely parses skills from diverse database representations.
  */
 function parseSkills(skillsData: unknown): string[] {
   if (!skillsData) return [];
@@ -41,7 +46,7 @@ function parseSkills(skillsData: unknown): string[] {
           .filter((s): s is string => s.length > 0);
       }
     } catch {
-      // Not JSON, fallback to comma separation
+      // Fallback to comma separation
     }
 
     return skillsData
@@ -55,7 +60,7 @@ function parseSkills(skillsData: unknown): string[] {
 
 async function getTaskers(): Promise<TaskerCardProps[]> {
   try {
-    // 1. Fetch Tasker profiles
+    // 1. Fetch Tasker profiles with joined user and profile records
     const rows = await db
       .select({
         userId: users.id,
@@ -88,11 +93,11 @@ async function getTaskers(): Promise<TaskerCardProps[]> {
       new Set(
         rows
           .flatMap((r) => [r.userId, r.taskerProfileId])
-          .filter((id): id is string => Boolean(id))
-      )
+          .filter((id): id is string => Boolean(id)),
+      ),
     );
 
-    // 3. Aggregate live reviews directly from PostgreSQL
+    // 3. Aggregate live reviews directly from database
     const reviewStatsMap = new Map<string, { avgRating: number; count: number }>();
 
     if (targetIds.length > 0) {
@@ -120,11 +125,10 @@ async function getTaskers(): Promise<TaskerCardProps[]> {
       }
     }
 
-    // 4. Map taskers with real ratings
-    const taskers = rows.map((row) => {
+    // 4. Map taskers with verified ratings & rates
+    const taskers: TaskerCardProps[] = rows.map((row) => {
       const isVerified = Boolean(row.isTaskerVerified);
 
-      // Check stats by userId first, then profileId
       const stats =
         reviewStatsMap.get(row.userId) ??
         (row.taskerProfileId ? reviewStatsMap.get(row.taskerProfileId) : undefined);
@@ -132,7 +136,6 @@ async function getTaskers(): Promise<TaskerCardProps[]> {
       const totalReviews = stats?.count ?? 0;
       const rating = totalReviews > 0 ? (stats?.avgRating ?? 0) : 0;
 
-      // Exact Naira rate
       const rawRate = row.hourlyRate ? Number(row.hourlyRate) : null;
       const hourlyRate = rawRate && !isNaN(rawRate) && rawRate > 0 ? rawRate : null;
 
@@ -142,7 +145,7 @@ async function getTaskers(): Promise<TaskerCardProps[]> {
           : null;
 
       const locationParts = [row.city?.trim(), row.state?.trim()].filter(Boolean);
-      const locationString = locationParts.length > 0 ? locationParts.join(", ") : "Nigeria";
+      const locationString = locationParts.length > 0 ? locationParts.join(", ") : "Lagos, Nigeria";
 
       return {
         id: row.userId,
@@ -155,7 +158,7 @@ async function getTaskers(): Promise<TaskerCardProps[]> {
         avatar: row.userImage || null,
         bio: row.bio || null,
         city: row.city || null,
-        state: row.state || "Nigeria",
+        state: row.state || "Lagos",
         location: locationString,
         skills: parseSkills(row.skills),
         isVerified,
@@ -170,11 +173,19 @@ async function getTaskers(): Promise<TaskerCardProps[]> {
       };
     });
 
-    // 5. Sort top rated and verified first
+    // 5. Rank top-rated and verified profiles first (TS18048 safe)
     return taskers.sort((a, b) => {
-      if (b.rating !== a.rating) return b.rating - a.rating;
-      if (b.reviewCount !== a.reviewCount) return b.reviewCount - a.reviewCount;
-      return (b.completedTasksCount ?? 0) - (a.completedTasksCount ?? 0);
+      const ratingB = b.rating ?? 0;
+      const ratingA = a.rating ?? 0;
+      if (ratingB !== ratingA) return ratingB - ratingA;
+
+      const reviewsB = b.reviewCount ?? b.reviewsCount ?? 0;
+      const reviewsA = a.reviewCount ?? a.reviewsCount ?? 0;
+      if (reviewsB !== reviewsA) return reviewsB - reviewsA;
+
+      const tasksB = b.completedTasksCount ?? 0;
+      const tasksA = a.completedTasksCount ?? 0;
+      return tasksB - tasksA;
     });
   } catch (err) {
     console.error("Failed to load taskers list from database:", err);
@@ -189,48 +200,87 @@ async function TaskersContent() {
   await connection();
   const taskers = await getTaskers();
 
-  return <TaskersDirectoryView initialTaskers={taskers} />;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: "Verified Trade Taskers in Lagos & Nigeria",
+    description:
+      "Directory of verified electricians, plumbers, generator mechanics, and trade technicians in Nigeria.",
+    mainEntity: {
+      "@type": "ItemList",
+      itemListElement: taskers.slice(0, 20).map((t, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        item: {
+          "@type": "Person",
+          name: t.name,
+          jobTitle: t.headline,
+          description: t.bio || t.headline,
+          address: {
+            "@type": "PostalAddress",
+            addressLocality: t.city || "Lagos",
+            addressRegion: t.state || "Lagos",
+            addressCountry: "NG",
+          },
+        },
+      })),
+    },
+  };
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+      <TaskersDirectoryView initialTaskers={taskers} />
+    </>
+  );
 }
 
 /**
- * Skeleton fallback while streaming dynamic taskers
+ * 1:1 Skeleton fallback matching layout dimensions
  */
 function TaskersSkeleton() {
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      {/* Header Skeleton */}
-      <div className="mb-8 space-y-3">
-        <div className="h-8 w-64 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />
-        <div className="h-4 w-96 max-w-full animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800/60" />
+    <div className="min-h-dvh bg-slate-50 animate-pulse dark:bg-navy-950">
+      {/* Hero Skeleton */}
+      <div className="bg-navy-900 py-16 sm:py-20">
+        <div className="mx-auto max-w-6xl px-4 text-center sm:px-6">
+          <div className="mx-auto h-7 w-64 rounded-full bg-navy-800" />
+          <div className="mx-auto mt-5 h-10 w-96 max-w-full rounded-2xl bg-navy-800" />
+          <div className="mx-auto mt-4 h-5 w-80 max-w-full rounded-lg bg-navy-800/60" />
+          <div className="mx-auto mt-8 h-12 max-w-2xl rounded-2xl bg-navy-800" />
+        </div>
       </div>
 
-      {/* Filter / Search Bar Skeleton */}
-      <div className="mb-8 h-14 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800/40" />
-
-      {/* Grid of Tasker Cards Skeleton */}
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-80 animate-pulse rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900"
-          >
-            <div className="flex items-center gap-4">
-              <div className="h-16 w-16 rounded-2xl bg-slate-100 dark:bg-slate-800" />
-              <div className="flex-1 space-y-2">
-                <div className="h-4 w-3/4 rounded bg-slate-100 dark:bg-slate-800" />
-                <div className="h-3 w-1/2 rounded bg-slate-50 dark:bg-slate-800/60" />
+      {/* Grid Skeleton */}
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mb-6 h-12 rounded-2xl bg-slate-200 dark:bg-navy-900" />
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-80 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-navy-800 dark:bg-navy-900"
+            >
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 rounded-2xl bg-slate-100 dark:bg-navy-800" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-3/4 rounded bg-slate-100 dark:bg-navy-800" />
+                  <div className="h-3 w-1/2 rounded bg-slate-100 dark:bg-navy-800" />
+                </div>
+              </div>
+              <div className="mt-6 space-y-2">
+                <div className="h-3 w-full rounded bg-slate-100 dark:bg-navy-800" />
+                <div className="h-3 w-4/5 rounded bg-slate-100 dark:bg-navy-800" />
+              </div>
+              <div className="mt-8 flex gap-2">
+                <div className="h-7 w-16 rounded-lg bg-slate-100 dark:bg-navy-800" />
+                <div className="h-7 w-20 rounded-lg bg-slate-100 dark:bg-navy-800" />
               </div>
             </div>
-            <div className="mt-6 space-y-2.5">
-              <div className="h-3 w-full rounded bg-slate-50 dark:bg-slate-800/40" />
-              <div className="h-3 w-4/5 rounded bg-slate-50 dark:bg-slate-800/40" />
-            </div>
-            <div className="mt-8 flex gap-2">
-              <div className="h-6 w-16 rounded-lg bg-slate-100 dark:bg-slate-800" />
-              <div className="h-6 w-20 rounded-lg bg-slate-100 dark:bg-slate-800" />
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </div>
   );

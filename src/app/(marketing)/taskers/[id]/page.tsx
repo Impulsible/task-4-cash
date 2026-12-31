@@ -6,7 +6,14 @@ import Link from "next/link";
 import Image from "next/image";
 import { connection } from "next/server";
 import { db } from "@/db";
-import { users, profiles, taskerProfiles, reviews, bookings, tasks } from "@/db/schema";
+import {
+  users,
+  profiles,
+  taskerProfiles,
+  reviews,
+  bookings,
+  tasks,
+} from "@/db/schema";
 import { eq, or, and, desc, inArray, sql } from "drizzle-orm";
 import {
   ShieldCheck,
@@ -22,6 +29,7 @@ import {
   ChevronRight,
   Calendar,
   PhoneCall,
+  Award,
 } from "lucide-react";
 import { TaskerShareButton } from "@/components/shared/tasker-share-button";
 import { maskContactInfo as maskMessageContent } from "@/lib/security/anti-circumvention";
@@ -61,7 +69,7 @@ function parseSkills(skills: unknown): string[] {
 }
 
 /**
- * Validates that an external proof URL is not a disguised WhatsApp, Telegram, Instagram, or Snapchat link
+ * Validates that an external proof URL is not a disguised WhatsApp, Telegram, Instagram, or social handle
  */
 function isSafeExternalProofUrl(url?: string): boolean {
   if (!url) return false;
@@ -269,7 +277,7 @@ export async function generateMetadata({
 
   if (!row) {
     return {
-      title: "Tasker Profile | Task 4 Cash",
+      title: "Tasker Profile | Task 4 Cash Lagos",
       description:
         "Hire vetted local taskers with escrow protection on Task 4 Cash Lagos.",
     };
@@ -278,30 +286,40 @@ export async function generateMetadata({
   const targetIds = [row.userId, row.taskerProfileId].filter(
     (val): val is string => Boolean(val && UUID_REGEX.test(val)),
   );
-  
+
   const [stats, completedTasksCount] = await Promise.all([
     getTaskerRatingStats(targetIds),
     getTaskerCompletedTasksCount(targetIds, row.completedTasksCount || 0),
   ]);
 
-  const rawName = row.name || "Tasker";
+  const rawName = row.name?.trim() || "Tasker";
   const rawHeadline = row.headline || "Verified Lagos Tasker";
   const sanitizedHeadline = maskMessageContent(rawHeadline, false);
-  const completedText = completedTasksCount > 0
-    ? `${completedTasksCount} job${completedTasksCount === 1 ? "" : "s"} completed. `
-    : "";
+  const completedText =
+    completedTasksCount > 0
+      ? `${completedTasksCount} task${completedTasksCount === 1 ? "" : "s"} completed. `
+      : "";
   const ratingText =
     stats.totalReviews > 0
       ? `Rated ${stats.avgRating.toFixed(1)}/5 (${stats.totalReviews} review${stats.totalReviews === 1 ? "" : "s"}). `
       : "";
 
+  const locationName = row.city || row.state || "Lagos, Nigeria";
+
   return {
     title: `${rawName} — ${sanitizedHeadline} | Task 4 Cash`,
-    description: `Hire ${rawName} in ${row.city || row.state || "Lagos, Nigeria"}. ${completedText}${ratingText}100% Escrow Protected.`,
+    description: `Hire ${rawName} in ${locationName}. ${completedText}${ratingText}100% Escrow Protected.`,
     openGraph: {
       title: `${rawName} — ${sanitizedHeadline} | Task 4 Cash`,
-      description: `Hire ${rawName} on Task 4 Cash with secure escrow protection.`,
+      description: `Hire ${rawName} in ${locationName} with secure milestone escrow protection.`,
+      url: `https://task4cash.ng/taskers/${id}`,
+      siteName: "Task 4 Cash",
+      locale: "en_NG",
+      type: "profile",
       images: row.image ? [{ url: row.image, alt: rawName }] : [],
+    },
+    alternates: {
+      canonical: `/taskers/${id}`,
     },
   };
 }
@@ -326,7 +344,7 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
   const avatarUrl = row.image || null;
   const isVerified = Boolean(row.isVerified);
 
-  // ANTI-CIRCUMVENTION: Mask any contact details in bio and headline
+  // ANTI-CIRCUMVENTION: Mask any direct contact details in bio and headline
   const sanitizedBio = row.bio ? maskMessageContent(row.bio, false) : "";
   const sanitizedHeadline = row.headline
     ? maskMessageContent(row.headline, false)
@@ -382,502 +400,566 @@ async function TaskerContent({ params }: { params: Promise<{ id: string }> }) {
       })
     : null;
 
+  // JSON-LD Structured Data for search engines
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "ProfilePage",
+    mainEntity: {
+      "@type": "Person",
+      name: displayName,
+      image: avatarUrl ?? undefined,
+      description: sanitizedHeadline || sanitizedBio || undefined,
+      jobTitle: sanitizedHeadline || "Service Provider",
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: row.city ?? "Lagos",
+        addressRegion: row.state ?? "Lagos State",
+        addressCountry: "NG",
+      },
+      ...(hasRealReviews
+        ? {
+            aggregateRating: {
+              "@type": "AggregateRating",
+              ratingValue: numericRating.toFixed(1),
+              reviewCount: totalReviewsCount,
+              bestRating: "5",
+              worstRating: "1",
+            },
+          }
+        : {}),
+    },
+  };
+
   return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-      {/* Left Column (8 cols): Main Profile Details */}
-      <div className="space-y-6 lg:col-span-8">
-        {/* Main Identity Card */}
-        <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-4">
-              <div className="relative">
-                <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-3xl border border-slate-200 bg-slate-100 font-heading text-2xl font-black text-slate-700 shadow-md dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200">
-                  {avatarUrl ? (
-                    <Image
-                      src={avatarUrl}
-                      alt={displayName}
-                      width={80}
-                      height={80}
-                      className="h-full w-full object-cover"
-                      priority
-                    />
-                  ) : (
-                    <span>{initials}</span>
-                  )}
-                </div>
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
 
-                {isVerified ? (
-                  <span
-                    title="NIN & BVN Verified by Admin"
-                    className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#087F5B] text-white ring-4 ring-white dark:ring-slate-900"
-                  >
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                  </span>
-                ) : (
-                  <span
-                    title="Identity Verification Pending"
-                    className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-white ring-4 ring-white dark:ring-slate-900"
-                  >
-                    <Clock className="h-3.5 w-3.5" />
-                  </span>
-                )}
-              </div>
-
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl font-black text-slate-900 sm:text-3xl dark:text-white">
-                    {displayName}
-                  </h1>
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        {/* Left Column (8 cols): Main Profile Details */}
+        <div className="space-y-6 lg:col-span-8">
+          {/* Main Identity Card */}
+          <section
+            aria-labelledby="tasker-identity-heading"
+            className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex items-start gap-4">
+                <div className="relative shrink-0">
+                  <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-3xl border border-slate-200 bg-slate-100 font-heading text-2xl font-black text-slate-700 shadow-md dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200">
+                    {avatarUrl ? (
+                      <Image
+                        src={avatarUrl}
+                        alt={displayName}
+                        width={80}
+                        height={80}
+                        className="h-full w-full object-cover"
+                        priority
+                      />
+                    ) : (
+                      <span>{initials}</span>
+                    )}
+                  </div>
 
                   {isVerified ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-[#087F5B] border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60">
-                      <ShieldCheck className="h-3.5 w-3.5 text-[#087F5B]" />
-                      <span>NIN &amp; BVN Verified</span>
+                    <span
+                      title="NIN & BVN Verified by Admin"
+                      className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white ring-4 ring-white dark:ring-slate-900"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      <span className="sr-only">NIN & BVN Verified</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60">
-                      <Clock className="h-3.5 w-3.5 text-amber-600" />
-                      <span>Identity Verification Pending</span>
-                    </span>
-                  )}
-                </div>
-
-                {sanitizedHeadline && (
-                  <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">
-                    {sanitizedHeadline}
-                  </p>
-                )}
-
-                <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
-                  {locationLabel && (
-                    <div className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                      <span>{locationLabel}</span>
-                    </div>
-                  )}
-                  {memberSince && (
-                    <div className="flex items-center gap-1.5">
-                      <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                      <span>Member since {memberSince}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="self-end sm:self-start">
-              <TaskerShareButton
-                name={displayName}
-                headline={sanitizedHeadline}
-              />
-            </div>
-          </div>
-
-          {/* Quick Metrics Ribbon */}
-          <div className="mt-6 grid grid-cols-2 gap-3 rounded-2xl bg-slate-50 p-4 sm:grid-cols-4 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
-            <div className="text-center sm:text-left">
-              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Rating
-              </span>
-              <div className="mt-1 flex items-center justify-center gap-1 text-base font-black text-slate-900 sm:justify-start dark:text-white">
-                {hasRealReviews ? (
-                  <>
-                    <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                    <span>{numericRating.toFixed(1)}</span>
-                    <span className="text-xs font-normal text-slate-400">
-                      ({totalReviewsCount})
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-xs font-semibold text-slate-400">
-                    No reviews yet
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="text-center sm:text-left">
-              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Completed Tasks
-              </span>
-              <p className="mt-1 text-base font-black text-slate-900 dark:text-white">
-                {completedTasks}
-              </p>
-            </div>
-
-            <div className="text-center sm:text-left">
-              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Experience
-              </span>
-              <p className="mt-1 text-base font-black text-slate-900 dark:text-white">
-                {experienceDisplay}
-              </p>
-            </div>
-
-            <div className="text-center sm:text-left">
-              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Starting Rate
-              </span>
-              <p className="mt-1 text-base font-black text-[#087F5B] dark:text-emerald-400">
-                {formattedRate}
-              </p>
-            </div>
-          </div>
-
-          {!isVerified && (
-            <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
-              <div className="flex items-start gap-3">
-                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
-                <div className="text-xs text-amber-900 dark:text-amber-200">
-                  <span className="font-bold">
-                    Identity Verification in Progress:{" "}
-                  </span>
-                  This tasker&apos;s NIN/BVN documents are undergoing
-                  administrative review. Your booking is always protected under
-                  the{" "}
-                  <strong className="text-[#087F5B] dark:text-emerald-400">
-                    Task 4 Cash 10% Escrow Guarantee
-                  </strong>{" "}
-                  —funds are held securely and released only after you inspect and approve the job.
-                </div>
-              </div>
-            </div>
-          )}
-
-          {sanitizedBio ? (
-            <div className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                About Tasker
-              </h2>
-              <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-                {sanitizedBio}
-              </p>
-            </div>
-          ) : (
-            <div className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                About Tasker
-              </h2>
-              <p className="mt-2 text-xs italic text-slate-400">
-                This tasker has not added a detailed bio yet.
-              </p>
-            </div>
-          )}
-
-          {skillList.length > 0 && (
-            <div className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Skills &amp; Specialties
-              </h2>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {skillList.map((skill) => (
-                  <span
-                    key={skill}
-                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 border border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#087F5B]" />
-                    <span>{skill}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {languageList.length > 0 && (
-            <div className="mt-6 border-t border-slate-100 pt-6 dark:border-slate-800">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Languages Spoken
-              </h2>
-              <div className="mt-2 flex flex-wrap gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
-                {languageList.join(", ")}
-              </div>
-            </div>
-          )}
-
-          {portfolioList.length > 0 && (
-            <div className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Portfolio &amp; Completed Projects
-              </h2>
-              <div className="mt-3 space-y-3">
-                {portfolioList.map((item, i) => {
-                  const safeProofLink = isSafeExternalProofUrl(item.url)
-                    ? item.url
-                    : null;
-                  const itemTitle = maskMessageContent(
-                    item.title || "Completed Job",
-                    false,
-                  );
-                  const itemDesc = item.description
-                    ? maskMessageContent(item.description, false)
-                    : null;
-
-                  return (
-                    <div
-                      key={i}
-                      className="flex items-start justify-between rounded-2xl border border-slate-100 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40"
+                    <span
+                      title="Identity Verification Pending"
+                      className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-white ring-4 ring-white dark:ring-slate-900"
                     >
-                      <div className="space-y-1">
-                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                          {itemTitle}
-                        </h3>
-                        {itemDesc && (
-                          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                            {itemDesc}
-                          </p>
+                      <Clock className="h-3.5 w-3.5" />
+                      <span className="sr-only">Verification Pending</span>
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1
+                      id="tasker-identity-heading"
+                      className="font-heading text-2xl font-black text-slate-900 sm:text-3xl dark:text-white"
+                    >
+                      {displayName}
+                    </h1>
+
+                    {isVerified ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                        <span>NIN &amp; BVN Verified</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+                        <Clock className="h-3.5 w-3.5 text-amber-600" />
+                        <span>Identity Verification Pending</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {sanitizedHeadline && (
+                    <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                      {sanitizedHeadline}
+                    </p>
+                  )}
+
+                  <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+                    {locationLabel && (
+                      <div className="flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                        <span>{locationLabel}</span>
+                      </div>
+                    )}
+                    {memberSince && (
+                      <div className="flex items-center gap-1.5">
+                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                        <span>Member since {memberSince}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="self-end sm:self-start">
+                <TaskerShareButton
+                  name={displayName}
+                  headline={sanitizedHeadline}
+                />
+              </div>
+            </div>
+
+            {/* Quick Metrics Ribbon */}
+            <div className="mt-6 grid grid-cols-2 gap-3 rounded-2xl border border-slate-100 bg-slate-50 p-4 sm:grid-cols-4 dark:border-slate-800 dark:bg-slate-800/50">
+              <div className="text-center sm:text-left">
+                <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Rating
+                </span>
+                <div className="mt-1 flex items-center justify-center gap-1 text-base font-black text-slate-900 sm:justify-start dark:text-white">
+                  {hasRealReviews ? (
+                    <>
+                      <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                      <span>{numericRating.toFixed(1)}</span>
+                      <span className="text-xs font-normal text-slate-400">
+                        ({totalReviewsCount})
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-xs font-medium text-slate-400">
+                      No reviews yet
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="text-center sm:text-left">
+                <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Completed
+                </span>
+                <p className="mt-1 text-base font-black text-slate-900 dark:text-white">
+                  {completedTasks}
+                </p>
+              </div>
+
+              <div className="text-center sm:text-left">
+                <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Experience
+                </span>
+                <p className="mt-1 text-base font-black text-slate-900 dark:text-white">
+                  {experienceDisplay}
+                </p>
+              </div>
+
+              <div className="text-center sm:text-left">
+                <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Starting Rate
+                </span>
+                <p className="mt-1 text-base font-black text-emerald-700 dark:text-emerald-400">
+                  {formattedRate}
+                </p>
+              </div>
+            </div>
+
+            {!isVerified && (
+              <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
+                <div className="flex items-start gap-3">
+                  <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <div className="text-xs text-amber-900 dark:text-amber-200">
+                    <strong className="font-bold">
+                      Identity Verification in Progress:{" "}
+                    </strong>
+                    This tasker&apos;s NIN documents are undergoing
+                    administrative review. Your booking is always protected
+                    under the{" "}
+                    <strong className="text-emerald-800 dark:text-emerald-400">
+                      Task 4 Cash 10% Escrow Guarantee
+                    </strong>{" "}
+                    — funds are held securely and released only after you inspect
+                    and approve the job.
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {sanitizedBio ? (
+              <div className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  About Tasker
+                </h2>
+                <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                  {sanitizedBio}
+                </p>
+              </div>
+            ) : (
+              <div className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  About Tasker
+                </h2>
+                <p className="mt-2 text-xs italic text-slate-400">
+                  This tasker has not added a detailed bio yet.
+                </p>
+              </div>
+            )}
+
+            {skillList.length > 0 && (
+              <div className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Skills &amp; Specialties
+                </h2>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {skillList.map((skill) => (
+                    <span
+                      key={skill}
+                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-200/80 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                      <span>{skill}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {languageList.length > 0 && (
+              <div className="mt-6 border-t border-slate-100 pt-6 dark:border-slate-800">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Languages Spoken
+                </h2>
+                <div className="mt-2 flex flex-wrap gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                  {languageList.join(", ")}
+                </div>
+              </div>
+            )}
+
+            {portfolioList.length > 0 && (
+              <div className="mt-8 border-t border-slate-100 pt-6 dark:border-slate-800">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Portfolio &amp; Completed Projects
+                </h2>
+                <div className="mt-3 space-y-3">
+                  {portfolioList.map((item, i) => {
+                    const safeProofLink = isSafeExternalProofUrl(item.url)
+                      ? item.url
+                      : null;
+                    const itemTitle = maskMessageContent(
+                      item.title || "Completed Job",
+                      false,
+                    );
+                    const itemDesc = item.description
+                      ? maskMessageContent(item.description, false)
+                      : null;
+
+                    return (
+                      <div
+                        key={i}
+                        className="flex items-start justify-between rounded-2xl border border-slate-100 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40"
+                      >
+                        <div className="space-y-1">
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                            {itemTitle}
+                          </h3>
+                          {itemDesc && (
+                            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                              {itemDesc}
+                            </p>
+                          )}
+                        </div>
+                        {safeProofLink && (
+                          <a
+                            href={safeProofLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-bold text-emerald-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-emerald-400"
+                          >
+                            <span>View Proof</span>
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
                         )}
                       </div>
-                      {safeProofLink && (
-                        <a
-                          href={safeProofLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-[#087F5B] hover:underline dark:text-emerald-400"
-                        >
-                          <span>View Proof</span>
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Client Reviews Section */}
+          <section
+            aria-labelledby="client-reviews-heading"
+            className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2
+                  id="client-reviews-heading"
+                  className="font-heading text-lg font-black text-slate-900 dark:text-white"
+                >
+                  Client Reviews
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {hasRealReviews
+                    ? "Verified customer feedback from completed tasks"
+                    : "No reviews submitted yet"}
+                </p>
+              </div>
+
+              {hasRealReviews && (
+                <div className="flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                  <span>{numericRating.toFixed(1)} / 5.0</span>
+                </div>
+              )}
+            </div>
+
+            {hasRealReviews && recentReviews.length > 0 ? (
+              <div className="mt-6 space-y-4 divide-y divide-slate-100 dark:divide-slate-800">
+                {recentReviews.map((r) => {
+                  const sanitizedComment = r.comment
+                    ? maskMessageContent(r.comment, false)
+                    : "";
+                  const clientInitial = (r.authorName || "C")
+                    .charAt(0)
+                    .toUpperCase();
+
+                  return (
+                    <div key={r.id} className="space-y-2 pt-4 first:pt-0">
+                      <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2.5">
+                          <div className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-slate-100 text-xs font-bold text-slate-800 shadow-2xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                            {r.authorImage ? (
+                              <Image
+                                src={r.authorImage}
+                                alt={r.authorName || "Client"}
+                                width={32}
+                                height={32}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <span>{clientInitial}</span>
+                            )}
+                          </div>
+
+                          <div>
+                            <p className="font-bold text-slate-900 dark:text-white">
+                              {r.authorName || "Verified Client"}
+                            </p>
+                            <div
+                              className="flex text-amber-400"
+                              aria-label={`${r.rating} out of 5 stars`}
+                            >
+                              {Array.from({ length: 5 }).map((_, idx) => (
+                                <Star
+                                  key={idx}
+                                  className={`h-3 w-3 ${
+                                    idx < r.rating
+                                      ? "fill-amber-400 text-amber-400"
+                                      : "text-slate-200 dark:text-slate-700"
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        {r.createdAt && (
+                          <span className="text-xs text-slate-400">
+                            {new Date(r.createdAt).toLocaleDateString(
+                              "en-NG",
+                              {
+                                month: "short",
+                                year: "numeric",
+                              },
+                            )}
+                          </span>
+                        )}
+                      </div>
+
+                      {sanitizedComment && (
+                        <p className="text-xs italic leading-relaxed text-slate-600 dark:text-slate-300">
+                          &ldquo;{sanitizedComment}&rdquo;
+                        </p>
                       )}
                     </div>
                   );
                 })}
               </div>
-            </div>
-          )}
-        </div>
-
-        {/* Client Reviews Section with Client Avatar */}
-        <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-black text-slate-900 dark:text-white">
-                Client Reviews
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {hasRealReviews
-                  ? "Verified customer feedback from completed tasks"
-                  : "No reviews submitted yet"}
-              </p>
-            </div>
-
-            {hasRealReviews && (
-              <div className="flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                <span>{numericRating.toFixed(1)} / 5.0</span>
+            ) : (
+              <div className="mt-6 rounded-2xl border border-dashed border-slate-200 p-8 text-center dark:border-slate-800">
+                <MessageSquare className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" />
+                <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  No public reviews yet. Be the first to hire {displayName} and
+                  leave a review.
+                </p>
               </div>
             )}
-          </div>
+          </section>
+        </div>
 
-          {hasRealReviews && recentReviews.length > 0 ? (
-            <div className="mt-6 space-y-4 divide-y divide-slate-100 dark:divide-slate-800">
-              {recentReviews.map((r) => {
-                const sanitizedComment = r.comment
-                  ? maskMessageContent(r.comment, false)
-                  : "";
-                const clientInitial = (r.authorName || "C").charAt(0).toUpperCase();
+        {/* Right Column (4 cols): Sticky Hire Panel & Credentials */}
+        <aside
+          aria-label="Booking and Safety Panel"
+          className="space-y-6 lg:col-span-4"
+        >
+          <div className="lg:sticky lg:top-24 space-y-6">
+            <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-baseline justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+                <div>
+                  <span className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Starting Price
+                  </span>
+                  <span className="font-heading text-xl font-black text-slate-900 dark:text-white">
+                    {formattedRate}
+                  </span>
+                </div>
 
-                return (
-                  <div key={r.id} className="pt-4 first:pt-0 space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2.5">
-                        <div className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-slate-100 text-xs font-bold text-slate-800 shadow-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                          {r.authorImage ? (
-                            <Image
-                              src={r.authorImage}
-                              alt={r.authorName || "Client"}
-                              width={32}
-                              height={32}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <span>{clientInitial}</span>
-                          )}
-                        </div>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold uppercase text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  10% Escrow Protected
+                </span>
+              </div>
 
-                        <div>
-                          <p className="font-bold text-slate-900 dark:text-white">
-                            {r.authorName || "Verified Client"}
-                          </p>
-                          <div className="flex text-amber-400">
-                            {Array.from({ length: 5 }).map((_, idx) => (
-                              <Star
-                                key={idx}
-                                className={`h-3 w-3 ${
-                                  idx < r.rating
-                                    ? "fill-amber-400 text-amber-400"
-                                    : "text-slate-200 dark:text-slate-700"
-                                }`}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      </div>
+              <div className="mt-5 space-y-2.5">
+                <Link
+                  href={`/tasks/create?tasker=${row.userId}`}
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <PlusCircle className="h-4 w-4" />
+                  <span>Hire {displayName.split(" ")[0]}</span>
+                </Link>
 
-                      {r.createdAt && (
-                        <span className="text-[11px] text-slate-400">
-                          {new Date(r.createdAt).toLocaleDateString("en-NG", {
-                            month: "short",
-                            year: "numeric",
-                          })}
-                        </span>
-                      )}
+                <Link
+                  href={`/tasks/create?tasker=${row.userId}&intent=quote`}
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  <span>Request Custom Quote</span>
+                </Link>
+              </div>
+
+              <div className="mt-5 space-y-2 rounded-2xl border border-slate-200/80 bg-slate-50 p-3.5 text-xs dark:border-slate-700/60 dark:bg-slate-800/40">
+                <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                  <PhoneCall className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Direct Contact Policy</span>
+                </div>
+                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  Tasker telephone numbers and direct call options unlock
+                  automatically inside your workspace once escrow is funded.
+                </p>
+              </div>
+
+              <div className="mt-3 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4 text-xs dark:border-emerald-900/40 dark:bg-emerald-950/40">
+                <div className="flex items-center gap-2 font-bold text-emerald-900 dark:text-emerald-200">
+                  <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>10% Escrow Protection</span>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-emerald-800 dark:text-emerald-300">
+                  Your payment is held safely in escrow under our standard 10%
+                  platform fee / 90% net tasker payout model. Funds are only
+                  released to {displayName.split(" ")[0]} after you review and
+                  approve the completed job.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Trust &amp; Credentials
+                </h3>
+                {isVerified ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    <ShieldCheck className="h-3 w-3" />
+                    <span>{isTaskerPro ? "Tasker Pro" : "Verified Tasker"}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                    <Clock className="h-3 w-3" />
+                    <span>Unverified</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-4 space-y-3.5">
+                {isVerified ? (
+                  <div className="flex items-start gap-2.5 text-xs">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <div>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        NIN &amp; BVN Cleared
+                      </span>
+                      <span className="block text-xs text-emerald-700 dark:text-emerald-400">
+                        Vetted by Task 4 Cash compliance
+                      </span>
                     </div>
-
-                    {sanitizedComment && (
-                      <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 italic">
-                        &ldquo;{sanitizedComment}&rdquo;
-                      </p>
-                    )}
                   </div>
-                );
-              })}
+                ) : (
+                  <div className="flex items-start gap-2.5 text-xs">
+                    <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                    <div>
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">
+                        ID Verification Pending
+                      </span>
+                      <span className="block text-xs text-slate-400">
+                        Awaiting compliance clearance
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-start gap-2.5 text-xs">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <div>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      {locationLabel}
+                    </span>
+                    <span className="block text-xs text-slate-400">
+                      Active Service Territory
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-2.5 text-xs">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <div>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      100% Escrow Payment Safety
+                    </span>
+                    <span className="block text-xs text-slate-400">
+                      Protected against unfulfilled work
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
-          ) : (
-            <div className="mt-6 rounded-2xl border border-dashed border-slate-200 p-8 text-center dark:border-slate-800">
-              <MessageSquare className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" />
-              <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                No public reviews yet. Be the first to hire {displayName} and
-                leave a review.
-              </p>
-            </div>
-          )}
-        </div>
+          </div>
+        </aside>
       </div>
-
-      {/* Right Column (4 cols): Sticky Hire Panel & Credentials */}
-      <aside className="space-y-6 lg:col-span-4">
-        <div className="sticky top-24 space-y-6">
-          <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-baseline justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
-              <div>
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Starting Price
-                </span>
-                <span className="text-xl font-black text-slate-900 dark:text-white">
-                  {formattedRate}
-                </span>
-              </div>
-
-              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-black uppercase text-[#087F5B] dark:bg-emerald-950/60 dark:text-emerald-300">
-                10% Escrow Protected
-              </span>
-            </div>
-
-            <div className="mt-5 space-y-2.5">
-              <Link
-                href={`/post-task?tasker=${row.userId}`}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#087F5B] px-4 py-3 text-sm font-bold text-white shadow-xs transition-all hover:bg-[#066347] active:scale-[0.98]"
-              >
-                <PlusCircle className="h-4 w-4" />
-                <span>Hire {displayName.split(" ")[0]}</span>
-              </Link>
-
-              <Link
-                href={`/post-task?tasker=${row.userId}&intent=quote`}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
-              >
-                <MessageSquare className="h-3.5 w-3.5" />
-                <span>Request Custom Quote</span>
-              </Link>
-            </div>
-
-            <div className="mt-5 rounded-2xl bg-slate-50 p-3.5 text-xs border border-slate-200/80 dark:bg-slate-800/40 dark:border-slate-700/60 space-y-2">
-              <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
-                <PhoneCall className="h-3.5 w-3.5 text-[#087F5B] dark:text-emerald-400" />
-                <span>Direct Contact Policy</span>
-              </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                Tasker telephone numbers and direct call options unlock
-                automatically inside your workspace once escrow is funded.
-              </p>
-            </div>
-
-            <div className="mt-3 rounded-2xl bg-emerald-50/70 p-4 text-xs dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40">
-              <div className="flex items-center gap-2 font-bold text-emerald-900 dark:text-emerald-200">
-                <Lock className="h-4 w-4 text-[#087F5B] dark:text-emerald-400" />
-                <span>10% Escrow Protection</span>
-              </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-emerald-800 dark:text-emerald-300">
-                Your payment is held safely in escrow under our standard 10% platform fee / 90% net tasker payout model. Funds are only released to{" "}
-                {displayName.split(" ")[0]} after you review and approve the
-                completed job.
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Trust &amp; Credentials
-              </h3>
-              {isVerified ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-[#087F5B] dark:bg-emerald-950/60 dark:text-emerald-300">
-                  <ShieldCheck className="h-3 w-3" />
-                  {isTaskerPro ? "Tasker Pro" : "Verified Tasker"}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                  <Clock className="h-3 w-3" />
-                  Unverified
-                </span>
-              )}
-            </div>
-
-            <div className="mt-4 space-y-3.5">
-              {isVerified ? (
-                <div className="flex items-start gap-2.5 text-xs">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#087F5B] dark:text-emerald-400" />
-                  <div>
-                    <span className="font-bold text-slate-900 dark:text-white">
-                      NIN &amp; BVN Cleared
-                    </span>
-                    <span className="block text-[10px] text-emerald-700 dark:text-emerald-400">
-                      Vetted by Task 4 Cash compliance
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-start gap-2.5 text-xs">
-                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-                  <div>
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">
-                      ID Verification Pending
-                    </span>
-                    <span className="block text-[10px] text-slate-400">
-                      Awaiting compliance clearance
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-start gap-2.5 text-xs">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#087F5B] dark:text-emerald-400" />
-                <div>
-                  <span className="font-medium text-slate-800 dark:text-slate-200">
-                    {locationLabel}
-                  </span>
-                  <span className="block text-[10px] text-slate-400">
-                    Active Service Territory
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5 text-xs">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#087F5B] dark:text-emerald-400" />
-                <div>
-                  <span className="font-medium text-slate-800 dark:text-slate-200">
-                    100% Escrow Payment Safety
-                  </span>
-                  <span className="block text-[10px] text-slate-400">
-                    Protected against unfulfilled work
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </aside>
-    </div>
+    </>
   );
 }
 
@@ -885,20 +967,24 @@ function TaskerSkeleton() {
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 animate-pulse">
       <div className="space-y-6 lg:col-span-8">
-        <div className="rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-start gap-4">
-            <div className="h-20 w-20 rounded-3xl bg-slate-100 dark:bg-slate-800" />
-            <div className="flex-1 space-y-2">
-              <div className="h-6 w-1/3 rounded bg-slate-100 dark:bg-slate-800" />
-              <div className="h-4 w-1/2 rounded bg-slate-50 dark:bg-slate-800/60" />
+            <div className="h-20 w-20 shrink-0 rounded-3xl bg-slate-100 dark:bg-slate-800" />
+            <div className="flex-1 space-y-2.5">
+              <div className="h-6 w-1/3 rounded-lg bg-slate-200 dark:bg-slate-800" />
+              <div className="h-4 w-1/2 rounded bg-slate-100 dark:bg-slate-800/60" />
+              <div className="h-3.5 w-1/4 rounded bg-slate-100 dark:bg-slate-800/60" />
             </div>
           </div>
-          <div className="mt-6 h-20 rounded-2xl bg-slate-50 dark:bg-slate-800/40" />
-          <div className="mt-6 h-24 rounded-2xl bg-slate-50 dark:bg-slate-800/40" />
+          <div className="mt-6 h-20 rounded-2xl bg-slate-100 dark:bg-slate-800/40" />
+          <div className="mt-6 space-y-2">
+            <div className="h-4 w-1/4 rounded bg-slate-100 dark:bg-slate-800" />
+            <div className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800/40" />
+          </div>
         </div>
       </div>
       <div className="lg:col-span-4">
-        <div className="h-64 rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900" />
+        <div className="h-80 rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900" />
       </div>
     </div>
   );
@@ -910,24 +996,30 @@ export default function TaskerProfilePage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <div className="min-h-screen bg-slate-50/50 py-8 sm:py-10 dark:bg-slate-950">
+    <div className="min-h-dvh bg-slate-50/50 py-6 sm:py-10 dark:bg-slate-950">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <nav
           aria-label="Breadcrumb"
           className="mb-6 flex items-center gap-1.5 text-xs font-semibold text-slate-500"
         >
-          <Link href="/" className="hover:text-slate-900 dark:hover:text-white">
+          <Link
+            href="/"
+            className="rounded p-1 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:text-white"
+          >
             Home
           </Link>
-          <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+          <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
           <Link
             href="/taskers"
-            className="hover:text-slate-900 dark:hover:text-white"
+            className="rounded p-1 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:text-white"
           >
             Taskers
           </Link>
-          <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-          <span className="text-slate-900 dark:text-white" aria-current="page">
+          <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+          <span
+            className="font-bold text-slate-900 dark:text-white"
+            aria-current="page"
+          >
             Profile
           </span>
         </nav>

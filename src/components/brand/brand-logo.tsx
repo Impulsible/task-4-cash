@@ -12,10 +12,34 @@ export interface BrandLogoProps {
 }
 
 const sizeMap = {
-  sm: { icon: 28, text: "text-base sm:text-lg", cursive: "text-lg sm:text-xl", sub: "text-[9px]", gap: "gap-2" },
-  md: { icon: 36, text: "text-lg sm:text-xl", cursive: "text-xl sm:text-2xl", sub: "text-[10px]", gap: "gap-2" },
-  lg: { icon: 44, text: "text-xl sm:text-2xl", cursive: "text-2xl sm:text-3xl", sub: "text-xs", gap: "gap-2.5" },
-  xl: { icon: 54, text: "text-2xl sm:text-3xl", cursive: "text-3xl sm:text-4xl", sub: "text-xs", gap: "gap-3" },
+  sm: {
+    icon: 28,
+    text: "text-base sm:text-lg",
+    cursive: "text-lg sm:text-xl",
+    sub: "text-xs",
+    gap: "gap-2",
+  },
+  md: {
+    icon: 36,
+    text: "text-lg sm:text-xl",
+    cursive: "text-xl sm:text-2xl",
+    sub: "text-xs",
+    gap: "gap-2.5",
+  },
+  lg: {
+    icon: 44,
+    text: "text-xl sm:text-2xl",
+    cursive: "text-2xl sm:text-3xl",
+    sub: "text-xs",
+    gap: "gap-3",
+  },
+  xl: {
+    icon: 54,
+    text: "text-2xl sm:text-3xl",
+    cursive: "text-3xl sm:text-4xl",
+    sub: "text-xs",
+    gap: "gap-3.5",
+  },
 };
 
 export function BrandLogo({
@@ -37,7 +61,7 @@ export function BrandLogo({
         className
       )}
     >
-      {/* SVG Icon Emblem (showText={false} PREVENTS DUPLICATION) */}
+      {/* SVG Icon Emblem (showText={false} PREVENTS DUPLICATE TYPOGRAPHY) */}
       <div className="relative transition-transform duration-300 ease-out group-hover:scale-105 shrink-0">
         <Task4CashLogo
           size={icon}
@@ -46,7 +70,7 @@ export function BrandLogo({
         />
       </div>
 
-      {/* Typography with Cursive 'Cash' Accent */}
+      {/* Typography Header & Brand Accent */}
       <div className="flex flex-col leading-none">
         <div className="flex items-baseline leading-none tracking-tight">
           {/* Main "TASK" */}
@@ -77,11 +101,11 @@ export function BrandLogo({
           </span>
         </div>
 
-        {/* Optional Micro Tagline */}
+        {/* High-Legibility Micro Tagline */}
         {showTagline && (
           <span
             className={cn(
-              "font-sans font-semibold uppercase tracking-widest mt-1 text-left",
+              "font-sans font-bold uppercase tracking-widest mt-1 text-left",
               sub,
               isDark ? "text-slate-300" : "text-slate-500 dark:text-slate-400"
             )}
@@ -99,8 +123,8 @@ export function BrandLogo({
     <Link
       href={href}
       onClick={onClick}
-      className="inline-flex items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 shrink-0"
-      aria-label="Task 4 Cash Homepage"
+      className="inline-flex min-h-11 items-center rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-950 shrink-0"
+      aria-label="Task4Cash Homepage"
     >
       {content}
     </Link>

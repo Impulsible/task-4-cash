@@ -1,16 +1,12 @@
-﻿/* eslint-disable @typescript-eslint/no-unused-vars */
-import type { Metadata } from "next";
+﻿import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  ShieldCheck,
   Lock,
   Wallet,
   Building2,
-  Users2,
   CheckCircle2,
   ArrowRight,
   Scale,
-  Sparkles,
   MapPin,
   BadgeCheck,
   TrendingUp,
@@ -21,6 +17,8 @@ export const metadata: Metadata = {
   title: "About Us | Building Lagos’s Trust Infrastructure | TASK 4 CASH",
   description:
     "Task 4 Cash is the premier two-sided services marketplace for Lagos, Nigeria, eliminating hiring and payment risks through bank-grade escrow and verified identity.",
+  alternates: { canonical: "/about" },
+  robots: { index: true, follow: true },
   openGraph: {
     title: "About Us | TASK 4 CASH",
     description:
@@ -43,7 +41,7 @@ const PILLARS = [
     title: "Government Identity Verification",
     description:
       "Trust begins with accountability. We cross-verify government-issued NIN and BVN credentials for task professionals, creating a traceable, secure marketplace for homes and businesses.",
-    badge: "NIN & BVN Screened",
+    badge: "NIN Screened",
   },
   {
     icon: TrendingUp,
@@ -61,6 +59,41 @@ const PILLARS = [
   },
 ];
 
+const GUARANTEES = [
+  {
+    icon: Lock,
+    iconClassName: "text-brand",
+    value: "100%",
+    label: "Escrow Security",
+    description:
+      "Funds are held in neutral vault holding before work begins.",
+  },
+  {
+    icon: BadgeCheck,
+    iconClassName: "text-gold",
+    value: "NIN",
+    label: "Identity Checks",
+    description:
+      "Government ID verification cross-referenced for safety.",
+  },
+  {
+    icon: Wallet,
+    iconClassName: "text-emerald-600",
+    value: "₦0",
+    label: "Upfront Risk",
+    description:
+      "No money is released until you physically verify satisfaction.",
+  },
+  {
+    icon: Cpu,
+    iconClassName: "text-navy",
+    value: "< 15 min",
+    label: "Fast Matching",
+    description:
+      "Quick responses from verified professionals in your local area.",
+  },
+];
+
 const DISTRICTS = [
   { zone: "Lekki Phase 1 & Ikoyi", label: "Residential & Corporate Hubs" },
   { zone: "Ikeja GRA & Maryland", label: "Commercial & Mainland Centers" },
@@ -72,26 +105,26 @@ const DISTRICTS = [
 
 export default function AboutPage() {
   return (
-    <div className="min-h-screen bg-cream antialiased selection:bg-brand/10 selection:text-brand">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 sm:py-16 space-y-20">
+    <div className="min-h-dvh bg-cream antialiased selection:bg-brand/10 selection:text-brand">
+      <div className="mx-auto max-w-6xl space-y-12 px-4 py-10 sm:space-y-16 sm:px-6 sm:py-16 lg:space-y-20 lg:px-8">
         {/* ====================================================================
             1. HERO / EXECUTIVE SUMMARY
             ==================================================================== */}
-        <section className="text-center max-w-3xl mx-auto space-y-6">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-brand text-xs font-bold tracking-wide">
-            <Building2 className="w-4 h-4 text-brand" />
+        <section className="mx-auto max-w-3xl space-y-6 text-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200/80 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold tracking-wide text-brand">
+            <Building2 className="h-4 w-4 text-brand" aria-hidden="true" />
             <span>Task 4 Cash Technologies Ltd • Lagos, Nigeria</span>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-heading text-navy tracking-tight leading-[1.15]">
+          <h1 className="font-heading text-3xl font-extrabold leading-tight tracking-tight text-navy sm:text-4xl lg:text-5xl">
             Building the{" "}
-            <span className="text-brand font-cursive font-normal text-4xl sm:text-5xl lg:text-6xl block sm:inline">
+            <span className="block font-cursive text-4xl font-normal sm:inline sm:text-5xl lg:text-6xl">
               trust infrastructure
             </span>{" "}
             for Lagos&apos;s service economy.
           </h1>
 
-          <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl mx-auto">
+          <p className="mx-auto max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
             We are bridging the gap between everyday Lagosians who need reliable
             help and verified professionals seeking guaranteed pay. No more
             roadside uncertainty, no more unpaid work.
@@ -101,127 +134,57 @@ export default function AboutPage() {
         {/* ====================================================================
             2. THE PROBLEM & OUR ORIGIN (STORY SECTION)
             ==================================================================== */}
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center bg-white rounded-3xl p-8 sm:p-12 border border-slate-200/80 shadow-xs">
+        <section className="grid grid-cols-1 items-center gap-8 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-10 lg:grid-cols-2 lg:p-12">
           <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold uppercase tracking-wider">
+            <div className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold uppercase tracking-wider text-slate-700">
               <span>Why We Started</span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold font-heading text-navy leading-tight">
+            <h2 className="font-heading text-2xl font-extrabold leading-tight text-navy sm:text-3xl">
               Solving the Fundamental Friction of Informal Service Hiring
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
               In Lagos, finding a skilled plumber, electrician, technician, or
               assistant traditionally relies on informal word-of-mouth or
               roadside negotiations. Customers frequently face sub-standard
               work, inflated pricing, or unverified strangers entering their
               homes.
             </p>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
               At the same time, honest, hardworking taskers regularly complete
               strenuous work only to be delayed, shortchanged, or denied payment
               altogether.
             </p>
-            <p className="text-xs sm:text-sm font-semibold text-navy leading-relaxed">
+            <p className="text-xs font-semibold leading-relaxed text-navy sm:text-sm">
               Task 4 Cash creates an institutional layer of certainty: every
               task is escrow-funded upfront, identity-verified, and settled
               immediately upon completion.
             </p>
           </div>
 
-          {/* Infographic Metric Highlights */}
+          {/* Infographic Metric Highlights — semantic definition list */}
           <div className="grid grid-cols-2 gap-4">
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
-              <Lock className="w-6 h-6 text-brand" />
-              <p className="text-xl font-extrabold font-heading text-navy">
-                100%
-              </p>
-              <p className="text-xs font-bold text-slate-700">
-                Escrow Security
-              </p>
-              <p className="text-[11px] text-slate-500 leading-normal">
-                Funds are held in neutral vault holding before work begins.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
-              <BadgeCheck className="w-6 h-6 text-gold" />
-              <p className="text-xl font-extrabold font-heading text-navy">
-                NIN / BVN
-              </p>
-              <p className="text-xs font-bold text-slate-700">
-                Identity Checks
-              </p>
-              <p className="text-[11px] text-slate-500 leading-normal">
-                Government ID verification cross-referenced for safety.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
-              <Wallet className="w-6 h-6 text-emerald-600" />
-              <p className="text-xl font-extrabold font-heading text-navy">
-                ₦0
-              </p>
-              <p className="text-xs font-bold text-slate-700">Upfront Risk</p>
-              <p className="text-[11px] text-slate-500 leading-normal">
-                No money is released until you physically verify satisfaction.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
-              <Cpu className="w-6 h-6 text-navy" />
-              <p className="text-xl font-extrabold font-heading text-navy">
-                &lt; 15 min
-              </p>
-              <p className="text-xs font-bold text-slate-700">Fast Matching</p>
-              <p className="text-[11px] text-slate-500 leading-normal">
-                Quick responses from verified professionals in your local area.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* ====================================================================
-            3. OUR CORE PILLARS & VALUES
-            ==================================================================== */}
-        <section className="space-y-8">
-          <div className="text-center space-y-2 max-w-2xl mx-auto">
-            <span className="text-xs font-bold uppercase tracking-widest text-brand">
-              Core Principles
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold font-heading text-navy">
-              What Guides Every Decision We Make
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600">
-              Our marketplace is engineered with strict safeguards to protect
-              both the Customer&apos;s hard-earned money and the tasker&apos;s
-              labor.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {PILLARS.map((pillar) => {
-              const Icon = pillar.icon;
+            {GUARANTEES.map((stat) => {
+              const Icon = stat.icon;
               return (
                 <div
-                  key={pillar.title}
-                  className="bg-white rounded-2xl p-7 border border-slate-200/80 shadow-xs hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                  key={stat.label}
+                  className="flex flex-col gap-2 rounded-2xl border border-slate-200/70 bg-slate-50 p-4 sm:p-6"
                 >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-center text-brand shadow-2xs">
-                        <Icon className="w-6 h-6" />
-                      </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                        {pillar.badge}
-                      </span>
-                    </div>
-                    <h3 className="text-lg font-bold text-navy leading-snug">
-                      {pillar.title}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                      {pillar.description}
-                    </p>
-                  </div>
+                  <Icon
+                    className={`h-6 w-6 shrink-0 ${stat.iconClassName}`}
+                    aria-hidden="true"
+                  />
+                  <dl className="flex flex-col gap-1">
+                    <dt className="order-2 text-xs font-bold text-slate-700">
+                      {stat.label}
+                    </dt>
+                    <dd className="order-1 font-heading text-xl font-extrabold text-navy">
+                      {stat.value}
+                    </dd>
+                    <dd className="order-3 text-xs leading-normal text-slate-500">
+                      {stat.description}
+                    </dd>
+                  </dl>
                 </div>
               );
             })}
@@ -229,48 +192,100 @@ export default function AboutPage() {
         </section>
 
         {/* ====================================================================
+            3. OUR CORE PILLARS & VALUES
+            ==================================================================== */}
+        <section className="space-y-8">
+          <div className="mx-auto max-w-2xl space-y-2 text-center">
+            <span className="text-xs font-bold uppercase tracking-widest text-brand">
+              Core Principles
+            </span>
+            <h2 className="font-heading text-2xl font-extrabold text-navy sm:text-3xl">
+              What Guides Every Decision We Make
+            </h2>
+            <p className="text-xs text-slate-600 sm:text-sm">
+              Our marketplace is engineered with strict safeguards to protect
+              both the Client&apos;s hard-earned money and the tasker&apos;s
+              labor.
+            </p>
+          </div>
+
+          <ul className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            {PILLARS.map((pillar) => {
+              const Icon = pillar.icon;
+              return (
+                <li
+                  key={pillar.title}
+                  className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all hover:shadow-md sm:p-7"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50 text-brand shadow-sm">
+                      <Icon className="h-6 w-6" aria-hidden="true" />
+                    </div>
+                    <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-slate-700">
+                      {pillar.badge}
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-bold leading-snug text-navy">
+                    {pillar.title}
+                  </h3>
+                  <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+                    {pillar.description}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        {/* ====================================================================
             4. LAGOS SERVICE COVERAGE FOOTPRINT
             ==================================================================== */}
-        <section className="rounded-3xl bg-navy text-white p-8 sm:p-12 relative overflow-hidden shadow-xl">
-          <div className="relative z-10 max-w-3xl mx-auto text-center space-y-4 mb-8">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-gold text-xs font-bold uppercase tracking-wider">
-              <MapPin className="w-3.5 h-3.5" />
+        <section className="relative overflow-hidden rounded-3xl bg-navy p-6 text-white shadow-xl sm:p-10 lg:p-12">
+          <div className="relative z-10 mx-auto mb-8 max-w-3xl space-y-4 text-center">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-gold">
+              <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Operational Territory</span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold font-heading text-white">
+            <h2 className="font-heading text-2xl font-extrabold text-white sm:text-3xl">
               Proudly Tailored for Lagos State
             </h2>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
               We focus exclusively on the specific geographic, logistic, and
               security realities of Lagos commerce across both Island and
               Mainland hubs.
             </p>
           </div>
 
-          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <ul className="relative z-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {DISTRICTS.map((item) => (
-              <div
+              <li
                 key={item.zone}
-                className="p-4 rounded-xl bg-white/5 border border-white/10 backdrop-blur-xs flex items-center gap-3"
+                className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-4 backdrop-blur-sm"
               >
-                <div className="w-8 h-8 rounded-lg bg-brand/20 border border-brand/30 flex items-center justify-center text-emerald-400 shrink-0">
-                  <MapPin className="w-4 h-4" />
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand/30 bg-brand/20 text-emerald-400">
+                  <MapPin className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <div>
                   <p className="text-xs font-bold text-white">{item.zone}</p>
-                  <p className="text-[10px] text-slate-300">{item.label}</p>
+                  <p className="text-xs text-slate-300">{item.label}</p>
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
 
-          <div className="relative z-10 mt-8 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-300">
+          <div className="relative z-10 mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs text-slate-300">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              <CheckCircle2
+                className="h-4 w-4 shrink-0 text-emerald-400"
+                aria-hidden="true"
+              />
               <span>Direct NIBSS Payouts to all Nigerian Commercial Banks</span>
             </div>
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              <CheckCircle2
+                className="h-4 w-4 shrink-0 text-emerald-400"
+                aria-hidden="true"
+              />
               <span>NDPR Data Protection & 256-Bit SSL Encryption</span>
             </div>
           </div>
@@ -279,32 +294,32 @@ export default function AboutPage() {
         {/* ====================================================================
             5. EXECUTIVE CALL TO ACTION
             ==================================================================== */}
-        <section className="bg-white rounded-3xl p-8 sm:p-12 border border-slate-200/80 shadow-xs text-center space-y-6">
-          <div className="space-y-2 max-w-xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-extrabold font-heading text-navy">
+        <section className="space-y-6 rounded-3xl border border-slate-200/80 bg-white p-6 text-center shadow-sm sm:p-10 lg:p-12">
+          <div className="mx-auto max-w-xl space-y-2">
+            <h2 className="font-heading text-2xl font-extrabold text-navy sm:text-3xl">
               Join the New Standard of Service Commerce
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600">
+            <p className="text-xs text-slate-600 sm:text-sm">
               Whether you need to hire trusted help today or want to monetize
               your specialized trade skills, Task 4 Cash provides the guaranteed
               platform you need.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
-              href="/login?redirect=/tasks/create"
-              className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-navy hover:bg-slate-900 text-white font-bold text-sm shadow-md transition-all text-center flex items-center justify-center gap-2"
+              href={`/login?callbackUrl=${encodeURIComponent("/tasks/create")}`}
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-navy px-6 py-3.5 text-sm font-bold text-white shadow-md transition-all hover:bg-slate-900 sm:w-auto"
             >
               <span>Post a Task (Free)</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             <Link
               href="/register?role=tasker"
-              className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-brand hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-brand/20 transition-all text-center flex items-center justify-center gap-2"
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3.5 text-sm font-bold text-white shadow-md shadow-brand/20 transition-all hover:bg-emerald-700 sm:w-auto"
             >
               <span>Become a Verified Tasker</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
         </section>

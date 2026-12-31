@@ -1,11 +1,20 @@
 ﻿@import "tailwindcss";
+
+/* -------------------------------------------------- */
+/* 0. Third-Party Plugin Imports                      */
+/* (Keep if tw-animate-css is in your package.json)   */
+/* -------------------------------------------------- */
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+/* -------------------------------------------------- */
+/* 1. Selector-Based Dark Mode Variant (Tailwind v4)  */
+/* Zero specificity (:where) & supports <html class="dark"> */
+/* -------------------------------------------------- */
+@custom-variant dark (&:where(.dark, .dark *));
 
-/* ---------------------------------- */
-/* 1. shadcn / semantic tokens         */
-/* ---------------------------------- */
+/* -------------------------------------------------- */
+/* 2. shadcn / Semantic Theme Variables               */
+/* -------------------------------------------------- */
 :root {
   --background: #f7f8f6;
   --foreground: #263746;
@@ -69,20 +78,26 @@
   --accent-foreground: #0a141b;
   --destructive: #e0655a;
   --destructive-foreground: #ffffff;
+  --success: #14a376;
+  --warning: #f4a340;
+  --info: #388bfd;
   --border: #23394c;
   --input: #2b465c;
   --ring: #14a376;
+
   --sidebar: #111f29;
   --sidebar-foreground: #f7f8f6;
   --sidebar-primary: #14a376;
+  --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #1b2f3e;
+  --sidebar-accent-foreground: #f7f8f6;
   --sidebar-border: #23394c;
+  --sidebar-ring: #14a376;
 }
 
-/* ---------------------------------- */
-/* 2. Tailwind v4 theme — Brand       */
-/* Trust & Opportunity                */
-/* ---------------------------------- */
+/* -------------------------------------------------- */
+/* 3. Static Brand Tokens & Keyframe Animations       */
+/* -------------------------------------------------- */
 @theme {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-manrope), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
@@ -129,7 +144,7 @@
   --color-gold-800: #8f4e18;
   --color-gold-900: #744116;
 
-  /* Warm white + Ink */
+  /* Warm White & Ink */
   --color-cream: #f7f8f6;
   --color-ink: #263746;
   --color-ink-soft: #5b6b7a;
@@ -147,6 +162,8 @@
   --animate-fade-up: fade-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-scale-in: scale-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-shimmer: shimmer 2s linear infinite;
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
 
   @keyframes fade-up {
     from { opacity: 0; transform: translateY(16px); }
@@ -160,8 +177,19 @@
     from { background-position: 200% 0; }
     to { background-position: -200% 0; }
   }
+  @keyframes accordion-down {
+    from { height: 0; }
+    to { height: var(--radix-accordion-content-height); }
+  }
+  @keyframes accordion-up {
+    from { height: var(--radix-accordion-content-height); }
+    to { height: 0; }
+  }
 }
 
+/* -------------------------------------------------- */
+/* 4. Runtime Inlined Theme Utilities (shadcn)        */
+/* -------------------------------------------------- */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -178,9 +206,23 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -188,16 +230,20 @@
   --color-chart-5: var(--chart-5);
 }
 
-/* ---------------------------------- */
-/* 3. Base & Mobile Viewport Shield   */
-/* ---------------------------------- */
+/* -------------------------------------------------- */
+/* 5. Base Resets & Mobile Viewport Protection        */
+/* -------------------------------------------------- */
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--border);
     box-sizing: border-box;
   }
 
-  /* Interactive Elements: System-wide Hand / Pointer Cursor */
+  /* Interactive Elements: Restore System-wide Hand Pointer Cursor */
   button,
   [type='button'],
   [type='reset'],
@@ -222,7 +268,7 @@
     cursor: not-allowed;
   }
 
-  /* HARD STOP: Zero accidental horizontal scroll on mobile */
+  /* Zero accidental horizontal scroll on mobile viewports */
   html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
@@ -231,13 +277,17 @@
   }
 
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
     font-feature-settings: "cv11", "ss01";
     text-rendering: optimizeLegibility;
     min-height: 100dvh;
     max-width: 100vw;
     overflow-x: clip;
     position: relative;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     -webkit-overflow-scrolling: touch;
   }
 
@@ -253,7 +303,7 @@
 
   ::selection {
     background: #087f5b;
-    color: #fff;
+    color: #ffffff;
   }
 
   :focus-visible {
@@ -282,9 +332,9 @@
   }
 }
 
-/* ---------------------------------- */
-/* 4. Utilities & Mobile Touch Strips */
-/* ---------------------------------- */
+/* -------------------------------------------------- */
+/* 6. Utility Helper Classes                          */
+/* -------------------------------------------------- */
 @layer components {
   .skip-link {
     position: absolute;
@@ -292,7 +342,7 @@
     top: 0;
     z-index: 100;
     background: #172b3a;
-    color: #fff;
+    color: #ffffff;
     padding: 0.75rem 1.25rem;
     border-radius: 0 0 0.75rem 0;
     font-weight: 600;
@@ -312,16 +362,21 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Scrollbar hiding for edge-to-edge mobile carousels & tabs */
-  .no-scrollbar::-webkit-scrollbar {
+  /* Scrollbar suppression for horizontal swipe containers */
+  .no-scrollbar::-webkit-scrollbar,
+  .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
-  .no-scrollbar {
+  .no-scrollbar,
+  .scrollbar-none {
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
 }
 
+/* -------------------------------------------------- */
+/* 7. Accessibility: Reduced Motion Preference        */
+/* -------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -330,6 +385,8 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

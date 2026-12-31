@@ -6,6 +6,7 @@ import { requireAdminSession } from "@/modules/admin/guard";
 import { db } from "@/db";
 import { disputes, payouts } from "@/db/schema";
 import { eq, or } from "drizzle-orm";
+import { AdminSignOutButton } from "@/components/admin/admin-sign-out-button";
 import {
   LayoutDashboard,
   ShieldAlert,
@@ -28,7 +29,6 @@ import {
   Receipt,
   ExternalLink,
   ShieldCheck,
-  LogOut,
 } from "lucide-react";
 
 export const metadata = {
@@ -190,7 +190,7 @@ async function AdminSidebarAsync() {
                       <span>{item.label}</span>
                     </div>
                     {Boolean(item.count) && item.count! > 0 && (
-                      <span className="rounded-full bg-rose-500 px-1.5 py-0.2 font-mono text-[9px] font-black text-white">
+                      <span className="rounded-full bg-rose-500 px-1.5 py-0.5 font-mono text-[9px] font-black text-white">
                         {item.count}
                       </span>
                     )}
@@ -202,7 +202,7 @@ async function AdminSidebarAsync() {
         </div>
       </div>
 
-      {/* Switcher & Sign Out Actions */}
+      {/* Switcher & Sign Out Button */}
       <div className="pt-4 border-t border-slate-100 dark:border-slate-800 px-2 space-y-2">
         <Link
           href="/dashboard"
@@ -212,15 +212,10 @@ async function AdminSidebarAsync() {
           <span>Client Dashboard</span>
         </Link>
 
-        <form action="/api/auth/signout" method="POST">
-          <button
-            type="submit"
-            className="flex w-full items-center gap-2 text-xs font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 transition py-1 cursor-pointer"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sign Out Admin</span>
-          </button>
-        </form>
+        <AdminSignOutButton
+          className="flex w-full items-center gap-2 text-xs font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 transition py-1 cursor-pointer"
+          text="Sign Out Admin"
+        />
       </div>
     </aside>
   );

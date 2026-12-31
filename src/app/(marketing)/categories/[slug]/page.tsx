@@ -126,7 +126,7 @@ const CANONICAL_CATEGORIES: Record<string, CategoryFallback> = {
 function formatTaskBudget(
   minVal?: string | number | null,
   maxVal?: string | number | null,
-  currency = "NGN",
+  currency = "NGN"
 ): string {
   const min = minVal != null && minVal !== "" ? Number(minVal) : null;
   const max = maxVal != null && maxVal !== "" ? Number(maxVal) : null;
@@ -164,7 +164,7 @@ export async function generateStaticParams() {
   } catch (error) {
     console.warn(
       "[STATIC_PARAMS] DB not ready during build; using canonical slugs:",
-      error,
+      error
     );
   }
 
@@ -195,7 +195,7 @@ async function getCategoryBySlug(slug: string) {
   } catch (error) {
     console.error(
       `[DATABASE_ERROR] Failed to fetch category "${slug}":`,
-      error,
+      error
     );
   }
 
@@ -239,7 +239,7 @@ async function getOpenTasksForCategory(categoryId: string) {
   } catch (error) {
     console.error(
       `[DATABASE_ERROR] Failed to fetch tasks for category "${categoryId}":`,
-      error,
+      error
     );
     return [];
   }
@@ -268,7 +268,7 @@ export async function generateMetadata({
     title: `${category.name} Services & Tasks in Lagos | Task 4 Cash`,
     description:
       category.description ||
-      `Find vetted taskers and taskers for ${category.name.toLowerCase()} in Lagos. Compare transparent offers with 100% escrow payment protection.`,
+      `Find vetted taskers and specialists for ${category.name.toLowerCase()} in Lagos. Compare transparent offers with 100% escrow payment protection.`,
     openGraph: {
       title: `${category.name} Tasks in Lagos — Task 4 Cash`,
       description:
@@ -312,7 +312,7 @@ async function CategoryContent({
   const CategoryIcon = catalog.icon;
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8 sm:space-y-10">
       {/* ── Breadcrumbs ── */}
       <nav
         aria-label="Breadcrumb"
@@ -320,26 +320,29 @@ async function CategoryContent({
       >
         <ol className="flex items-center space-x-1.5 sm:space-x-2">
           <li>
-            <Link href="/" className="hover:text-brand-600 transition-colors">
+            <Link
+              href="/"
+              className="inline-flex min-h-11 items-center hover:text-brand-600 transition-colors"
+            >
               Home
             </Link>
           </li>
-          <li>
+          <li aria-hidden="true">
             <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
           </li>
           <li>
             <Link
               href="/categories"
-              className="hover:text-brand-600 transition-colors"
+              className="inline-flex min-h-11 items-center hover:text-brand-600 transition-colors"
             >
               Categories
             </Link>
           </li>
-          <li>
+          <li aria-hidden="true">
             <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
           </li>
           <li
-            className="font-semibold text-navy-950 truncate max-w-40 sm:max-w-none"
+            className="font-semibold text-navy-950 truncate max-w-44 sm:max-w-none"
             aria-current="page"
           >
             {category.name}
@@ -349,7 +352,7 @@ async function CategoryContent({
 
       {/* ── Category Hero Banner (Mobile-First) ── */}
       <section className="relative overflow-hidden rounded-3xl bg-navy-950 text-white shadow-xl">
-        <div className="relative h-64 sm:h-80 lg:h-96 w-full">
+        <div className="relative h-72 sm:h-80 lg:h-96 w-full">
           <Image
             src={catalog.heroImage || catalog.cardImage}
             alt={category.name}
@@ -358,19 +361,19 @@ async function CategoryContent({
             sizes="(max-width: 768px) 100vw, (max-width: 1280px) 90vw, 1200px"
             className="object-cover brightness-75"
           />
-          <div className="absolute inset-0 bg-linear-to-t from-navy-950 via-navy-950/60 to-navy-950/20" />
+          <div className="absolute inset-0 bg-linear-to-t from-navy-950 via-navy-950/65 to-navy-950/20" />
 
           {/* Overlay Content */}
           <div className="absolute inset-0 flex flex-col justify-end p-5 sm:p-8 lg:p-10">
-            <div className="flex flex-wrap items-center gap-2 mb-3">
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-bold text-white shadow-xs">
-                <CategoryIcon className="h-3.5 w-3.5" />
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+                <CategoryIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{catalog.badge}</span>
               </span>
 
               {category.isHighRisk && (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-white shadow-xs">
-                  <ShieldAlert className="h-3.5 w-3.5" />
+                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-white shadow-sm">
+                  <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Qualification Required</span>
                 </span>
               )}
@@ -387,16 +390,18 @@ async function CategoryContent({
             {/* Mobile Action Buttons Bar */}
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
-                href={`/login?redirect=/tasks/create?category=${category.slug}`}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-brand-700 active:scale-[0.98]"
+                href={`/login?callbackUrl=${encodeURIComponent(
+                  `/tasks/create?category=${category.slug}`
+                )}`}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-xs sm:text-sm font-bold text-white shadow-md transition hover:bg-brand-700 active:scale-95"
               >
-                <PlusCircle className="h-4 w-4" />
+                <PlusCircle className="h-4 w-4" aria-hidden="true" />
                 <span>Post a Task in this Category</span>
               </Link>
 
               <Link
                 href="/register?role=tasker"
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur-xs transition hover:bg-white/20 active:scale-[0.98]"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-xs sm:text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95"
               >
                 <span>Earn as a {catalog.shortName || "Tasker"}</span>
               </Link>
@@ -415,9 +420,9 @@ async function CategoryContent({
             {catalog.popularSubServices.map((service, index) => (
               <span
                 key={index}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-navy-950 shadow-2xs"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-navy-950 shadow-sm"
               >
-                <CheckCircle2 className="h-3.5 w-3.5 text-brand-600" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
                 <span>{service}</span>
               </span>
             ))}
@@ -429,7 +434,7 @@ async function CategoryContent({
       {category.isHighRisk && (
         <section className="rounded-2xl border border-gold-400/40 bg-gold-400/10 p-4 sm:p-6 text-navy-950">
           <div className="flex items-start gap-3">
-            <ShieldAlert className="h-5 w-5 shrink-0 text-amber-700 mt-0.5" />
+            <ShieldAlert className="h-5 w-5 shrink-0 text-amber-700 mt-0.5" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-heading text-sm font-bold text-amber-950">
                 Regulated Trade Category (Safety Enforcement)
@@ -451,7 +456,7 @@ async function CategoryContent({
         <section className="lg:col-span-8 space-y-6">
           <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
             <div className="flex items-center gap-2">
-              <h2 className="font-heading text-xl font-bold text-navy-950">
+              <h2 className="font-heading text-lg sm:text-xl font-bold text-navy-950">
                 Open Tasks in Lagos
               </h2>
               <span className="rounded-full bg-brand-500/10 px-2.5 py-0.5 text-xs font-extrabold text-brand-700 tabular-nums">
@@ -466,8 +471,8 @@ async function CategoryContent({
 
           {openTasks.length === 0 ? (
             /* ── Empty State ── */
-            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 sm:p-12 text-center shadow-xs">
-              <FolderOpen className="mx-auto h-12 w-12 text-slate-300" />
+            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 sm:p-12 text-center shadow-sm">
+              <FolderOpen className="mx-auto h-12 w-12 text-slate-300" aria-hidden="true" />
               <h3 className="font-heading mt-4 text-base font-bold text-navy-950 sm:text-lg">
                 No open tasks in {category.name} right now
               </h3>
@@ -478,18 +483,20 @@ async function CategoryContent({
 
               <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <Link
-                  href={`/login?redirect=/tasks/create?category=${category.slug}`}
-                  className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-xs font-bold text-white shadow-xs hover:bg-brand-700 transition"
+                  href={`/login?callbackUrl=${encodeURIComponent(
+                    `/tasks/create?category=${category.slug}`
+                  )}`}
+                  className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-xs font-bold text-white shadow-sm hover:bg-brand-700 transition active:scale-95"
                 >
-                  <PlusCircle className="h-4 w-4" />
+                  <PlusCircle className="h-4 w-4" aria-hidden="true" />
                   <span>Post the First Task</span>
                 </Link>
 
                 <Link
                   href="/tasks"
-                  className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-xs font-semibold text-navy-950 hover:bg-slate-100 transition"
+                  className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-xs font-semibold text-navy-950 hover:bg-slate-100 transition active:scale-95"
                 >
-                  <Zap className="h-3.5 w-3.5 text-gold-500" />
+                  <Zap className="h-3.5 w-3.5 text-gold-500" aria-hidden="true" />
                   <span>Browse All Active Tasks</span>
                 </Link>
               </div>
@@ -501,23 +508,23 @@ async function CategoryContent({
                 const budgetDisplay = formatTaskBudget(
                   task.budgetMin,
                   task.budgetMax,
-                  "NGN",
+                  "NGN"
                 );
                 const taskTypeBadge = task.city ? "On-site" : "Remote";
 
                 return (
                   <article
                     key={task.id}
-                    className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-brand-500/50 hover:shadow-md"
+                    className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand-500/50 hover:shadow-md"
                   >
                     <div>
                       {/* Top Meta Strip */}
                       <div className="flex items-center justify-between text-xs text-slate-500">
                         <span className="inline-flex items-center gap-1 font-medium capitalize text-slate-600">
-                          <MapPin className="h-3.5 w-3.5 text-brand-600" />
+                          <MapPin className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
                           <span>{task.city || "Lagos"}</span>
                         </span>
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600">
+                        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-slate-600">
                           {taskTypeBadge}
                         </span>
                       </div>
@@ -527,7 +534,7 @@ async function CategoryContent({
                         href={`/tasks/${task.id}`}
                         className="block mt-2.5 focus:outline-none"
                       >
-                        <h3 className="font-heading text-base font-bold text-navy-950 line-clamp-2 transition-colors group-hover:text-brand-600">
+                        <h3 className="font-heading text-sm sm:text-base font-bold text-navy-950 line-clamp-2 transition-colors group-hover:text-brand-600">
                           {task.title}
                         </h3>
                       </Link>
@@ -541,7 +548,7 @@ async function CategoryContent({
                     {/* Bottom Action / Pricing */}
                     <div className="mt-5 border-t border-slate-100 pt-3.5 flex items-center justify-between">
                       <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                           Customer Budget
                         </span>
                         <p className="font-heading text-sm font-extrabold text-navy-950 tabular-nums">
@@ -551,10 +558,10 @@ async function CategoryContent({
 
                       <Link
                         href={`/tasks/${task.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-navy-950 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-navy-950 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
                       >
                         <span>View Task</span>
-                        <ArrowRight className="h-3 w-3" />
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </Link>
                     </div>
                   </article>
@@ -567,19 +574,19 @@ async function CategoryContent({
         {/* Right Column: Trust Signals & Sidebar (4 Cols) */}
         <aside className="lg:col-span-4 space-y-6">
           {/* Trust Safeguards Box */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs space-y-4">
-            <h3 className="font-heading text-sm font-bold uppercase tracking-wider text-navy-950">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm space-y-4">
+            <h3 className="font-heading text-xs font-bold uppercase tracking-wider text-navy-950">
               Task 4 Cash Guarantee
             </h3>
 
             <div className="space-y-3.5 text-xs text-slate-600">
               <div className="flex items-start gap-2.5">
-                <Lock className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" />
+                <Lock className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" aria-hidden="true" />
                 <div>
                   <p className="font-bold text-navy-950">
                     100% Escrow Protection
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
                     Your deposit is held safely in escrow and released only
                     after you verify task completion.
                   </p>
@@ -587,10 +594,10 @@ async function CategoryContent({
               </div>
 
               <div className="flex items-start gap-2.5">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" />
+                <ShieldCheck className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" aria-hidden="true" />
                 <div>
                   <p className="font-bold text-navy-950">Verified Identities</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
                     Taskers undergo national identity (NIN) and telephone
                     verification checks.
                   </p>
@@ -598,12 +605,12 @@ async function CategoryContent({
               </div>
 
               <div className="flex items-start gap-2.5">
-                <MapPin className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" />
+                <MapPin className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" aria-hidden="true" />
                 <div>
                   <p className="font-bold text-navy-950">
                     Lagos Metro Coverage
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
                     Direct access to local taskers across Lekki, Ikeja, Victoria
                     Island, Yaba, Surulere, and Ajah.
                   </p>
@@ -613,10 +620,12 @@ async function CategoryContent({
 
             <div className="border-t border-slate-100 pt-4">
               <Link
-                href={`/login?redirect=/tasks/create?category=${category.slug}`}
+                href={`/login?callbackUrl=${encodeURIComponent(
+                  `/tasks/create?category=${category.slug}`
+                )}`}
                 className="w-full inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-navy-950 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition"
               >
-                <PlusCircle className="h-4 w-4" />
+                <PlusCircle className="h-4 w-4" aria-hidden="true" />
                 <span>Post in {category.name}</span>
               </Link>
             </div>
@@ -625,16 +634,16 @@ async function CategoryContent({
           {/* Need Help Box */}
           <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-5 text-xs text-slate-600">
             <div className="flex items-center gap-2 font-bold text-navy-950">
-              <HelpCircle className="h-4 w-4 text-brand-600" />
+              <HelpCircle className="h-4 w-4 text-brand-600" aria-hidden="true" />
               <span>Questions about this service?</span>
             </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed">
+            <p className="mt-1.5 text-xs leading-relaxed">
               Not sure how to price your task? Check our transparent Lagos
               pricing guide or contact our support team.
             </p>
             <Link
               href="/categories"
-              className="mt-3 inline-block font-bold text-brand-600 hover:underline"
+              className="mt-3 inline-flex min-h-11 items-center font-bold text-brand-600 hover:underline"
             >
               Browse all categories &rarr;
             </Link>
@@ -645,12 +654,12 @@ async function CategoryContent({
   );
 }
 
-/* ─── Skeleton Loader Component ─── */
+/* ─── Skeleton Loader Component (1:1 Zero-CLS) ─── */
 function CategorySkeleton() {
   return (
-    <div className="space-y-10 animate-pulse">
+    <div className="space-y-8 sm:space-y-10 animate-pulse" aria-busy="true" aria-label="Loading category...">
       <div className="h-4 w-48 rounded bg-slate-200" />
-      <div className="h-64 sm:h-80 w-full rounded-3xl bg-slate-200" />
+      <div className="h-72 sm:h-80 lg:h-96 w-full rounded-3xl bg-slate-200" />
       <div className="flex gap-2">
         <div className="h-8 w-28 rounded-xl bg-slate-200" />
         <div className="h-8 w-32 rounded-xl bg-slate-200" />
@@ -663,22 +672,23 @@ function CategorySkeleton() {
             {Array.from({ length: 4 }).map((_, i) => (
               <div
                 key={i}
-                className="h-44 rounded-2xl border border-slate-200 bg-white p-5 space-y-3"
+                className="h-48 rounded-2xl border border-slate-200 bg-white p-5 space-y-3"
               >
                 <div className="h-3 w-1/3 rounded bg-slate-200" />
                 <div className="h-4 w-3/4 rounded bg-slate-200" />
                 <div className="h-3 w-full rounded bg-slate-100" />
                 <div className="h-3 w-4/5 rounded bg-slate-100" />
-                <div className="pt-2 flex justify-between items-center">
+                <div className="pt-3 flex justify-between items-center border-t border-slate-100">
                   <div className="h-4 w-20 rounded bg-slate-200" />
-                  <div className="h-7 w-20 rounded-lg bg-slate-200" />
+                  <div className="h-9 w-24 rounded-xl bg-slate-200" />
                 </div>
               </div>
             ))}
           </div>
         </div>
-        <div className="lg:col-span-4">
+        <div className="lg:col-span-4 space-y-4">
           <div className="h-64 rounded-2xl bg-slate-200" />
+          <div className="h-28 rounded-2xl bg-slate-200" />
         </div>
       </div>
     </div>
@@ -692,7 +702,7 @@ export default function CategoryPage({
   params: Promise<{ slug: string }>;
 }) {
   return (
-    <div className="min-h-screen bg-cream py-8 sm:py-12">
+    <div className="min-h-dvh bg-cream py-6 sm:py-10 lg:py-12 antialiased selection:bg-brand/10 selection:text-brand">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <Suspense fallback={<CategorySkeleton />}>
           <CategoryContent params={params} />
