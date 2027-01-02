@@ -1,4 +1,3 @@
-// src/components/booking/dispute-modal.tsx
 "use client";
 
 import { useState, useEffect, useId, useCallback } from "react";
@@ -31,11 +30,11 @@ interface DisputeReasonOption {
 
 const DISPUTE_REASONS: readonly DisputeReasonOption[] = [
   { value: "incomplete_work", label: "Work is incomplete or abandoned" },
-  { value: "poor_quality", label: "Quality does not meet agreed standards" },
-  { value: "unresponsive_tasker", label: "Tasker is unresponsive / no-show" },
+  { value: "poor_quality", label: "Quality does not meet agreed specifications" },
+  { value: "unresponsive_tasker", label: "Tasker is completely unresponsive / no-show" },
   {
     value: "client_refusal_to_confirm",
-    label: "Client refuses to confirm completed work",
+    label: "Client refuses to inspect or confirm completed work",
   },
   {
     value: "unauthorized_extra_charge",
@@ -43,9 +42,9 @@ const DISPUTE_REASONS: readonly DisputeReasonOption[] = [
   },
   {
     value: "safety_or_conduct",
-    label: "Safety, harassment, or unprofessional conduct",
+    label: "Safety violation, harassment, or unprofessional behavior",
   },
-  { value: "other", label: "Other dispute reason" },
+  { value: "other", label: "Other dispute grounds" },
 ] as const;
 
 export function DisputeModal({
@@ -71,7 +70,6 @@ export function DisputeModal({
   const descriptionTextareaId = useId();
   const evidenceInputId = useId();
 
-  // Lock body scroll and register Escape key listener when modal is open
   useEffect(() => {
     if (!isOpen) return;
 
@@ -85,7 +83,6 @@ export function DisputeModal({
     };
 
     window.addEventListener("keydown", handleKeyDown);
-
     return () => {
       document.body.style.overflow = originalOverflow;
       window.removeEventListener("keydown", handleKeyDown);
@@ -123,7 +120,7 @@ export function DisputeModal({
     }
     if (description.trim().length < 20) {
       setErrorMessage(
-        "Please provide a detailed description (at least 20 characters) for our resolution tribunal to review."
+        "Please provide at least 20 characters explaining the issue for arbitration review."
       );
       return;
     }
@@ -142,7 +139,7 @@ export function DisputeModal({
 
       if (!result.success) {
         setErrorMessage(
-          result.error || "Failed to raise dispute. Please try again."
+          result.error || "Failed to register dispute. Please try again."
         );
         return;
       }
@@ -165,18 +162,17 @@ export function DisputeModal({
     }
   };
 
-  // Determine trigger button styling based on variant if no custom class is supplied
   const getTriggerStyles = () => {
     if (triggerClassName) return triggerClassName;
 
     switch (variant) {
       case "destructive":
-        return "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-xs transition-colors hover:bg-rose-700 active:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2";
+        return "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 active:scale-95";
       case "default":
-        return "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-xs transition-colors hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 focus-visible:ring-offset-2";
+        return "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100 active:scale-95";
       case "outline":
       default:
-        return "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-rose-700 transition-colors hover:bg-rose-100 active:bg-rose-200 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400 dark:hover:bg-rose-950/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2";
+        return "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/80 px-4 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-100 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400 dark:hover:bg-rose-950/40 active:scale-95";
     }
   };
 
@@ -189,7 +185,7 @@ export function DisputeModal({
           setErrorMessage(null);
           setIsSuccess(false);
         }}
-        className={`${getTriggerStyles()} cursor-pointer select-none`}
+        className={`${getTriggerStyles()} cursor-pointer select-none w-full sm:w-auto`}
       >
         <AlertTriangle className="h-4 w-4 shrink-0 text-current" aria-hidden="true" />
         <span>{buttonLabel}</span>
@@ -201,19 +197,20 @@ export function DisputeModal({
           aria-modal="true"
           aria-labelledby={titleId}
           aria-describedby={descId}
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center overflow-y-auto bg-slate-950/70 p-0 sm:p-4 backdrop-blur-sm animate-in fade-in duration-200"
         >
-          <div className="relative w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-3xl bg-white p-6 sm:p-8 shadow-2xl border border-slate-200 dark:border-slate-800 dark:bg-slate-900">
+          {/* Responsive Mobile Bottom Sheet / Desktop Dialog */}
+          <div className="relative w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white p-5 sm:p-8 shadow-2xl border border-slate-200 dark:border-slate-800 dark:bg-slate-900">
             {/* Header */}
             <header className="flex items-start justify-between border-b border-slate-100 pb-4 dark:border-slate-800 gap-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 shadow-2xs">
                   <ShieldAlert className="h-6 w-6" aria-hidden="true" />
                 </div>
                 <div>
                   <h2
                     id={titleId}
-                    className="text-base sm:text-lg font-bold text-slate-900 dark:text-white"
+                    className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight"
                   >
                     Raise Escrow Dispute
                   </h2>
@@ -221,7 +218,7 @@ export function DisputeModal({
                     id={descId}
                     className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1"
                   >
-                    {taskTitle ? `Task: ${taskTitle}` : "Task4Cash Resolution Tribunal"}
+                    {taskTitle ? `Task: ${taskTitle}` : "Task4Cash Nigeria Arbitration Tribunal"}
                   </p>
                 </div>
               </div>
@@ -230,30 +227,30 @@ export function DisputeModal({
                 type="button"
                 onClick={() => !isSubmitting && setIsOpen(false)}
                 aria-label="Close dispute dialog"
-                className="min-h-11 min-w-11 flex items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 cursor-pointer"
+                className="min-h-11 min-w-11 flex items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </header>
 
             {/* Escrow Freeze Warning */}
-            <div className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs leading-relaxed text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-300">
+            <div className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-xs leading-relaxed text-amber-950 dark:border-amber-800/80 dark:bg-amber-950/40 dark:text-amber-200 shadow-2xs">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
               <p>
-                Opening a dispute immediately <strong>freezes all escrow vault funds</strong>. Dual payouts and automatic completions are paused until the Task4Cash Resolution Tribunal reviews evidence and delivers a binding resolution.
+                Registering a dispute immediately <strong>freezes all funds in the escrow vault</strong>. Release payouts and cancellations remain paused until Task4Cash Nigeria investigates and renders a final resolution.
               </p>
             </div>
 
             {isSuccess ? (
               <div className="my-8 flex flex-col items-center justify-center text-center space-y-3 py-6">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
-                  <CheckCircle2 className="h-9 w-9 animate-bounce" aria-hidden="true" />
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 shadow-xs">
+                  <CheckCircle2 className="h-9 w-9" aria-hidden="true" />
                 </div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
                   Dispute Registered Successfully
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
-                  The escrow funds are secured in freeze status. Both parties will receive an official arbitration notice by email.
+                  The escrow vault has been secured in freeze status. Both parties have been notified.
                 </p>
               </div>
             ) : (
@@ -282,7 +279,7 @@ export function DisputeModal({
                     onChange={(e) => setReason(e.target.value)}
                     required
                     disabled={isSubmitting}
-                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-medium text-slate-900 transition-colors focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-900 cursor-pointer disabled:opacity-60"
+                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs sm:text-sm font-medium text-slate-900 transition focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:focus:bg-slate-900 cursor-pointer disabled:opacity-60"
                   >
                     <option value="">-- Select dispute category --</option>
                     {DISPUTE_REASONS.map((r) => (
@@ -302,8 +299,8 @@ export function DisputeModal({
                     >
                       Statement of Facts <span className="text-rose-500" aria-hidden="true">*</span>
                     </label>
-                    <span className="text-xs text-slate-400 dark:text-slate-500" aria-live="polite">
-                      {description.length} / min 20 chars
+                    <span className="text-[11px] text-slate-400 dark:text-slate-500 font-mono" aria-live="polite">
+                      {description.length} / min 20
                     </span>
                   </div>
                   <textarea
@@ -313,8 +310,8 @@ export function DisputeModal({
                     onChange={(e) => setDescription(e.target.value)}
                     required
                     disabled={isSubmitting}
-                    placeholder="Provide specific dates, agreed deliverables, what went wrong, and the resolution you are requesting..."
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-900 placeholder-slate-400 transition-colors focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500 dark:focus:bg-slate-900 disabled:opacity-60"
+                    placeholder="Describe specific dates, deliverables missed, and what resolution you require..."
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs sm:text-sm leading-relaxed text-slate-900 placeholder-slate-400 transition focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500 dark:focus:bg-slate-900 disabled:opacity-60"
                   />
                 </div>
 
@@ -324,7 +321,7 @@ export function DisputeModal({
                     htmlFor={evidenceInputId}
                     className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300"
                   >
-                    Evidence URLs &amp; Cloud Drive Links <span className="font-normal text-slate-400">(Optional)</span>
+                    Evidence URLs &amp; Drive Links <span className="font-normal text-slate-400">(Optional)</span>
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -340,13 +337,13 @@ export function DisputeModal({
                       }}
                       disabled={isSubmitting}
                       placeholder="https://drive.google.com/... or image link"
-                      className="flex-1 min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs text-slate-900 placeholder-slate-400 transition-colors focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500 disabled:opacity-60"
+                      className="flex-1 min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs sm:text-sm text-slate-900 placeholder-slate-400 transition focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500 disabled:opacity-60"
                     />
                     <button
                       type="button"
                       onClick={handleAddEvidence}
                       disabled={isSubmitting || !evidenceUrlInput.trim()}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-4 text-xs font-bold uppercase tracking-wider text-slate-700 transition-colors hover:bg-slate-200 active:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer shrink-0"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-4 text-xs font-bold uppercase tracking-wider text-slate-700 transition hover:bg-slate-200 active:scale-95 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer shrink-0"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Add</span>
@@ -368,7 +365,7 @@ export function DisputeModal({
                             type="button"
                             onClick={() => handleRemoveEvidence(idx)}
                             aria-label={`Remove link ${url}`}
-                            className="min-h-8 min-w-8 flex items-center justify-center text-slate-400 hover:text-rose-600 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-500 cursor-pointer shrink-0"
+                            className="min-h-8 min-w-8 flex items-center justify-center text-slate-400 hover:text-rose-600 rounded-lg transition-colors cursor-pointer shrink-0"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -378,13 +375,13 @@ export function DisputeModal({
                   )}
                 </div>
 
-                {/* Modal Footer Actions */}
-                <div className="mt-6 flex flex-col-reverse sm:flex-row items-center justify-end gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                {/* Footer Buttons */}
+                <div className="mt-6 flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800">
                   <button
                     type="button"
                     disabled={isSubmitting}
                     onClick={() => setIsOpen(false)}
-                    className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-5 text-xs font-bold uppercase tracking-wider text-slate-700 transition-colors hover:bg-slate-100 active:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                    className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-5 text-xs font-bold uppercase tracking-wider text-slate-700 transition hover:bg-slate-100 active:scale-95 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -393,17 +390,17 @@ export function DisputeModal({
                     type="submit"
                     disabled={isSubmitting}
                     aria-busy={isSubmitting}
-                    className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-xs font-bold uppercase tracking-wider text-white shadow-xs transition-colors hover:bg-rose-700 active:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
+                    className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-rose-600 px-6 text-xs font-bold uppercase tracking-wider text-white shadow-xs transition hover:bg-rose-700 active:scale-95 disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
                   >
                     {isSubmitting ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        <span>Locking Escrow &amp; Submitting...</span>
+                        <span>Locking Vault &amp; Submitting...</span>
                       </>
                     ) : (
                       <>
                         <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                        <span>Lock Escrow &amp; Submit Dispute</span>
+                        <span>Lock Escrow &amp; File Dispute</span>
                       </>
                     )}
                   </button>

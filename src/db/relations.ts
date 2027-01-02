@@ -1,4 +1,5 @@
-﻿import { relations } from "drizzle-orm";
+﻿// src/db/relations.ts
+import { relations } from "drizzle-orm";
 import { users, sessions, accounts } from "./schema/auth";
 import { profiles, taskerProfiles, addresses } from "./schema/profiles";
 import { categories } from "./schema/categories";
@@ -204,7 +205,7 @@ export const paymentsRelations = relations(payments, ({ one, many }) => ({
     references: [bookings.id],
   }),
   customer: one(users, {
-    fields: [payments.CustomerId],
+    fields: [payments.customerId], // FIXED: lowercase customerId
     references: [users.id],
   }),
   attempts: many(paymentAttempts),

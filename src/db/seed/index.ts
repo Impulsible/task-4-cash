@@ -419,7 +419,7 @@ async function seed() {
       code: "1000",
       name: "Cash / Provider Settlement",
       type: "asset" as const,
-      category: "Customer_payment" as const,
+      category: "customer_payment" as const,
       currency: "NGN",
       isSystem: "true",
     },

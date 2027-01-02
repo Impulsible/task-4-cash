@@ -1,4 +1,5 @@
-﻿import { relations } from 'drizzle-orm';
+﻿// src/db/schema/bookings.ts
+import { relations } from 'drizzle-orm';
 import {
   pgTable,
   uuid,
@@ -17,8 +18,8 @@ export const bookingStatusEnum = pgEnum('booking_status', [
   'awaiting_payment',
   'confirmed',
   'in_progress',
-  'submitted',
-  'completed',
+  'submitted', // Step 1 of dual confirmation: Tasker marks job finished
+  'completed', // Step 2 of dual confirmation: Client approves & funds release
   'cancelled',
   'disputed',
 ]);
@@ -40,11 +41,12 @@ export const bookings = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
     status: bookingStatusEnum('status').default('awaiting_payment').notNull(),
-    agreedPrice: integer('agreed_price').notNull(), // minor units (e.g., Kobo) or whole NGN
+    agreedPrice: integer('agreed_price').notNull(), // minor units (e.g., Kobo: ₦50,000 = 5,000,000)
     currency: text('currency').default('NGN').notNull(),
     agreedScope: text('agreed_scope').notNull(),
     scheduledDate: timestamp('scheduled_date', { withTimezone: true }),
-    completedAt: timestamp('completed_at', { withTimezone: true }),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }), // When tasker clicked "I'm Done"
+    completedAt: timestamp('completed_at', { withTimezone: true }), // When client clicked "Approve & Release"
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     cancellationReason: text('cancellation_reason'),
     snapshot: jsonb('snapshot').$type<Record<string, unknown>>().default({}).notNull(),

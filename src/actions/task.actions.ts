@@ -10,6 +10,11 @@ import { uploadMediaToBucket } from "@/lib/storage";
 
 const tasksTable = schema.tasks;
 const notifications = (schema as any).notifications;
+const applicationsTable =
+  (schema as any).applications ||
+  (schema as any).taskApplications ||
+  (schema as any).bids ||
+  (schema as any).offers;
 const bidsTable =
   (schema as any).bids ||
   (schema as any).offers ||
@@ -23,6 +28,7 @@ export type ActionResponse<T = unknown> = {
   fieldErrors?: Record<string, string[]>;
   taskId?: string;
   redirectTo?: string;
+  redirectUrl?: string;
 };
 
 interface ColumnMeta {
@@ -95,6 +101,161 @@ async function autoRepairMediaUrls(): Promise<void> {
          OR media_urls::text = '{}';
     `);
   } catch {}
+}
+
+/**
+ * Automatically repairs and backfills missing notifications and applications
+ * for all directly re-hired/assigned tasks across the platform.
+ */
+export async function autoRepairRehireNotifications(): Promise<void> {
+  try {
+    const missingNotifsRes = (await db.execute(sql`
+      SELECT 
+        t.id as "taskId",
+        t.title as "taskTitle",
+        t.customer_id as "customerId",
+        t.assigned_to_id as "taskerId",
+        COALESCE(t.budget, t.budget_min, 10000) as "agreedPrice",
+        t.created_at as "createdAt",
+        COALESCE(u.name, 'A client') as "clientName"
+      FROM tasks t
+      LEFT JOIN users u ON u.id = t.customer_id
+      WHERE t.assigned_to_id IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM notifications n 
+          WHERE n.user_id = t.assigned_to_id 
+            AND (
+              n.link LIKE '%' || t.id::text || '%' 
+              OR n.task_id = t.id 
+              OR (n.metadata IS NOT NULL AND n.metadata->>'taskId' = t.id::text)
+            )
+        )
+      LIMIT 100;
+    `)) as any;
+
+    const rows = (missingNotifsRes.rows ? missingNotifsRes.rows : missingNotifsRes) as any[];
+
+    if (rows && rows.length > 0) {
+      for (const row of rows) {
+        const taskId = String(row.taskId);
+        const taskerId = String(row.taskerId);
+        const customerId = row.customerId ? String(row.customerId) : null;
+        const taskTitle = String(row.taskTitle || "Task");
+        const clientName = String(row.clientName || "A client");
+        const agreedPrice = Number(row.agreedPrice || 10000);
+        const notifTitle = `Direct Re-Hire: ${clientName} booked you! 🎉`;
+        const notifMessage = `${clientName} directly re-hired you for "${taskTitle}" (${formatNGN(agreedPrice)}). Check your workspace to review requirements.`;
+        const notifLink = `/my-tasks/${taskId}`;
+        const notifId = crypto.randomUUID();
+
+        // 1. Insert missing notification
+        try {
+          await db.execute(sql`
+            INSERT INTO notifications (
+              id,
+              user_id,
+              actor_id,
+              task_id,
+              type,
+              title,
+              message,
+              link,
+              action_url,
+              is_read,
+              metadata,
+              created_at
+            ) VALUES (
+              ${notifId}::uuid,
+              ${taskerId}::uuid,
+              ${customerId ? sql`${customerId}::uuid` : null},
+              ${taskId}::uuid,
+              'task_assigned',
+              ${notifTitle},
+              ${notifMessage},
+              ${notifLink},
+              ${notifLink},
+              false,
+              ${JSON.stringify({ taskId, taskTitle, clientName, agreedPrice, isDirectRehire: true })}::jsonb,
+              NOW()
+            );
+          `);
+        } catch {
+          try {
+            await db.execute(sql`
+              INSERT INTO notifications (
+                id,
+                user_id,
+                type,
+                title,
+                message,
+                link,
+                is_read,
+                created_at
+              ) VALUES (
+                ${notifId}::uuid,
+                ${taskerId}::uuid,
+                'task_assigned',
+                ${notifTitle},
+                ${notifMessage},
+                ${notifLink},
+                false,
+                NOW()
+              );
+            `);
+          } catch {}
+        }
+
+        // 2. Ensure accepted application record exists
+        const appId = crypto.randomUUID();
+        try {
+          await db.execute(sql`
+            INSERT INTO applications (
+              id,
+              task_id,
+              tasker_id,
+              proposed_price,
+              currency,
+              proposal,
+              status,
+              created_at,
+              updated_at
+            )
+            SELECT 
+              ${appId}::uuid,
+              ${taskId}::uuid,
+              ${taskerId}::uuid,
+              ${agreedPrice},
+              'NGN',
+              ${'Direct VIP Re-Hire booking from ' + clientName},
+              'accepted',
+              NOW(),
+              NOW()
+            WHERE NOT EXISTS (
+              SELECT 1 FROM applications 
+              WHERE task_id = ${taskId}::uuid AND tasker_id = ${taskerId}::uuid
+            );
+          `);
+        } catch {}
+      }
+    }
+  } catch (err) {
+    console.warn("autoRepairRehireNotifications fallback error:", err);
+  }
+}
+
+export async function syncRehireNotificationsAction(): Promise<ActionResponse<{ synced: boolean }>> {
+  try {
+    await autoRepairRehireNotifications();
+    revalidatePath("/notifications");
+    revalidatePath("/dashboard");
+    revalidatePath("/tasker/dashboard");
+    revalidatePath("/my-tasks");
+    safeRevalidateTag("tasks");
+    safeRevalidateTag("notifications");
+    return { success: true, data: { synced: true } };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to sync notifications" };
+  }
 }
 
 function getField(
@@ -842,6 +1003,7 @@ export async function createTaskAction(
 ): Promise<ActionResponse<{ taskId: string }>> {
   try {
     await autoRepairMediaUrls();
+    await autoRepairRehireNotifications();
 
     const payload = (arg2 && !(arg2 instanceof Event) ? arg2 : arg1) as
       FormData | Record<string, unknown>;
@@ -875,6 +1037,18 @@ export async function createTaskAction(
       "categorySlug",
       "categoryName",
     );
+
+    // Direct Re-Hire Tasker Parameter
+    const directTaskerId = getField(
+      payload,
+      "directTaskerId",
+      "direct_tasker_id",
+      "taskerId",
+      "assignedToId",
+      "assigned_to_id",
+    );
+    const isDirectRehire = Boolean(directTaskerId);
+    const initialStatus = isDirectRehire ? "assigned" : "open";
 
     const loc = resolveTaskLocation(payload);
     const bgt = resolveTaskBudget(payload);
@@ -930,7 +1104,7 @@ export async function createTaskAction(
         budgetMax: bgt.budgetMax,
         budgetType: bgt.budgetType,
         currency: "NGN",
-        status: "open",
+        status: initialStatus,
         isUrgent,
         dueDate,
         mediaUrls: mediaUrls as any,
@@ -939,6 +1113,9 @@ export async function createTaskAction(
       };
       if (resolvedCategoryId) {
         insertData.categoryId = resolvedCategoryId;
+      }
+      if (isDirectRehire && directTaskerId) {
+        insertData.assignedToId = directTaskerId;
       }
 
       await db.insert(tasksTable).values(insertData);
@@ -953,6 +1130,7 @@ export async function createTaskAction(
           INSERT INTO tasks (
             id,
             customer_id,
+            assigned_to_id,
             title,
             description,
             category_id,
@@ -977,6 +1155,7 @@ export async function createTaskAction(
           ) VALUES (
             ${newId}::uuid,
             ${customerId}::uuid,
+            ${isDirectRehire ? sql`${directTaskerId}::uuid` : null},
             ${title},
             ${description},
             ${resolvedCategoryId ? sql`${resolvedCategoryId}::uuid` : null},
@@ -993,7 +1172,7 @@ export async function createTaskAction(
             ${bgt.budgetType},
             'NGN',
             ${isUrgent},
-            'open',
+            ${initialStatus},
             ${dueDate ? dueDate.toISOString() : null},
             ${mediaUrlsJsonStr}::jsonb,
             NOW(),
@@ -1006,6 +1185,7 @@ export async function createTaskAction(
           INSERT INTO tasks (
             id,
             customer_id,
+            assigned_to_id,
             title,
             description,
             category_id,
@@ -1023,6 +1203,7 @@ export async function createTaskAction(
           ) VALUES (
             ${newId},
             ${customerId},
+            ${isDirectRehire ? directTaskerId : null},
             ${title},
             ${description},
             ${resolvedCategoryId},
@@ -1033,7 +1214,7 @@ export async function createTaskAction(
             ${bgt.budgetMin},
             ${bgt.budgetMax},
             'NGN',
-            'open',
+            ${initialStatus},
             ${mediaUrlsJsonStr}::jsonb,
             NOW(),
             NOW()
@@ -1045,19 +1226,284 @@ export async function createTaskAction(
 
     await saveTaskMediaUrls(newId, mediaUrls);
 
+    // ── VIP DIRECT RE-HIRE NOTIFICATION & ACCEPTED APPLICATION ──
+    if (isDirectRehire && directTaskerId) {
+      const bidId = crypto.randomUUID();
+      const agreedPrice = bgt.budget || bgt.budgetMin || 10000;
+
+      // Fetch customer name for clean notifications & proposal description
+      let clientName = "A client";
+      try {
+        const usersTable = (schema as any).users;
+        if (usersTable) {
+          const [u] = await db
+            .select({ name: usersTable.name })
+            .from(usersTable)
+            .where(eq(usersTable.id, customerId))
+            .limit(1);
+          if (u?.name && String(u.name).trim()) clientName = String(u.name).trim();
+        }
+      } catch {
+        try {
+          const rawUser = (await db.execute(sql`
+            SELECT name FROM users WHERE id = ${customerId}::uuid OR id = ${customerId} LIMIT 1;
+          `)) as any;
+          const u = rawUser.rows ? rawUser.rows[0] : rawUser[0];
+          if (u?.name && String(u.name).trim()) clientName = String(u.name).trim();
+        } catch {}
+      }
+
+      // 1. Insert auto-accepted application into primary applications table
+      let appInserted = false;
+      if (applicationsTable) {
+        try {
+          await db.insert(applicationsTable).values({
+            id: bidId,
+            taskId: newId,
+            taskerId: directTaskerId,
+            applicantId: directTaskerId,
+            workerId: directTaskerId,
+            proposedPrice: agreedPrice.toString(),
+            amount: agreedPrice.toString(),
+            currency: "NGN",
+            proposal: `Direct VIP Re-Hire booking from ${clientName}.`,
+            message: `Direct VIP Re-Hire booking from ${clientName}.`,
+            status: "accepted",
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          } as any);
+          appInserted = true;
+        } catch (appErr) {
+          console.warn("Drizzle application insert error:", appErr);
+        }
+      }
+
+      if (!appInserted) {
+        try {
+          await db.execute(sql`
+            INSERT INTO applications (
+              id,
+              task_id,
+              tasker_id,
+              proposed_price,
+              currency,
+              proposal,
+              status,
+              created_at,
+              updated_at
+            ) VALUES (
+              ${bidId}::uuid,
+              ${newId}::uuid,
+              ${directTaskerId}::uuid,
+              ${agreedPrice},
+              'NGN',
+              ${'Direct VIP Re-Hire booking from ' + clientName},
+              'accepted',
+              NOW(),
+              NOW()
+            )
+            ON CONFLICT DO NOTHING;
+          `);
+          appInserted = true;
+        } catch {}
+      }
+
+      // Legacy mirror into task_applications & bids
+      try {
+        await db.execute(sql`
+          INSERT INTO task_applications (
+            id,
+            task_id,
+            applicant_id,
+            tasker_id,
+            proposed_price,
+            proposal,
+            status,
+            created_at,
+            updated_at
+          ) VALUES (
+            ${bidId}::uuid,
+            ${newId}::uuid,
+            ${directTaskerId}::uuid,
+            ${directTaskerId}::uuid,
+            ${agreedPrice},
+            ${'Direct VIP Re-Hire booking from ' + clientName},
+            'accepted',
+            NOW(),
+            NOW()
+          )
+          ON CONFLICT DO NOTHING;
+        `);
+      } catch {}
+
+      try {
+        await db.execute(sql`
+          INSERT INTO bids (
+            id,
+            task_id,
+            tasker_id,
+            amount,
+            message,
+            status,
+            created_at,
+            updated_at
+          ) VALUES (
+            ${bidId}::uuid,
+            ${newId}::uuid,
+            ${directTaskerId}::uuid,
+            ${agreedPrice},
+            ${'Direct VIP Re-Hire booking from ' + clientName},
+            'accepted',
+            NOW(),
+            NOW()
+          )
+          ON CONFLICT DO NOTHING;
+        `);
+      } catch {}
+
+      // 2. Dispatch VIP In-App Notification to Tasker
+      const notifId = crypto.randomUUID();
+      const notifTitle = `Direct Re-Hire: ${clientName} booked you! 🎉`;
+      const notifMessage = `${clientName} directly re-hired you for "${title}" (${formatNGN(agreedPrice)}). Check your workspace to review requirements.`;
+      const notifLink = `/my-tasks/${newId}`;
+
+      let notifCreated = false;
+      if (notifications) {
+        try {
+          await db.insert(notifications).values({
+            id: notifId,
+            userId: directTaskerId,
+            actorId: customerId,
+            taskId: newId,
+            type: "task_assigned",
+            title: notifTitle,
+            message: notifMessage,
+            content: notifMessage,
+            body: notifMessage,
+            link: notifLink,
+            actionUrl: notifLink,
+            isRead: false,
+            metadata: {
+              taskId: newId,
+              taskTitle: title,
+              clientName,
+              agreedPrice,
+              isDirectRehire: true,
+            },
+            createdAt: new Date(),
+          } as any);
+          notifCreated = true;
+        } catch (notifErr) {
+          console.warn("Drizzle direct booking notification insert fallback:", notifErr);
+        }
+      }
+
+      if (!notifCreated) {
+        try {
+          await db.execute(sql`
+            INSERT INTO notifications (
+              id,
+              user_id,
+              actor_id,
+              task_id,
+              type,
+              title,
+              message,
+              link,
+              action_url,
+              is_read,
+              metadata,
+              created_at
+            ) VALUES (
+              ${notifId}::uuid,
+              ${directTaskerId}::uuid,
+              ${customerId}::uuid,
+              ${newId}::uuid,
+              'task_assigned',
+              ${notifTitle},
+              ${notifMessage},
+              ${notifLink},
+              ${notifLink},
+              false,
+              ${JSON.stringify({ taskId: newId, taskTitle: title, clientName, agreedPrice, isDirectRehire: true })}::jsonb,
+              NOW()
+            );
+          `);
+          notifCreated = true;
+        } catch {
+          try {
+            await db.execute(sql`
+              INSERT INTO notifications (
+                id,
+                user_id,
+                type,
+                title,
+                message,
+                link,
+                is_read,
+                metadata,
+                created_at
+              ) VALUES (
+                ${notifId}::uuid,
+                ${directTaskerId}::uuid,
+                'task_assigned',
+                ${notifTitle},
+                ${notifMessage},
+                ${notifLink},
+                false,
+                ${JSON.stringify({ taskId: newId, taskTitle: title, clientName, agreedPrice, isDirectRehire: true })}::jsonb,
+                NOW()
+              );
+            `);
+            notifCreated = true;
+          } catch {
+            try {
+              await db.execute(sql`
+                INSERT INTO notifications (
+                  id,
+                  user_id,
+                  title,
+                  message,
+                  link,
+                  is_read,
+                  created_at
+                ) VALUES (
+                  ${notifId}::uuid,
+                  ${directTaskerId}::uuid,
+                  ${notifTitle},
+                  ${notifMessage},
+                  ${notifLink},
+                  false,
+                  NOW()
+                );
+              `);
+              notifCreated = true;
+            } catch {}
+          }
+        }
+      }
+    }
+
     revalidatePath("/tasks");
     revalidatePath("/tasker/dashboard");
+    revalidatePath("/tasker/tasks");
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
+    revalidatePath("/notifications");
     revalidatePath(`/tasks/${newId}`);
+    revalidatePath(`/my-tasks/${newId}`);
     safeRevalidateTag("tasks");
     safeRevalidateTag("my-tasks");
+    safeRevalidateTag("notifications");
     safeRevalidateTag("tasker-dashboard");
+
+    const destination = `/my-tasks/${newId}`;
 
     return {
       success: true,
       taskId: newId,
-      redirectTo: `/tasks/${newId}`,
+      redirectTo: destination,
+      redirectUrl: destination,
       data: { taskId: newId },
     };
   } catch (error: any) {
@@ -1076,6 +1522,7 @@ export async function updateTaskAction(
 ): Promise<ActionResponse<{ taskId: string }>> {
   try {
     await autoRepairMediaUrls();
+    await autoRepairRehireNotifications();
 
     let targetTaskId = "";
     let payload: FormData | Record<string, unknown> = {};
@@ -1230,16 +1677,20 @@ export async function updateTaskAction(
     revalidatePath("/tasks");
     revalidatePath("/tasker/dashboard");
     revalidatePath(`/tasks/${targetTaskId}`);
+    revalidatePath(`/my-tasks/${targetTaskId}`);
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
+    revalidatePath("/notifications");
     safeRevalidateTag("tasks");
     safeRevalidateTag("my-tasks");
+    safeRevalidateTag("notifications");
     safeRevalidateTag("tasker-dashboard");
 
     return {
       success: true,
       taskId: targetTaskId,
-      redirectTo: `/tasks/${targetTaskId}`,
+      redirectTo: `/my-tasks/${targetTaskId}`,
+      redirectUrl: `/my-tasks/${targetTaskId}`,
       data: { taskId: targetTaskId },
     };
   } catch (error: any) {
@@ -1291,6 +1742,7 @@ export async function publishTaskAction(
 
     revalidatePath("/tasks");
     revalidatePath(`/tasks/${taskId}`);
+    revalidatePath(`/my-tasks/${taskId}`);
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
     safeRevalidateTag("tasks");
@@ -1423,6 +1875,7 @@ export async function cancelTaskAction(
     revalidatePath("/tasks");
     revalidatePath("/tasker/dashboard");
     revalidatePath(`/tasks/${taskId}`);
+    revalidatePath(`/my-tasks/${taskId}`);
     revalidatePath("/dashboard");
     revalidatePath("/my-tasks");
     safeRevalidateTag("tasks");
@@ -1622,7 +2075,7 @@ export async function createBidAction(
     }
 
     // Fetch tasker's Name and Image for Personalized Notifications
-    let taskerName = "An tasker";
+    let taskerName = "A Tasker";
     let taskerImage: string | null = null;
     try {
       const userRows = (await db.execute(sql`
@@ -1709,32 +2162,39 @@ export async function createBidAction(
 
     let createdBidId = crypto.randomUUID();
 
-    // 1. Insert into bids table
-    if (bidsTable) {
+    // 1. Insert into applications / bids table
+    if (applicationsTable) {
       try {
         const [newBid] = await db
-          .insert(bidsTable)
+          .insert(applicationsTable)
           .values({
             id: createdBidId,
             taskId,
             taskerId,
+            applicantId: taskerId,
             workerId: taskerId,
+            proposedPrice: amount.toString(),
             amount: amount.toString(),
+            currency: "NGN",
+            proposal: message,
             message,
             estimatedDuration: estimatedDuration || null,
             status: "pending",
+            createdAt: new Date(),
+            updatedAt: new Date(),
           } as any)
-          .returning({ id: (bidsTable as any).id });
+          .returning({ id: (applicationsTable as any).id });
 
         createdBidId = newBid?.id || createdBidId;
       } catch (insertBidErr: any) {
         await db.execute(sql`
-          INSERT INTO bids (
+          INSERT INTO applications (
             id,
             task_id,
             tasker_id,
-            amount,
-            message,
+            proposed_price,
+            currency,
+            proposal,
             estimated_duration,
             status,
             created_at,
@@ -1744,6 +2204,7 @@ export async function createBidAction(
             ${taskId}::uuid,
             ${taskerId}::uuid,
             ${amount},
+            'NGN',
             ${message},
             ${estimatedDuration || null},
             'pending',
@@ -1754,7 +2215,7 @@ export async function createBidAction(
       }
     }
 
-    // 2. Sync into task_applications table if present
+    // 2. Sync into task_applications & bids for legacy schemas
     try {
       await db.execute(sql`
         INSERT INTO task_applications (
@@ -1781,33 +2242,47 @@ export async function createBidAction(
           NOW()
         );
       `);
-    } catch {
-      try {
-        await db.execute(sql`
-          INSERT INTO task_applications (
-            task_id,
-            applicant_id,
-            status,
-            created_at
-          ) VALUES (
-            ${taskId},
-            ${taskerId},
-            'pending',
-            NOW()
-          );
-        `);
-      } catch {}
-    }
+    } catch {}
+
+    try {
+      await db.execute(sql`
+        INSERT INTO bids (
+          id,
+          task_id,
+          tasker_id,
+          amount,
+          message,
+          estimated_duration,
+          status,
+          created_at,
+          updated_at
+        ) VALUES (
+          ${createdBidId}::uuid,
+          ${taskId}::uuid,
+          ${taskerId}::uuid,
+          ${amount},
+          ${message},
+          ${estimatedDuration || null},
+          'pending',
+          NOW(),
+          NOW()
+        );
+      `);
+    } catch {}
 
     // 3. Dispatch Notification with tasker's Name & Details to Task Creator
     if (notifications) {
       const notifTitle = `New Quote from ${taskerName}`;
       const notifMessage = `${taskerName} submitted an offer of ${formatNGN(amount)} on "${task.title}". Click to review their proposal.`;
-      const notifLink = `/tasks/${taskId}`;
+      const notifLink = `/my-tasks/${taskId}`;
+      const notifId = crypto.randomUUID();
 
       try {
         await db.insert(notifications).values({
+          id: notifId,
           userId: task.customerId,
+          actorId: taskerId,
+          taskId: taskId,
           type: "quote",
           title: notifTitle,
           message: notifMessage,
@@ -1824,24 +2299,33 @@ export async function createBidAction(
             taskTitle: task.title,
             proposedPrice: amount,
           },
+          createdAt: new Date(),
         } as any);
       } catch {
         try {
           await db.execute(sql`
             INSERT INTO notifications (
+              id,
               user_id,
+              actor_id,
+              task_id,
               type,
               title,
               message,
               link,
+              action_url,
               is_read,
               metadata,
               created_at
             ) VALUES (
+              ${notifId}::uuid,
               ${task.customerId}::uuid,
+              ${taskerId}::uuid,
+              ${taskId}::uuid,
               'quote',
               ${notifTitle},
               ${notifMessage},
+              ${notifLink},
               ${notifLink},
               false,
               ${JSON.stringify({
@@ -1855,11 +2339,36 @@ export async function createBidAction(
               NOW()
             );
           `);
-        } catch {}
+        } catch {
+          try {
+            await db.execute(sql`
+              INSERT INTO notifications (
+                id,
+                user_id,
+                type,
+                title,
+                message,
+                link,
+                is_read,
+                created_at
+              ) VALUES (
+                ${notifId}::uuid,
+                ${task.customerId}::uuid,
+                'quote',
+                ${notifTitle},
+                ${notifMessage},
+                ${notifLink},
+                false,
+                NOW()
+              );
+            `);
+          } catch {}
+        }
       }
     }
 
     revalidatePath(`/tasks/${taskId}`);
+    revalidatePath(`/my-tasks/${taskId}`);
     revalidatePath("/tasker/dashboard");
     revalidatePath("/tasks");
     revalidatePath("/notifications");
@@ -1867,6 +2376,7 @@ export async function createBidAction(
     safeRevalidateTag("tasks");
     safeRevalidateTag("bids");
     safeRevalidateTag("taskers");
+    safeRevalidateTag("notifications");
     safeRevalidateTag("tasker-dashboard");
 
     return { success: true, data: { bidId: createdBidId } };
@@ -1894,17 +2404,22 @@ export async function acceptBidAction(
     let bidWorkerId = "";
     let bidAmount = "0";
 
-    if (bidsTable) {
+    if (applicationsTable) {
       const [bid] = await db
         .select({
-          id: (bidsTable as any).id,
-          taskId: (bidsTable as any).taskId,
-          taskerId: (bidsTable as any).taskerId || (bidsTable as any).workerId,
-          amount: (bidsTable as any).amount,
-          status: (bidsTable as any).status,
+          id: (applicationsTable as any).id,
+          taskId: (applicationsTable as any).taskId,
+          taskerId:
+            (applicationsTable as any).taskerId ||
+            (applicationsTable as any).applicantId ||
+            (applicationsTable as any).workerId,
+          amount:
+            (applicationsTable as any).proposedPrice ||
+            (applicationsTable as any).amount,
+          status: (applicationsTable as any).status,
         })
-        .from(bidsTable)
-        .where(eq((bidsTable as any).id, bidId))
+        .from(applicationsTable)
+        .where(eq((applicationsTable as any).id, bidId))
         .limit(1);
 
       if (bid) {
@@ -1940,24 +2455,38 @@ export async function acceptBidAction(
       };
     }
 
-    if (bidsTable) {
+    if (applicationsTable) {
       await db
-        .update(bidsTable)
+        .update(applicationsTable)
         .set({ status: "accepted", updatedAt: new Date() } as any)
-        .where(eq((bidsTable as any).id, bidId));
+        .where(eq((applicationsTable as any).id, bidId));
 
       await db
-        .update(bidsTable)
+        .update(applicationsTable)
         .set({ status: "rejected", updatedAt: new Date() } as any)
         .where(
           and(
-            eq((bidsTable as any).taskId, task.id),
-            sql`${(bidsTable as any).id} != ${bidId}`,
+            eq((applicationsTable as any).taskId, task.id),
+            sql`${(applicationsTable as any).id} != ${bidId}`,
           ),
         );
     }
 
-    // Sync task_applications status
+    // Sync task_applications and applications status
+    try {
+      await db.execute(sql`
+        UPDATE applications 
+        SET status = 'accepted', updated_at = NOW() 
+        WHERE (id = ${bidId}::uuid OR task_id = ${task.id}::uuid)
+          AND tasker_id = ${bidWorkerId}::uuid;
+      `);
+      await db.execute(sql`
+        UPDATE applications 
+        SET status = 'rejected', updated_at = NOW() 
+        WHERE task_id = ${task.id}::uuid AND id != ${bidId}::uuid;
+      `);
+    } catch {}
+
     try {
       await db.execute(sql`
         UPDATE task_applications 
@@ -1976,31 +2505,80 @@ export async function acceptBidAction(
       .update(tasksTable)
       .set({
         status: "assigned",
+        assignedToId: bidWorkerId,
         updatedAt: new Date(),
       } as any)
       .where(eq(tasksTable.id, task.id));
 
     if (notifications && bidWorkerId) {
+      const notifId = crypto.randomUUID();
+      const notifTitle = "Quote Accepted! You're Hired 🎉";
+      const notifMessage = `Your quote for "${task.title}" was accepted. Escrow is funded.`;
+      const notifLink = `/my-tasks/${task.id}`;
+
       try {
         await db.insert(notifications).values({
+          id: notifId,
           userId: bidWorkerId,
-          type: "bid_accepted",
-          title: "Quote Accepted! You're Hired 🎉",
-          message: `Your quote for "${task.title}" was accepted. Escrow is funded.`,
-          body: `Your quote for "${task.title}" was accepted. Escrow is funded.`,
-          link: "/tasker/dashboard",
+          actorId: customerId,
+          taskId: task.id,
+          type: "task_assigned",
+          title: notifTitle,
+          message: notifMessage,
+          content: notifMessage,
+          body: notifMessage,
+          link: notifLink,
+          actionUrl: notifLink,
           isRead: false,
+          metadata: {
+            taskId: task.id,
+            taskTitle: task.title,
+            customerId,
+          },
+          createdAt: new Date(),
         } as any);
-      } catch {}
+      } catch {
+        try {
+          await db.execute(sql`
+            INSERT INTO notifications (
+              id,
+              user_id,
+              actor_id,
+              task_id,
+              type,
+              title,
+              message,
+              link,
+              action_url,
+              is_read,
+              created_at
+            ) VALUES (
+              ${notifId}::uuid,
+              ${bidWorkerId}::uuid,
+              ${customerId}::uuid,
+              ${task.id}::uuid,
+              'task_assigned',
+              ${notifTitle},
+              ${notifMessage},
+              ${notifLink},
+              ${notifLink},
+              false,
+              NOW()
+            );
+          `);
+        } catch {}
+      }
     }
 
     revalidatePath(`/tasks/${task.id}`);
+    revalidatePath(`/my-tasks/${task.id}`);
     revalidatePath("/tasker/dashboard");
     revalidatePath("/dashboard");
     revalidatePath("/notifications");
     revalidatePath("/my-tasks");
     safeRevalidateTag("tasks");
     safeRevalidateTag("bids");
+    safeRevalidateTag("notifications");
     safeRevalidateTag("tasker-dashboard");
 
     return { success: true, data: { success: true } };
@@ -2040,18 +2618,20 @@ export async function updateTaskStatusAction(
     const isCustomer = task.customerId === customerId;
 
     let isAssignedWorker = false;
-    if (bidsTable) {
+    if (applicationsTable) {
       try {
         const [acceptedBid] = await db
           .select({
             taskerId:
-              (bidsTable as any).taskerId || (bidsTable as any).workerId,
+              (applicationsTable as any).taskerId ||
+              (applicationsTable as any).applicantId ||
+              (applicationsTable as any).workerId,
           })
-          .from(bidsTable)
+          .from(applicationsTable)
           .where(
             and(
-              eq((bidsTable as any).taskId, taskId),
-              eq((bidsTable as any).status, "accepted"),
+              eq((applicationsTable as any).taskId, taskId),
+              eq((applicationsTable as any).status, "accepted"),
             ),
           )
           .limit(1);
@@ -2071,10 +2651,13 @@ export async function updateTaskStatusAction(
       .where(eq(tasksTable.id, taskId));
 
     revalidatePath(`/tasks/${taskId}`);
+    revalidatePath(`/my-tasks/${taskId}`);
     revalidatePath("/tasker/dashboard");
     revalidatePath("/dashboard");
+    revalidatePath("/notifications");
     revalidatePath("/my-tasks");
     safeRevalidateTag("tasks");
+    safeRevalidateTag("notifications");
     safeRevalidateTag("tasker-dashboard");
 
     return { success: true, data: { status: newStatus } };

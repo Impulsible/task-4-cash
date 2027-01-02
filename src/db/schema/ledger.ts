@@ -18,7 +18,7 @@ export const ledgerAccountTypeEnum = pgEnum("ledger_account_type", [
 ]);
 
 export const ledgerAccountCategoryEnum = pgEnum("ledger_account_category", [
-  "Customer_payment",
+  "customer_payment",
   "provider_fee",
   "platform_commission",
   "tasker_earnings",

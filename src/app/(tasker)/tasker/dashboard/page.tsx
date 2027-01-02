@@ -40,6 +40,7 @@ import {
   ArrowRight,
   RefreshCw,
   XCircle,
+  ShieldAlert,
 } from "lucide-react";
 import {
   formatNaira,
@@ -48,14 +49,12 @@ import {
 } from "@/lib/payments/money";
 
 export const metadata: Metadata = {
-  title: "Tasker Workspace | Task4Cash Lagos",
+  title: "Tasker Workspace | Task4Cash Nigeria",
   description:
-    "Manage your Lagos tasker quotes, active bookings, profile credentials, and guaranteed 90% net escrow payouts.",
+    "Manage your tasker quotes, active bookings, profile credentials, and guaranteed 90% net escrow payouts.",
 };
 
-const PLATFORM_FEE_RATE = 0.1;
 const TASKER_PAYOUT_RATE = 0.9;
-const MAX_REVISIONS = 2;
 
 function formatTaskLocation(
   lgaOrCity: string | null | undefined,
@@ -80,20 +79,12 @@ function formatTaskLocation(
     return "Lagos, Nigeria";
   }
 
-  if (normCity.toLowerCase() === normState.toLowerCase()) {
-    return normCity ? `${normCity}, Lagos` : "Lagos, Nigeria";
-  }
-
   if (normCity && normState) return `${normCity}, ${normState}`;
-  if (normCity) return `${normCity}, Lagos`;
-  if (normState) return `${normState}, Nigeria`;
-
-  return "Lagos, Nigeria";
+  if (normCity) return `${normCity}, Nigeria`;
+  return "Nigeria";
 }
 
-function getCategoryBadgeStyle(
-  categoryName: string | null | undefined,
-): string {
+function getCategoryBadgeStyle(categoryName: string | null | undefined): string {
   if (!categoryName) {
     return "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
   }
@@ -107,11 +98,7 @@ function getCategoryBadgeStyle(
   ) {
     return "bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/80";
   }
-  if (
-    lower.includes("paint") ||
-    lower.includes("decor") ||
-    lower.includes("art")
-  ) {
+  if (lower.includes("paint") || lower.includes("decor") || lower.includes("art")) {
     return "bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/80";
   }
   if (
@@ -154,8 +141,7 @@ function getCategoryBadgeStyle(
 
 function formatDate(date: Date | string | null | undefined): string {
   if (!date) return "Flexible";
-  const d = new Date(date);
-  return d.toLocaleDateString("en-NG", {
+  return new Date(date).toLocaleDateString("en-NG", {
     day: "numeric",
     month: "short",
   });
@@ -165,9 +151,7 @@ function getTimeAgo(date: Date | string | null | undefined): string {
   if (!date) return "Recently";
   const now = new Date();
   const past = new Date(date);
-  const diffInMinutes = Math.floor(
-    (now.getTime() - past.getTime()) / (1000 * 60),
-  );
+  const diffInMinutes = Math.floor((now.getTime() - past.getTime()) / (1000 * 60));
 
   if (diffInMinutes < 1) return "Just now";
   if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
@@ -177,20 +161,147 @@ function getTimeAgo(date: Date | string | null | undefined): string {
   return `${diffInDays}d ago`;
 }
 
+interface QuoteStatusIndicator {
+  label: string;
+  badgeClass: string;
+  borderAccent: string;
+  dotColor: string;
+  icon: typeof CheckCircle2;
+  description: string;
+}
+
+function getQuoteStatusIndicator(offer: {
+  status: string | null;
+  taskStatus: string | null;
+  bookingStatus: string | null;
+}): QuoteStatusIndicator {
+  const isAccepted = offer.status === "accepted";
+
+  // 1. Completed & Paid Out
+  if (isAccepted && offer.bookingStatus === "completed") {
+    return {
+      label: "Completed & Paid",
+      badgeClass:
+        "bg-blue-50 text-blue-700 border-blue-200/80 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/80",
+      borderAccent: "border-l-4 border-l-blue-500",
+      dotColor: "bg-blue-500",
+      icon: CheckCircle2,
+      description: "Milestone completed; earnings released directly to your Nigerian bank account.",
+    };
+  }
+
+  // 2. Accepted and Escrow is fully funded
+  if (
+    isAccepted &&
+    (offer.bookingStatus === "confirmed" || offer.bookingStatus === "in_progress")
+  ) {
+    return {
+      label: "Accepted • Escrow Funded",
+      badgeClass:
+        "bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/80",
+      borderAccent: "border-l-4 border-l-emerald-500",
+      dotColor: "bg-emerald-500",
+      icon: ShieldCheck,
+      description: "Escrow payment locked. Verified safe to commence work.",
+    };
+  }
+
+  // 3. Accepted but client has not deposited into escrow yet
+  if (isAccepted && offer.bookingStatus === "awaiting_payment") {
+    return {
+      label: "Accepted • Awaiting Deposit",
+      badgeClass:
+        "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
+      borderAccent: "border-l-4 border-l-amber-500",
+      dotColor: "bg-amber-500",
+      icon: AlertTriangle,
+      description: "Quote accepted, but client has not deposited escrow yet. Do not start work.",
+    };
+  }
+
+  // 4. Competitor Hired
+  if (
+    offer.status !== "accepted" &&
+    (offer.taskStatus === "assigned" ||
+      offer.taskStatus === "in_progress" ||
+      offer.taskStatus === "completed")
+  ) {
+    return {
+      label: "Competitor Hired",
+      badgeClass:
+        "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
+      borderAccent: "border-l-4 border-l-slate-400",
+      dotColor: "bg-slate-400",
+      icon: Briefcase,
+      description: "Client selected another quotation for this request.",
+    };
+  }
+
+  // 5. Revision Allowed (Quote was rejected, but task remains open)
+  if (offer.status === "rejected" && offer.taskStatus === "open") {
+    return {
+      label: "Revision Allowed",
+      badgeClass:
+        "bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/80",
+      borderAccent: "border-l-4 border-l-indigo-500",
+      dotColor: "bg-indigo-500",
+      icon: RefreshCw,
+      description: "Original quote was declined. Task is open for a revised counter-offer.",
+    };
+  }
+
+  // 6. Declined
+  if (offer.status === "rejected" || offer.status === "declined") {
+    return {
+      label: "Declined",
+      badgeClass:
+        "bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/80",
+      borderAccent: "border-l-4 border-l-rose-500",
+      dotColor: "bg-rose-500",
+      icon: XCircle,
+      description: "Quotation was declined by the task poster.",
+    };
+  }
+
+  // 7. Withdrawn
+  if (offer.status === "withdrawn") {
+    return {
+      label: "Withdrawn",
+      badgeClass:
+        "bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
+      borderAccent: "border-l-4 border-l-slate-300 dark:border-l-slate-600",
+      dotColor: "bg-slate-400",
+      icon: XCircle,
+      description: "You voluntarily withdrew this proposal.",
+    };
+  }
+
+  // 8. Default: Under Review
+  return {
+    label: "Under Client Review",
+    badgeClass:
+      "bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/80",
+    borderAccent: "border-l-4 border-l-amber-400",
+    dotColor: "bg-amber-500",
+    icon: Clock,
+    description: "Quote submitted. Waiting for the client to review proposals.",
+  };
+}
+
 function DashboardSkeleton() {
   return (
     <div className="mx-auto max-w-7xl w-full space-y-4 sm:space-y-6 lg:space-y-8 animate-pulse">
-      <div className="h-40 rounded-3xl bg-slate-200 dark:bg-slate-800" />
+      <div className="h-36 sm:h-44 rounded-2xl sm:rounded-3xl bg-slate-200 dark:bg-slate-800" />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {[...Array(4)].map((_, i) => (
           <div
             key={i}
-            className="h-28 rounded-2xl bg-slate-200 dark:bg-slate-800"
+            className="h-24 sm:h-28 rounded-2xl bg-slate-200 dark:bg-slate-800"
           />
         ))}
       </div>
-      <div className="h-48 rounded-3xl bg-slate-200 dark:bg-slate-800" />
-      <div className="h-64 rounded-3xl bg-slate-200 dark:bg-slate-800" />
+      <div className="h-48 sm:h-56 rounded-2xl sm:rounded-3xl bg-slate-200 dark:bg-slate-800" />
+      <div className="h-64 rounded-2xl sm:rounded-3xl bg-slate-200 dark:bg-slate-800" />
     </div>
   );
 }
@@ -280,7 +391,7 @@ async function TaskerDashboardContent() {
     (b) => b.status === "completed",
   );
 
-  // 3. Live Review & Rating SQL Aggregation (Checks both users.id and taskerProfiles.id)
+  // 3. Live Review & Rating SQL Aggregation
   const targetIds = [user.id, taskerProf?.id].filter((id): id is string => Boolean(id));
   const [reviewStats] = targetIds.length > 0
     ? await db
@@ -366,7 +477,7 @@ async function TaskerDashboardContent() {
     .limit(6)
     .catch(() => []);
 
-  // Financial Calculations: 10% Escrow Fee, 90% Net Tasker Payout
+  // Financial Calculations
   const activeContractsCount = activeFundedBookings.length;
   const pendingQuotesCount = submittedOffers.filter(
     (o) => o.status === "pending",
@@ -382,12 +493,9 @@ async function TaskerDashboardContent() {
   }, 0);
   const netCompletedEarnings = grossCompletedEarnings * TASKER_PAYOUT_RATE;
 
-  const userEmail = user.email || dbUser?.email || "";
   const userInitial = user.name
     ? user.name.charAt(0).toUpperCase()
-    : userEmail
-      ? userEmail.charAt(0).toUpperCase()
-      : "T";
+    : "T";
 
   const userAvatar = dbUser?.image || user.image || null;
   const taskerCategory =
@@ -403,7 +511,7 @@ async function TaskerDashboardContent() {
         <div className="pointer-events-none absolute -left-16 -bottom-16 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl dark:bg-blue-500/10" />
 
         <div className="relative flex flex-col gap-4 sm:gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-3.5 sm:gap-5 min-w-0">
+          <div className="flex items-start sm:items-center gap-3.5 sm:gap-5 min-w-0">
             <div className="relative shrink-0">
               {userAvatar ? (
                 <div className="relative h-14 w-14 sm:h-20 sm:w-20 overflow-hidden rounded-2xl border-2 border-emerald-500/40 shadow-md ring-4 ring-emerald-500/10">
@@ -491,8 +599,7 @@ async function TaskerDashboardContent() {
           <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 shrink-0 w-full lg:w-auto">
             <Link
               href="/tasks"
-              prefetch={false}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-xs shadow-emerald-600/20 transition hover:bg-emerald-500 active:scale-98"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-xs shadow-emerald-600/20 transition hover:bg-emerald-500 active:scale-95"
             >
               <Search className="h-3.5 w-3.5" />
               <span>Find Tasks</span>
@@ -500,8 +607,7 @@ async function TaskerDashboardContent() {
 
             <Link
               href="/profile"
-              prefetch={false}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 active:scale-95"
             >
               <span>Edit Profile</span>
               <ArrowUpRight className="h-3.5 w-3.5 text-slate-400" />
@@ -518,7 +624,7 @@ async function TaskerDashboardContent() {
         >
           <div className="flex items-start sm:items-center gap-3 min-w-0">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-xs">
-              <AlertTriangle className="h-5 w-5" />
+              <ShieldAlert className="h-5 w-5" />
             </div>
 
             <div className="space-y-0.5 min-w-0">
@@ -533,8 +639,7 @@ async function TaskerDashboardContent() {
 
           <Link
             href={`/bookings/${awaitingPaymentBookings[0].id}`}
-            prefetch={false}
-            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-amber-800 active:scale-98 dark:bg-amber-600"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-amber-800 active:scale-95 dark:bg-amber-600 w-full sm:w-auto"
           >
             <span>View Booking Status</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -542,19 +647,20 @@ async function TaskerDashboardContent() {
         </div>
       )}
 
-      {/* ── 3. METRIC GRID (GROSS ESCROW & 90% NET TAKE-HOME) ── */}
+      {/* ── 3. METRIC GRID ── */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+        {/* Metric 1 */}
         <div className="relative overflow-hidden rounded-2xl border border-emerald-500/20 bg-linear-to-br from-white to-emerald-50/40 p-3.5 sm:p-5 shadow-xs dark:border-emerald-500/20 dark:from-slate-900 dark:to-emerald-950/20">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Net Take-Home in Escrow
+              Net in Escrow
             </span>
             <div className="flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-400">
               <Lock className="h-4 w-4" />
             </div>
           </div>
           <div className="mt-2 sm:mt-3">
-            <div className="text-lg sm:text-2xl font-black tracking-tight text-emerald-600 dark:text-emerald-400 truncate tabular-nums">
+            <div className="text-base sm:text-2xl font-black tracking-tight text-emerald-600 dark:text-emerald-400 truncate tabular-nums">
               {formatNaira(netEscrowPayout)}
             </div>
             <p className="mt-0.5 flex items-center gap-1 text-[10px] sm:text-[11px] font-medium text-emerald-700 dark:text-emerald-400 truncate">
@@ -564,6 +670,7 @@ async function TaskerDashboardContent() {
           </div>
         </div>
 
+        {/* Metric 2 */}
         <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -574,7 +681,7 @@ async function TaskerDashboardContent() {
             </div>
           </div>
           <div className="mt-2 sm:mt-3">
-            <div className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white truncate tabular-nums">
+            <div className="text-base sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white truncate tabular-nums">
               {formatNaira(netCompletedEarnings)}
             </div>
             <p className="mt-0.5 text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
@@ -583,6 +690,7 @@ async function TaskerDashboardContent() {
           </div>
         </div>
 
+        {/* Metric 3 */}
         <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -593,7 +701,7 @@ async function TaskerDashboardContent() {
             </div>
           </div>
           <div className="mt-2 sm:mt-3">
-            <div className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums">
+            <div className="text-base sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums">
               {activeContractsCount}
             </div>
             <p className="mt-0.5 flex items-center gap-1 text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
@@ -603,6 +711,7 @@ async function TaskerDashboardContent() {
           </div>
         </div>
 
+        {/* Metric 4 */}
         <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
             <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -613,7 +722,7 @@ async function TaskerDashboardContent() {
             </div>
           </div>
           <div className="mt-2 sm:mt-3">
-            <div className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums">
+            <div className="text-base sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums">
               {pendingQuotesCount}
             </div>
             <p className="mt-0.5 text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
@@ -638,7 +747,7 @@ async function TaskerDashboardContent() {
             </p>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 sm:self-auto">
+          <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 sm:self-auto">
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
             {activeFundedBookings.length} Funded &amp; Ongoing
           </span>
@@ -657,8 +766,7 @@ async function TaskerDashboardContent() {
             </p>
             <Link
               href="/tasks"
-              prefetch={false}
-              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500"
+              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500 active:scale-95"
             >
               <Search className="h-3.5 w-3.5" />
               <span>Explore Open Requests</span>
@@ -722,8 +830,7 @@ async function TaskerDashboardContent() {
 
                     <Link
                       href={`/bookings/${job.id}`}
-                      prefetch={false}
-                      className="flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-white py-2 text-xs font-bold text-slate-900 shadow-xs border border-slate-200 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
+                      className="flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-white py-2 text-xs font-bold text-slate-900 shadow-xs border border-slate-200 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 active:scale-95"
                     >
                       <span>Manage Workspace &amp; Deliver Work</span>
                       <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
@@ -736,9 +843,9 @@ async function TaskerDashboardContent() {
         )}
       </section>
 
-      {/* ── 5. SUBMITTED QUOTES TRACKER ── */}
+      {/* ── 5. SUBMITTED QUOTES TRACKER (CLEANED) ── */}
       <section className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 lg:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
           <div className="space-y-0.5">
             <h2 className="flex items-center gap-2 text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white">
               <div className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-purple-50 text-purple-600 dark:bg-purple-950/60 dark:text-purple-400">
@@ -747,13 +854,12 @@ async function TaskerDashboardContent() {
               <span>Submitted Quotes &amp; Proposals</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Track proposals, submit counter-offers (max 2), and inspect escrow statuses.
+              Manage and track client responses to your recent proposals.
             </p>
           </div>
 
           <Link
             href="/my-applications"
-            prefetch={false}
             className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 transition hover:text-emerald-500 dark:text-emerald-400 self-start sm:self-auto"
           >
             <span>View All ({submittedOffers.length})</span>
@@ -774,140 +880,97 @@ async function TaskerDashboardContent() {
             </p>
           </div>
         ) : (
-          <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="mt-4 sm:mt-6 space-y-3 sm:space-y-3.5">
             {submittedOffers.map((offer) => {
               const proposedAmount = normalizeNaira(offer.proposedPrice || 0);
               const netTakeHome = proposedAmount * TASKER_PAYOUT_RATE;
-
-              const isAwaitingDeposit =
-                offer.status === "accepted" &&
-                offer.bookingStatus === "awaiting_payment";
-              const isFunded =
-                offer.status === "accepted" &&
-                (offer.bookingStatus === "confirmed" ||
-                  offer.bookingStatus === "in_progress");
-              const isCompleted =
-                offer.status === "accepted" &&
-                offer.bookingStatus === "completed";
-
-              const isCompetitorHired =
-                offer.status !== "accepted" &&
-                (offer.taskStatus === "assigned" ||
-                  offer.taskStatus === "in_progress" ||
-                  offer.taskStatus === "completed");
-
+              const indicator = getQuoteStatusIndicator(offer);
+              const StatusIcon = indicator.icon;
               const isRevisionEligible =
-                offer.status === "rejected" &&
-                offer.taskStatus === "open";
+                offer.status === "rejected" && offer.taskStatus === "open";
 
               return (
                 <div
                   key={offer.offerId}
-                  className="py-3.5 first:pt-0 last:pb-0 flex flex-col md:flex-row md:items-center justify-between gap-3"
+                  className={`p-3.5 sm:p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/40 transition-all hover:bg-white dark:hover:bg-slate-900 shadow-2xs ${indicator.borderAccent}`}
                 >
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                        {offer.taskTitle || "Lagos Task"}
-                      </span>
-                      {offer.categoryName && (
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getCategoryBadgeStyle(
-                            offer.categoryName,
-                          )}`}
-                        >
-                          {offer.categoryName}
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div className="space-y-1.5 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-sm sm:text-base text-slate-900 dark:text-white truncate">
+                          {offer.taskTitle || "Nigerian Task"}
                         </span>
+                        {offer.categoryName && (
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getCategoryBadgeStyle(
+                              offer.categoryName,
+                            )}`}
+                          >
+                            {offer.categoryName}
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${indicator.badgeClass}`}
+                        >
+                          <StatusIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                          {indicator.label}
+                        </span>
+                      </div>
+
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {indicator.description}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400 pt-0.5">
+                        <span>
+                          Your Quote:{" "}
+                          <strong className="text-slate-900 dark:text-slate-100 font-bold font-mono">
+                            {formatNaira(proposedAmount)}
+                          </strong>{" "}
+                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                            (90% Net: {formatNaira(netTakeHome)})
+                          </span>
+                        </span>
+                        <span>•</span>
+                        <span>
+                          Client Budget:{" "}
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">
+                            {formatTaskBudget(
+                              offer.taskBudgetMin,
+                              offer.taskBudgetMax,
+                            )}
+                          </span>
+                        </span>
+                        <span>•</span>
+                        <span>{getTimeAgo(offer.createdAt)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-200/60 dark:border-slate-800">
+                      {isRevisionEligible ? (
+                        <Link
+                          href={`/tasks/${offer.taskId}/make-offer`}
+                          className="inline-flex min-h-11 sm:min-h-10 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 active:scale-95 transition w-full sm:w-auto"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          <span>Revise Quote</span>
+                        </Link>
+                      ) : (
+                        <Link
+                          href={
+                            offer.bookingId
+                              ? `/bookings/${offer.bookingId}`
+                              : `/tasks/${offer.taskId}`
+                          }
+                          className="inline-flex min-h-11 sm:min-h-10 items-center justify-center gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 px-4 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 transition hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 w-full sm:w-auto"
+                        >
+                          <Eye className="h-3.5 w-3.5 text-slate-400" />
+                          <span>
+                            {offer.bookingId ? "View Workspace" : "View Task"}
+                          </span>
+                        </Link>
                       )}
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                      <span>
-                        Quote:{" "}
-                        <strong className="text-slate-800 dark:text-slate-200">
-                          {formatNaira(proposedAmount)}
-                        </strong>{" "}
-                        (Net: {formatNaira(netTakeHome)})
-                      </span>
-                      <span>•</span>
-                      <span>
-                        Client Budget:{" "}
-                        {formatTaskBudget(
-                          offer.taskBudgetMin,
-                          offer.taskBudgetMax,
-                        )}
-                      </span>
-                      <span>•</span>
-                      <span>{getTimeAgo(offer.createdAt)}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {isAwaitingDeposit ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/60 dark:border-amber-800/80 dark:text-amber-300">
-                        <Clock className="h-3 w-3 text-amber-600" />
-                        Awaiting Escrow Deposit
-                      </span>
-                    ) : isFunded ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-800/80 dark:text-emerald-300">
-                        <ShieldCheck className="h-3 w-3 text-emerald-600" />
-                        Escrow Funded (Ready)
-                      </span>
-                    ) : isCompleted ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-950/60 dark:border-blue-800/80 dark:text-blue-300">
-                        <CheckCircle2 className="h-3 w-3 text-blue-600" />
-                        Completed &amp; Paid
-                      </span>
-                    ) : isCompetitorHired ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400">
-                        <XCircle className="h-3 w-3 text-slate-400" />
-                        Competitor Selected
-                      </span>
-                    ) : isRevisionEligible ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/60 dark:border-amber-800/80 dark:text-amber-300">
-                        <RefreshCw className="h-3 w-3 text-amber-600" />
-                        Revision Allowed
-                      </span>
-                    ) : offer.status === "rejected" ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-                        Declined
-                      </span>
-                    ) : offer.status === "withdrawn" ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                        Withdrawn
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        <Clock className="h-3 w-3" />
-                        Under Client Review
-                      </span>
-                    )}
-
-                    {isRevisionEligible ? (
-                      <Link
-                        href={`/tasks/${offer.taskId}/make-offer`}
-                        prefetch={false}
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-amber-700 transition"
-                      >
-                        <RefreshCw className="h-3 w-3" />
-                        <span>Revise Quote</span>
-                      </Link>
-                    ) : (
-                      <Link
-                        href={
-                          offer.bookingId
-                            ? `/bookings/${offer.bookingId}`
-                            : `/tasks/${offer.taskId}`
-                        }
-                        prefetch={false}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"
-                      >
-                        <Eye className="h-3 w-3 text-slate-400" />
-                        <span>
-                          {offer.bookingId ? "View Workspace" : "View Task"}
-                        </span>
-                      </Link>
-                    )}
                   </div>
                 </div>
               );
@@ -933,7 +996,6 @@ async function TaskerDashboardContent() {
 
           <Link
             href="/tasks"
-            prefetch={false}
             className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 transition hover:text-emerald-500 dark:text-emerald-400 self-start sm:self-auto"
           >
             <span>Explore All Tasks</span>
@@ -1010,8 +1072,7 @@ async function TaskerDashboardContent() {
 
                   <Link
                     href={`/tasks/${task.id}/make-offer`}
-                    prefetch={false}
-                    className="inline-flex w-full min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500 active:scale-98"
+                    className="inline-flex w-full min-h-11 sm:min-h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-500 active:scale-95"
                   >
                     <Send className="h-3.5 w-3.5" />
                     <span>Send Proposal</span>

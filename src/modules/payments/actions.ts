@@ -8,7 +8,6 @@ import { eq } from "drizzle-orm";
 import { initializePaystackPayment } from "@/lib/payments/paystack";
 import { initializeFlutterwavePayment } from "@/lib/payments/flutterwave";
 import { recordEscrowDeposit } from "@/modules/ledger/service";
-import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 
 export async function initiateEscrowPaymentAction({
@@ -35,32 +34,40 @@ export async function initiateEscrowPaymentAction({
   }
 
   const totalNaira = Number(booking.agreedPrice || 0);
+  if (totalNaira <= 0) {
+    throw new Error("Booking agreed price is invalid.");
+  }
+
   const totalKobo = Math.round(totalNaira * 100);
+  const commissionKobo = Math.round(totalKobo * 0.10); // 10% Platform commission fee
   const reference = `T4C-${provider.toUpperCase()}-${booking.id.slice(0, 8).toUpperCase()}-${Date.now()}`;
 
-  // 1. Create or update pending payment record in payments table
+  // 1. Create pending payment record with lowercase customerId and 10% commission
   const [payment] = await db
     .insert(payments)
     .values({
       reference,
       bookingId: booking.id,
-      CustomerId: user.id,
+      customerId: user.id, // FIXED: Lowercase matches database column
       amount: totalKobo,
       currency: "NGN",
       provider,
+      platformCommission: commissionKobo,
       status: "pending",
       metadata: {
         bookingId: booking.id,
         customerId: user.id,
         taskerId: booking.taskerId,
         totalNaira,
+        platformCommissionNaira: totalNaira * 0.10,
+        taskerNetNaira: totalNaira * 0.90,
       },
     })
     .returning();
 
   // 2. Initialize with selected Provider
   const host = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  const callbackUrl = `${host}/api/payments/verify?bookingId=${booking.id}&provider=${provider}`;
+  const callbackUrl = `${host}/api/payments/verify?bookingId=${booking.id}&reference=${reference}&provider=${provider}`;
 
   let paymentUrl = "";
 

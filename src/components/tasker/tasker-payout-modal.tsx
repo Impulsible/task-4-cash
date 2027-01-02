@@ -1,7 +1,7 @@
 // src/components/tasker/tasker-payout-modal.tsx
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   Wallet,
@@ -14,10 +14,35 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { formatMoney } from "@/lib/payments/money";
+import {
+  resolveNubanAccountAction,
+  requestTaskerPayoutAction,
+} from "@/modules/payouts/actions";
+
+const NIGERIAN_BANKS = [
+  { name: "Access Bank", code: "044" },
+  { name: "Guaranty Trust Bank (GTBank)", code: "058" },
+  { name: "Zenith Bank", code: "057" },
+  { name: "United Bank for Africa (UBA)", code: "033" },
+  { name: "First Bank of Nigeria", code: "011" },
+  { name: "Kuda Bank", code: "090267" },
+  { name: "OPay Digital Services", code: "999992" },
+  { name: "PalmPay", code: "999991" },
+  { name: "Moniepoint MFB", code: "50515" },
+  { name: "Stanbic IBTC Bank", code: "221" },
+  { name: "Sterling Bank", code: "232" },
+  { name: "FCMB", code: "214" },
+  { name: "Fidelity Bank", code: "070" },
+  { name: "Union Bank of Nigeria", code: "032" },
+  { name: "Wema Bank / ALAT", code: "035" },
+  { name: "Jaiz Bank", code: "301" },
+  { name: "Taj Bank", code: "302" },
+];
 
 interface TaskerPayoutModalProps {
   availableBalance: number;
   savedBank?: {
+    bankCode?: string;
     bankName: string;
     accountNumber: string;
     accountName: string;
@@ -31,13 +56,19 @@ export function TaskerPayoutModal({
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [amount, setAmount] = useState(
-    availableBalance > 0 ? String(availableBalance) : ""
+    availableBalance >= 1000 ? String(availableBalance) : ""
   );
-  const [bankName, setBankName] = useState(savedBank?.bankName || "");
+  const [bankCode, setBankCode] = useState(
+    savedBank?.bankCode || NIGERIAN_BANKS[0].code
+  );
+  const [bankName, setBankName] = useState(
+    savedBank?.bankName || NIGERIAN_BANKS[0].name
+  );
   const [accountNumber, setAccountNumber] = useState(
     savedBank?.accountNumber || ""
   );
   const [accountName, setAccountName] = useState(savedBank?.accountName || "");
+  const [isResolving, setIsResolving] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -46,8 +77,51 @@ export function TaskerPayoutModal({
   const isSufficientBalance =
     numericAmount >= 1000 && numericAmount <= availableBalance;
 
+  // Live Paystack NUBAN Account Name Resolution
+  useEffect(() => {
+    if (accountNumber.length === 10 && bankCode) {
+      let isMounted = true;
+      setIsResolving(true);
+      setError(null);
+
+      resolveNubanAccountAction(accountNumber, bankCode)
+        .then((res: { success: boolean; accountName?: string; error?: string }) => {
+          if (!isMounted) return;
+          if (res.success && res.accountName) {
+            setAccountName(res.accountName);
+          } else {
+            setAccountName("");
+            setError(
+              res.error || "Could not verify account name. Please check details."
+            );
+          }
+        })
+        .catch(() => {
+          if (!isMounted) return;
+          setAccountName("");
+          setError("Network error resolving NUBAN account.");
+        })
+        .finally(() => {
+          if (isMounted) setIsResolving(false);
+        });
+
+      return () => {
+        isMounted = false;
+      };
+    } else if (accountNumber.length < 10) {
+      setAccountName("");
+    }
+  }, [accountNumber, bankCode]);
+
+  const handleBankChange = (code: string) => {
+    setBankCode(code);
+    const found = NIGERIAN_BANKS.find((b) => b.code === code);
+    if (found) setBankName(found.name);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
     if (numericAmount < 1000) {
       setError("Minimum withdrawal amount is ₦1,000.");
       return;
@@ -56,8 +130,12 @@ export function TaskerPayoutModal({
       setError("Withdrawal amount exceeds your available cleared balance.");
       return;
     }
-    if (!bankName || !accountNumber || accountNumber.length < 10) {
-      setError("Please provide a valid 10-digit Nigerian NUBAN account number and bank.");
+    if (!accountNumber || accountNumber.length !== 10) {
+      setError("Please provide a valid 10-digit Nigerian NUBAN account number.");
+      return;
+    }
+    if (!accountName) {
+      setError("Please wait for account name verification before proceeding.");
       return;
     }
 
@@ -65,20 +143,16 @@ export function TaskerPayoutModal({
       setIsSubmitting(true);
       setError(null);
 
-      const res = await fetch("/api/payouts/withdraw", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amount: numericAmount,
-          bankName,
-          accountNumber,
-          accountName: accountName || "Tasker Account",
-        }),
+      const res = await requestTaskerPayoutAction({
+        amountInNaira: numericAmount,
+        bankCode,
+        bankName,
+        accountNumber,
+        accountName,
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Payout request failed. Please try again.");
+      if (!res.success) {
+        throw new Error(res.error || "Payout request failed. Please try again.");
       }
 
       setIsSuccess(true);
@@ -86,7 +160,7 @@ export function TaskerPayoutModal({
         setIsOpen(false);
         setIsSuccess(false);
         router.refresh();
-      }, 2000);
+      }, 2200);
     } catch (err: any) {
       setError(err?.message || "An unexpected error occurred.");
     } finally {
@@ -103,6 +177,7 @@ export function TaskerPayoutModal({
           setIsOpen(true);
           setError(null);
           setIsSuccess(false);
+          setAmount(availableBalance >= 1000 ? String(availableBalance) : "");
         }}
         className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white shadow-xs transition hover:bg-[#066347] disabled:cursor-not-allowed disabled:opacity-50"
       >
@@ -142,7 +217,7 @@ export function TaskerPayoutModal({
               </button>
             </div>
 
-            {/* Available Pill */}
+            {/* Available Balance Banner */}
             <div className="mt-4 flex items-center justify-between rounded-xl bg-emerald-50/70 p-3 text-xs font-semibold text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
               <span>Cleared Available Balance:</span>
               <span className="font-mono text-sm font-black">
@@ -159,8 +234,8 @@ export function TaskerPayoutModal({
                   Transfer Initiated!
                 </h4>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  ₦{numericAmount.toLocaleString()} is processing via Paystack/Flutterwave
-                  direct bank disbursement.
+                  ₦{numericAmount.toLocaleString()} is processing via Paystack
+                  direct bank disbursement to {accountName}.
                 </p>
               </div>
             ) : (
@@ -205,32 +280,37 @@ export function TaskerPayoutModal({
                   </div>
                 </div>
 
-                {/* Bank Name */}
+                {/* Bank Select */}
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                    Select Bank <span className="text-rose-500">*</span>
+                    Destination Bank <span className="text-rose-500">*</span>
                   </label>
-                  <input
-                    type="text"
-                    value={bankName}
-                    onChange={(e) => setBankName(e.target.value)}
-                    placeholder="e.g. GTBank, Kuda, Zenith, OPay, Access"
-                    required
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-900 transition focus:border-emerald-500 focus:bg-white focus:outline-hidden dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                  />
+                  <select
+                    value={bankCode}
+                    onChange={(e) => handleBankChange(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-900 transition focus:border-emerald-500 focus:bg-white focus:outline-hidden dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  >
+                    {NIGERIAN_BANKS.map((b) => (
+                      <option key={b.code} value={b.code}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                {/* Account Number */}
-                <div className="grid grid-cols-2 gap-3">
+                {/* Account Number & Auto-Resolved Name */}
+                <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                      NUBAN Account <span className="text-rose-500">*</span>
+                      10-Digit NUBAN Account <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
                       maxLength={10}
                       value={accountNumber}
-                      onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))}
+                      onChange={(e) =>
+                        setAccountNumber(e.target.value.replace(/\D/g, ""))
+                      }
                       placeholder="0123456789"
                       required
                       className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-xs font-bold text-slate-900 transition focus:border-emerald-500 focus:bg-white focus:outline-hidden dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -241,13 +321,29 @@ export function TaskerPayoutModal({
                     <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                       Account Name
                     </label>
-                    <input
-                      type="text"
-                      value={accountName}
-                      onChange={(e) => setAccountName(e.target.value)}
-                      placeholder="Account Name"
-                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-900 transition focus:border-emerald-500 focus:bg-white focus:outline-hidden dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                    />
+                    <div className="relative mt-1.5 flex items-center">
+                      <input
+                        type="text"
+                        readOnly
+                        value={accountName}
+                        placeholder={
+                          isResolving
+                            ? "Verifying NUBAN with Paystack..."
+                            : "Account name will appear automatically"
+                        }
+                        className="w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-xs font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200"
+                      />
+                      {isResolving && (
+                        <span className="absolute right-3">
+                          <Loader2 className="h-4 w-4 animate-spin text-[#087F5B]" />
+                        </span>
+                      )}
+                      {!isResolving && accountName && (
+                        <span className="absolute right-3 text-emerald-600">
+                          <CheckCircle2 className="h-4 w-4" />
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -269,7 +365,12 @@ export function TaskerPayoutModal({
 
                   <button
                     type="submit"
-                    disabled={isSubmitting || !isSufficientBalance}
+                    disabled={
+                      isSubmitting ||
+                      !isSufficientBalance ||
+                      !accountName ||
+                      isResolving
+                    }
                     className="inline-flex items-center gap-2 rounded-xl bg-[#087F5B] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#066347] disabled:opacity-50"
                   >
                     {isSubmitting ? (

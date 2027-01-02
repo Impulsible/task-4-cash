@@ -35,15 +35,16 @@ export const payments = pgTable(
     bookingId: uuid("booking_id")
       .notNull()
       .references(() => bookings.id, { onDelete: "restrict" }),
-    CustomerId: uuid("Customer_id")
+    // FIXED: Changed to lowercase 'customer_id' to match your PostgreSQL database
+    customerId: uuid("customer_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
-    amount: integer("amount").notNull(), // minor units
+    amount: integer("amount").notNull(), // minor units (Kobo)
     currency: text("currency").default("NGN").notNull(),
     provider: paymentProviderEnum("provider").notNull(),
     providerReference: text("provider_reference"),
     providerFee: integer("provider_fee").default(0).notNull(),
-    platformCommission: integer("platform_commission").default(0).notNull(),
+    platformCommission: integer("platform_commission").default(0).notNull(), // 10% platform fee
     status: paymentStatusEnum("status").default("pending").notNull(),
     idempotencyKey: text("idempotency_key"),
     metadata: jsonb("metadata")
@@ -61,10 +62,9 @@ export const payments = pgTable(
   (t) => ({
     referenceIdx: uniqueIndex("payments_reference_idx").on(t.reference),
     bookingIdx: index("payments_booking_idx").on(t.bookingId),
+    customerIdx: index("payments_customer_idx").on(t.customerId),
     providerRefIdx: index("payments_provider_ref_idx").on(t.providerReference),
-    idempotencyIdx: uniqueIndex("payments_idempotency_idx").on(
-      t.idempotencyKey,
-    ),
+    idempotencyIdx: uniqueIndex("payments_idempotency_idx").on(t.idempotencyKey),
   }),
 );
 
@@ -100,8 +100,8 @@ export const commissions = pgTable(
     bookingId: uuid("booking_id")
       .notNull()
       .references(() => bookings.id, { onDelete: "restrict" }),
-    rate: text("rate").notNull(),
-    amount: integer("amount").notNull(),
+    rate: text("rate").notNull(), // "0.10"
+    amount: integer("amount").notNull(), // 10% in Kobo
     currency: text("currency").default("NGN").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()

@@ -1,17 +1,30 @@
-export const instant = false;
+// src/app/api/webhooks/paystack/route.ts
 
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { db } from "@/db";
-import { bookings, tasks, profiles, ledgerEntries } from "@/db/schema";
+import {
+  bookings,
+  tasks,
+  profiles,
+  ledgerAccounts,
+  ledgerEntries,
+  notifications,
+} from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { recordEscrowDeposit } from "@/modules/ledger/service";
+import {
+  recordEscrowDeposit,
+  CODE_PAYSTACK_ASSET,
+  getOrCreateSystemAccount,
+} from "@/modules/ledger/service";
 
 export async function POST(req: NextRequest) {
   try {
     const secret = process.env.PAYSTACK_SECRET_KEY;
     if (!secret) {
-      console.error("[Paystack Webhook Error]: Missing PAYSTACK_SECRET_KEY in environment variables.");
+      console.error(
+        "[Paystack Webhook Error]: Missing PAYSTACK_SECRET_KEY in environment variables."
+      );
       return NextResponse.json({ error: "Missing secret key" }, { status: 500 });
     }
 
@@ -57,8 +70,11 @@ export async function POST(req: NextRequest) {
           booking &&
           !["confirmed", "in_progress", "completed"].includes(booking.status)
         ) {
-          const agreedPrice = Number(booking.agreedPrice || 0);
-          const amountInKobo = Math.round(agreedPrice * 100);
+          const amountInKobo = Number(data.amount || 0);
+          const agreedPrice =
+            amountInKobo > 0
+              ? Math.round(amountInKobo / 100)
+              : Number(booking.agreedPrice || 0);
 
           // A. Double-Entry Ledger: Debit Gateway Asset, Credit Escrow Vault Liability
           await recordEscrowDeposit({
@@ -72,13 +88,13 @@ export async function POST(req: NextRequest) {
           // B. Update Booking Status to 'confirmed' (Escrow Locked in Vault)
           await db
             .update(bookings)
-            .set({ 
-              status: "confirmed", 
-              updatedAt: new Date() 
+            .set({
+              status: "confirmed",
+              updatedAt: new Date(),
             })
             .where(eq(bookings.id, booking.id));
 
-          // C. If tied to a Task, transition Task to 'assigned' / 'in_progress'
+          // C. If tied to a Task, transition Task to 'in_progress'
           if (booking.taskId) {
             await db
               .update(tasks)
@@ -90,7 +106,6 @@ export async function POST(req: NextRequest) {
           }
 
           // D. AUTOMATIC CLIENT VERIFICATION UPGRADE
-          // Promote Client to 'isPaymentVerified = true' and record lifetime spend
           if (booking.customerId) {
             await db
               .update(profiles)
@@ -120,7 +135,9 @@ export async function POST(req: NextRequest) {
     // ─────────────────────────────────────────────────────────────
     if (event === "transfer.success") {
       const transferCode = data.transfer_code;
-      console.log(`[Paystack Payout Webhook] Bank transfer ${transferCode} succeeded.`);
+      console.log(
+        `[Paystack Payout Webhook] Bank transfer ${transferCode} succeeded.`
+      );
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -135,30 +152,85 @@ export async function POST(req: NextRequest) {
         `[Paystack Payout Webhook] Bank transfer ${transferCode} failed/reversed. Refunding ₦${amountInNaira} back to tasker wallet...`
       );
 
-      // Identify user by finding the ledger debit entry associated with this reference
-      const [failedEntry] = await db
-        .select()
+      // Find the original debit ledger entry
+      const [failedDebitEntry] = await db
+        .select({
+          id: ledgerEntries.id,
+          accountId: ledgerEntries.accountId,
+          amount: ledgerEntries.amount,
+          transactionId: ledgerEntries.transactionId,
+        })
         .from(ledgerEntries)
         .where(eq(ledgerEntries.reference, transferCode))
         .limit(1);
 
-      if (failedEntry) {
-        // Reverse debit: Credit the tasker's wallet back
-        await db.insert(ledgerEntries).values({
-          id: crypto.randomUUID(),
-          transactionId: failedEntry.transactionId,
-          accountId: failedEntry.accountId,
-          direction: "credit",
-          amount: amountInNaira,
-          currency: "NGN",
-          reference: `REVERSAL_${transferCode}`,
-          description: `Refund: Bank transfer failed (${data.reason || "NIBSS network error"})`,
-          createdAt: new Date(),
-        });
+      if (failedDebitEntry) {
+        // Find the tasker's wallet account
+        const [walletAccount] = await db
+          .select()
+          .from(ledgerAccounts)
+          .where(eq(ledgerAccounts.id, failedDebitEntry.accountId))
+          .limit(1);
 
-        console.log(
-          `[Paystack Payout Webhook] Successfully re-credited ₦${amountInNaira} to wallet account.`
-        );
+        const [paystackAsset] = await db
+          .select()
+          .from(ledgerAccounts)
+          .where(eq(ledgerAccounts.code, CODE_PAYSTACK_ASSET))
+          .limit(1);
+
+        if (walletAccount && paystackAsset) {
+          await db.transaction(async (tx) => {
+            const txId = crypto.randomUUID();
+
+            // A. Debit Paystack Gateway Asset (Funds were not disbursed)
+            await tx.insert(ledgerEntries).values({
+              id: crypto.randomUUID(),
+              transactionId: txId,
+              accountId: paystackAsset.id,
+              direction: "debit",
+              amount: amountInNaira,
+              currency: "NGN",
+              reference: `REVERSAL_PAYSTACK_${transferCode}`,
+              description: `Reversal: Restoring Paystack asset for failed transfer ${transferCode}`,
+              createdAt: new Date(),
+            });
+
+            // B. Credit Tasker Wallet (Restoring Tasker Available Balance)
+            await tx.insert(ledgerEntries).values({
+              id: crypto.randomUUID(),
+              transactionId: txId,
+              accountId: walletAccount.id,
+              direction: "credit",
+              amount: amountInNaira,
+              currency: "NGN",
+              reference: `REVERSAL_WALLET_${transferCode}`,
+              description: `Refund: Bank transfer failed (${data.reason || "NIBSS network error"})`,
+              createdAt: new Date(),
+            });
+
+            // C. Notify Tasker of Failed Transfer and Refund
+            if (walletAccount.userId) {
+              await tx.insert(notifications).values({
+                id: crypto.randomUUID(),
+                userId: walletAccount.userId,
+                type: "payment",
+                title: "Bank Transfer Failed — Funds Refunded",
+                body: `Your bank withdrawal of ₦${amountInNaira.toLocaleString()} failed (${data.reason || "Bank network error"}). The funds have been restored to your Task4Cash wallet balance.`,
+                data: {
+                  transferCode,
+                  amount: amountInNaira,
+                  reason: data.reason || "Bank network error",
+                },
+                isRead: false,
+                createdAt: new Date(),
+              });
+            }
+          });
+
+          console.log(
+            `[Paystack Payout Webhook] Balanced reversal completed for ₦${amountInNaira} to wallet account ${walletAccount.code}.`
+          );
+        }
       }
     }
 

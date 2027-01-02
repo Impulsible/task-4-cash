@@ -1,4 +1,5 @@
-﻿"use server";
+﻿// src/modules/bookings/actions.ts
+"use server";
 
 import { db } from "@/db";
 import {
@@ -350,11 +351,12 @@ export async function acceptApplicationAction(
 
 /**
  * 🛡️ 2. DUAL CONFIRMATION & ESCROW SETTLEMENT ENGINE
- * Both Tasker and Client must indicate work is done.
- * When the second party confirms, the 90/10 double-entry ledger settlement executes automatically.
+ * Both Tasker and Client confirm work completion.
+ * When Client confirms, the 90/10 double-entry ledger settlement executes automatically.
  */
 export async function confirmWorkDoneAction(
   bookingId: string,
+  notes?: string,
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const user = await resolveAuthUser();
@@ -362,13 +364,20 @@ export async function confirmWorkDoneAction(
       return { success: false, error: "Unauthorized session" };
     }
 
-    const [booking] = await db
-      .select()
+    const [bookingData] = await db
+      .select({
+        booking: bookings,
+        taskTitle: tasks.title,
+      })
       .from(bookings)
+      .innerJoin(tasks, eq(bookings.taskId, tasks.id))
       .where(eq(bookings.id, bookingId))
       .limit(1);
 
-    if (!booking) return { success: false, error: "Booking not found" };
+    if (!bookingData) return { success: false, error: "Booking not found" };
+
+    const booking = bookingData.booking;
+    const taskTitle = bookingData.taskTitle || "Task";
 
     const isClient = booking.customerId === user.id;
     const isTasker = booking.taskerId === user.id;
@@ -417,75 +426,85 @@ export async function confirmWorkDoneAction(
         e.eventType === "booking.payout_released",
     );
 
-    // 2. Process Tasker Confirmation
+    // 2. Process Tasker Confirmation (Tasker submits work for review)
     if (isTasker) {
       if (!hasTaskerConfirmed) {
-        await db.insert(bookingEvents).values({
-          bookingId,
-          actorId: user.id,
-          eventType: "work.tasker_confirmed",
-          description:
-            "Tasker confirmed work is finished. Awaiting client inspection.",
-          createdAt: new Date(),
-        });
+        await db
+          .update(bookings)
+          .set({
+            submittedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(bookings.id, bookingId));
+
+        try {
+          await db.insert(bookingEvents).values({
+            bookingId,
+            actorId: user.id,
+            eventType: "work.tasker_confirmed",
+            description: notes
+              ? `Tasker finished work and submitted with note: "${notes}"`
+              : "Tasker completed work and submitted for client review.",
+            metadata: notes ? { notes } : undefined,
+            createdAt: new Date(),
+          });
+        } catch (e) {
+          console.warn("[EVENT_LOG_WARN]:", e);
+        }
         hasTaskerConfirmed = true;
 
-        // Notify client
-        await db.insert(notifications).values({
-          userId: booking.customerId,
-          title: "Job Finished — Please Inspect",
-          body: "Your tasker has marked this task as complete. Please inspect their work and approve payout release.",
-          type: "booking",
-          data: {
-            entityId: booking.id,
-            link: `/bookings/${booking.id}`,
-            taskId: booking.taskId,
-          },
-          isRead: false,
-          createdAt: new Date(),
-        });
+        // Notify client to inspect work
+        try {
+          await db.insert(notifications).values({
+            userId: booking.customerId,
+            title: "Job Finished — Please Inspect 🔍",
+            body: `Your tasker marked "${taskTitle}" as completed. Please inspect their work and approve payout release.`,
+            type: "booking",
+            data: {
+              entityId: booking.id,
+              link: `/bookings/${booking.id}`,
+              taskId: booking.taskId,
+            },
+            isRead: false,
+            createdAt: new Date(),
+          });
+        } catch (notifErr) {
+          console.warn("[NOTIF_LOG_WARN]:", notifErr);
+        }
       }
     }
 
-    // 3. Process Client Confirmation
+    // 3. Process Client Confirmation (Client inspects & approves release)
     if (isClient) {
       if (!hasClientConfirmed) {
-        await db.insert(bookingEvents).values({
-          bookingId,
-          actorId: user.id,
-          eventType: "work.client_confirmed",
-          description: "Client approved task completion and authorized payout release.",
-          createdAt: new Date(),
-        });
+        try {
+          await db.insert(bookingEvents).values({
+            bookingId,
+            actorId: user.id,
+            eventType: "work.client_confirmed",
+            description: "Client approved task completion and authorized escrow payout release.",
+            createdAt: new Date(),
+          });
+        } catch (e) {
+          console.warn("[EVENT_LOG_WARN]:", e);
+        }
         hasClientConfirmed = true;
-
-        // Notify tasker
-        await db.insert(notifications).values({
-          userId: booking.taskerId,
-          title: "Client Approved Task Completion 👍",
-          body: "The client has inspected and approved your work.",
-          type: "booking",
-          data: {
-            entityId: booking.id,
-            link: `/bookings/${booking.id}`,
-            taskId: booking.taskId,
-          },
-          isRead: false,
-          createdAt: new Date(),
-        });
       }
     }
 
-    // 4. If BOTH have confirmed -> Trigger Double-Entry Escrow Settlement (90% Tasker / 10% Platform)
-    if (hasTaskerConfirmed && hasClientConfirmed) {
-      await recordEscrowSettlement(bookingId);
+    // 4. When Client Approves -> Trigger Escrow Settlement (90% Tasker / 10% Platform)
+    if (hasClientConfirmed) {
+      await recordEscrowSettlement(bookingId, user.id);
     }
 
     revalidatePath(`/bookings/${bookingId}`);
+    revalidatePath(`/my-tasks/${booking.taskId}`);
     revalidatePath("/dashboard");
     revalidatePath("/tasker/dashboard");
+    revalidatePath("/tasker/wallet");
     return { success: true };
   } catch (err) {
+    console.error("Error in confirmWorkDoneAction:", err);
     return {
       success: false,
       error:
@@ -497,21 +516,156 @@ export async function confirmWorkDoneAction(
 }
 
 /**
- * Tasker marks the job as finished (triggers dual confirmation).
+ * Tasker marks the job as finished and submits for client review.
  */
 export async function markTaskCompleteAction(
+  bookingId: string,
+  notes?: string,
+): Promise<{ success: boolean; error?: string }> {
+  return confirmWorkDoneAction(bookingId, notes);
+}
+
+/**
+ * Client approves work & releases Escrow payout (triggers 90/10 ledger settlement).
+ */
+export async function releaseEscrowPayoutAction(
   bookingId: string,
 ): Promise<{ success: boolean; error?: string }> {
   return confirmWorkDoneAction(bookingId);
 }
 
 /**
- * Client releases Escrow payout / approves completion (triggers dual confirmation).
+ * Client requests revision / adjustments before releasing funds.
  */
-export async function releaseEscrowPayoutAction(
+export async function requestTaskRevisionAction(
   bookingId: string,
+  revisionNotes: string,
 ): Promise<{ success: boolean; error?: string }> {
-  return confirmWorkDoneAction(bookingId);
+  try {
+    const user = await resolveAuthUser();
+    if (!user || !user.id) {
+      return { success: false, error: "Unauthorized session" };
+    }
+
+    if (!revisionNotes || revisionNotes.trim().length < 5) {
+      return { success: false, error: "Please provide specific details on what needs to be revised." };
+    }
+
+    const [bookingData] = await db
+      .select({
+        booking: bookings,
+        taskTitle: tasks.title,
+      })
+      .from(bookings)
+      .innerJoin(tasks, eq(bookings.taskId, tasks.id))
+      .where(eq(bookings.id, bookingId))
+      .limit(1);
+
+    if (!bookingData) return { success: false, error: "Booking not found" };
+    const booking = bookingData.booking;
+
+    if (booking.customerId !== user.id) {
+      return { success: false, error: "Only the client can request revisions." };
+    }
+
+    if (booking.status === "completed") {
+      return { success: false, error: "Cannot request revisions on a completed booking." };
+    }
+
+    // Reset submitted_at so tasker can re-submit after fixing
+    await db
+      .update(bookings)
+      .set({
+        submittedAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(bookings.id, bookingId));
+
+    // Log revision event
+    try {
+      await db.insert(bookingEvents).values({
+        bookingId,
+        actorId: user.id,
+        eventType: "work.revision_requested",
+        description: `Client requested adjustments: "${revisionNotes.trim()}"`,
+        metadata: { revisionNotes: revisionNotes.trim() },
+        createdAt: new Date(),
+      });
+    } catch (e) {
+      console.warn("[EVENT_LOG_WARN]:", e);
+    }
+
+    // Notify Tasker
+    try {
+      await db.insert(notifications).values({
+        userId: booking.taskerId,
+        title: "Revision Requested on Task 🛠️",
+        body: `The client requested changes for "${bookingData.taskTitle}": "${revisionNotes.trim()}"`,
+        type: "booking",
+        data: {
+          entityId: booking.id,
+          link: `/bookings/${booking.id}`,
+          taskId: booking.taskId,
+        },
+        isRead: false,
+        createdAt: new Date(),
+      });
+    } catch (notifErr) {
+      console.warn("[NOTIF_LOG_WARN]:", notifErr);
+    }
+
+    revalidatePath(`/bookings/${bookingId}`);
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to submit revision request",
+    };
+  }
+}
+
+/**
+ * Helper to fetch escrow confirmation status flags for Workspace UI
+ */
+export async function getBookingEscrowStatusAction(bookingId: string) {
+  const [booking] = await db
+    .select({
+      id: bookings.id,
+      status: bookings.status,
+      agreedPrice: bookings.agreedPrice,
+      currency: bookings.currency,
+      submittedAt: bookings.submittedAt,
+      completedAt: bookings.completedAt,
+      customerId: bookings.customerId,
+      taskerId: bookings.taskerId,
+    })
+    .from(bookings)
+    .where(eq(bookings.id, bookingId))
+    .limit(1);
+
+  if (!booking) return null;
+
+  const events = await db
+    .select({ eventType: bookingEvents.eventType })
+    .from(bookingEvents)
+    .where(eq(bookingEvents.bookingId, bookingId));
+
+  const hasTaskerSubmitted =
+    Boolean(booking.submittedAt) ||
+    events.some((e) => e.eventType === "work.tasker_confirmed");
+
+  const hasClientApproved =
+    booking.status === "completed" ||
+    events.some((e) => e.eventType === "work.client_confirmed");
+
+  return {
+    booking,
+    hasTaskerSubmitted,
+    hasClientApproved,
+    isEscrowFunded: booking.status === "confirmed" || booking.status === "in_progress" || booking.status === "completed",
+    isCompleted: booking.status === "completed",
+    isCancelled: booking.status === "cancelled",
+  };
 }
 
 /**

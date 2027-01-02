@@ -871,6 +871,106 @@ export async function withdrawApplicationAction(
   }
 }
 
+export interface TaskerQuoteItem {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  category: string;
+  location: string;
+  clientBudget: number;
+  quotedAmount: number;
+  proposal: string;
+  estimatedDuration: string;
+  status: "pending" | "accepted" | "rejected" | "withdrawn" | string;
+  revisionCount: number;
+  rejectionReason: string | null;
+  createdAt: string;
+}
+
+/**
+ * Fetch all quotes submitted by the current authenticated tasker
+ */
+export async function getMyTaskerQuotesAction(): Promise<{
+  success: boolean;
+  quotes: TaskerQuoteItem[];
+  error?: string;
+}> {
+  try {
+    const user = await getCurrentUser();
+    if (!user || !user.id) {
+      return {
+        success: false,
+        quotes: [],
+        error: "Please sign in to view your quotes.",
+      };
+    }
+
+    // 1. We use LEFT JOIN so quotes are NEVER dropped if task details change
+    // 2. We use ::text casting so UUID vs String comparisons never fail
+    // 3. We use to_jsonb(t) so it never crashes if tasks.budget is named target_budget
+    const result = await db.execute(sql`
+      SELECT 
+        a.id,
+        a.task_id AS "taskId",
+        a.proposed_price AS "quotedAmount",
+        a.proposal,
+        a.estimated_duration AS "estimatedDuration",
+        a.status,
+        COALESCE(a.revision_count, 0) AS "revisionCount",
+        a.rejection_reason AS "rejectionReason",
+        a.created_at AS "createdAt",
+        COALESCE(t.title, 'Untitled Task') AS "taskTitle",
+        COALESCE(to_jsonb(t)->>'category', to_jsonb(t)->>'category_name', 'General') AS "category",
+        COALESCE(to_jsonb(t)->>'location', to_jsonb(t)->>'address', 'Nigeria') AS "location",
+        COALESCE(
+          NULLIF(to_jsonb(t)->>'budget', '')::numeric,
+          NULLIF(to_jsonb(t)->>'target_budget', '')::numeric,
+          NULLIF(to_jsonb(t)->>'estimated_budget', '')::numeric,
+          0
+        ) AS "clientBudget"
+      FROM applications a
+      LEFT JOIN tasks t ON a.task_id::text = t.id::text
+      WHERE a.tasker_id::text = ${String(user.id)}::text
+      ORDER BY a.created_at DESC
+      LIMIT 30
+    `);
+
+    const rows = extractRows<Record<string, unknown>>(result);
+
+    const quotes: TaskerQuoteItem[] = rows.map((r) => ({
+      id: String(r.id),
+      taskId: String(r.taskId || ""),
+      taskTitle: String(r.taskTitle || "Untitled Task"),
+      category: String(r.category || "General"),
+      location: String(r.location || "Nigeria"),
+      clientBudget: Number(r.clientBudget) || 0,
+      quotedAmount: Number(r.quotedAmount) || 0,
+      proposal: String(r.proposal || ""),
+      estimatedDuration: String(r.estimatedDuration || "1 day"),
+      status: String(r.status || "pending").toLowerCase(),
+      revisionCount: Number(r.revisionCount) || 0,
+      rejectionReason: r.rejectionReason ? String(r.rejectionReason) : null,
+      createdAt: r.createdAt
+        ? new Date(String(r.createdAt)).toLocaleDateString("en-NG", {
+            month: "short",
+            day: "numeric",
+          })
+        : "Recently",
+    }));
+
+    return {
+      success: true,
+      quotes,
+    };
+  } catch (error: unknown) {
+    console.error("[GET_MY_TASKER_QUOTES_ERROR]:", error);
+    return {
+      success: false,
+      quotes: [],
+      error: error instanceof Error ? error.message : "Failed to load quotes from database.",
+    };
+  }
+}
 export const submitApplicationAction = handleApplicationSubmission;
 export const submitQuoteAction = handleApplicationSubmission;
 export const hireTaskerAction = acceptApplicationAction;

@@ -1,4 +1,6 @@
-﻿import { NextResponse } from "next/server";
+﻿// src/middleware.ts
+
+import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 
@@ -13,9 +15,10 @@ export async function middleware(req: NextRequest) {
     pathname.endsWith("/manage") ||
     pathname.endsWith("/make-offer");
 
-  // 2. Customer PROTECTED ROUTES
+  // 2. Customer PROTECTED ROUTES (includes /my-tasks)
   const isCustomerRoute =
     pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/my-tasks") ||
     isProtectedTaskRoute ||
     pathname.startsWith("/bookings") ||
     pathname.startsWith("/messages") ||
@@ -23,7 +26,7 @@ export async function middleware(req: NextRequest) {
     pathname === "/profile" ||
     pathname.startsWith("/profile/");
 
-  // 3. TASKER / tasker PROTECTED ROUTES
+  // 3. TASKER PROTECTED ROUTES
   const isTaskerRoute =
     pathname.startsWith("/tasker") ||
     pathname.startsWith("/wallet") ||
@@ -40,19 +43,14 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith("/signup") ||
     pathname.startsWith("/forgot-password");
 
-  // 6. Redirect legacy /my-tasks to /dashboard
-  if (pathname === "/my-tasks") {
-    return NextResponse.redirect(new URL("/dashboard", req.url));
-  }
-
-  // 7. CHECK SESSION COOKIES (From loginAction / login API route)
+  // 6. CHECK SESSION COOKIES
   const sessionUserId =
     req.cookies.get("session_user_id")?.value ||
     req.cookies.get("user_id")?.value ||
     req.cookies.get("session_token")?.value ||
     req.cookies.get("session")?.value;
 
-  // 8. CHECK NEXTAUTH JWT TOKEN (From Social Auth / NextAuth if used)
+  // 7. CHECK NEXTAUTH JWT TOKEN
   let token = null;
   const authSecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
 
@@ -73,18 +71,17 @@ export async function middleware(req: NextRequest) {
     req.cookies.get("session_user_role")?.value ||
     req.cookies.get("task4cash_role")?.value ||
     tokenRole ||
-    "Customer"
+    "customer"
   ).toLowerCase();
 
   const isAuthenticated = Boolean(sessionUserId || token);
 
-  // 9. If user is already authenticated and visits /login or /register
+  // 8. If authenticated user visits auth routes, redirect to workspace
   if (isAuthenticated && isAuthRoute) {
     const callbackUrl =
       req.nextUrl.searchParams.get("callbackUrl") ||
       req.nextUrl.searchParams.get("redirect");
 
-    // Safe internal redirect check (prevents open-redirect attacks)
     if (
       callbackUrl &&
       callbackUrl.startsWith("/") &&
@@ -94,22 +91,17 @@ export async function middleware(req: NextRequest) {
       return NextResponse.redirect(new URL(callbackUrl, req.url));
     }
 
-    const istasker =
-      sessionUserRole === "tasker" ||
-      sessionUserRole === "tasker" ||
-      tokenRole === "tasker" ||
-      tokenRole === "tasker";
-
-    const targetDashboard = istasker ? "/tasker/dashboard" : "/dashboard";
+    const isTasker = sessionUserRole === "tasker" || tokenRole === "tasker";
+    const targetDashboard = isTasker ? "/tasker/dashboard" : "/dashboard";
     return NextResponse.redirect(new URL(targetDashboard, req.url));
   }
 
-  // Allow public access to public marketing routes
+  // Allow public marketing routes
   if (!isCustomerRoute && !isTaskerRoute && !isAdminRoute) {
     return NextResponse.next();
   }
 
-  // 10. If not authenticated, redirect to login with both callbackUrl and redirect preserved
+  // 9. If not authenticated, redirect to login
   if (!isAuthenticated) {
     const loginUrl = new URL("/login", req.url);
     const destination = pathname + search;
@@ -118,7 +110,7 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // 11. Role check for admin area
+  // 10. Role check for admin area
   if (isAdminRoute) {
     const roles = (token?.roles as string[] | undefined) ?? [sessionUserRole];
     if (
@@ -154,6 +146,7 @@ export const config = {
     "/applications/:path*",
     "/my-applications/:path*",
     "/my-tasks",
+    "/my-tasks/:path*",
     "/admin/:path*",
     "/login",
     "/register",

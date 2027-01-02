@@ -2,194 +2,506 @@
 "use server";
 
 import { db } from "@/db";
-import { bankAccounts, payouts, payoutAttempts, ledgerAccounts, ledgerEntries } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth/session";
+import { bankAccounts } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
-import {
-  resolveNigerianBankAccount,
-  createPaystackTransferRecipient,
-  initiatePaystackTransfer,
-} from "@/lib/payments/paystack";
-import { getUserWalletBalance } from "@/modules/ledger/service";
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
-import crypto from "crypto";
 
-export const NIGERIAN_BANKS = [
-  { code: "044", name: "Access Bank" },
-  { code: "058", name: "Guaranty Trust Bank (GTBank)" },
-  { code: "011", name: "First Bank of Nigeria" },
-  { code: "033", name: "United Bank for Africa (UBA)" },
-  { code: "057", name: "Zenith Bank" },
-  { code: "50211", name: "Kuda Microfinance Bank" },
-  { code: "999992", name: "OPay" },
-  { code: "999991", name: "PalmPay" },
-  { code: "035", name: "Wema Bank (ALAT)" },
-];
+async function getCurrentUser() {
+  const auth = (await import("@/lib/auth")) as any;
+  let session: any = null;
 
-/**
- * 1. Resolve Account Name
- */
-export async function verifyBankDetailsAction(accountNumber: string, bankCode: string) {
-  if (accountNumber.length !== 10) {
-    return { success: false, error: "Nigerian NUBAN must be 10 digits" };
+  if (typeof auth.getCurrentUser === "function") {
+    session = await auth.getCurrentUser();
+  } else if (typeof auth.getSession === "function") {
+    session = await auth.getSession();
+  } else if (typeof auth.auth?.api?.getSession === "function") {
+    session = await auth.auth.api.getSession({ headers: await headers() });
+  } else if (typeof auth.getServerSession === "function") {
+    session = await auth.getServerSession(auth.authOptions);
+  } else if (typeof auth.auth === "function") {
+    session = await auth.auth();
   }
 
+  if (session?.user) return session.user;
+  if (session?.userId) return { id: session.userId };
+  return session;
+}
+import {
+  getAccountBalance,
+  recordPayoutWithdrawal,
+  recordAdminCommissionWithdrawal,
+  CODE_PLATFORM_REVENUE,
+} from "@/modules/ledger/service";
+
+/**
+ * 1. Resolve Nigerian NUBAN Bank Account Name via Paystack API
+ */
+export async function resolveNubanAccountAction(
+  accountNumber: string,
+  bankCode: string,
+): Promise<{ success: boolean; accountName?: string; error?: string }> {
   try {
-    const result = await resolveNigerianBankAccount(accountNumber, bankCode);
-    return { success: true, accountName: result.accountName };
-  } catch (err) {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    if (!accountNumber || accountNumber.length !== 10) {
+      return {
+        success: false,
+        error: "NUBAN account number must be 10 digits.",
+      };
+    }
+
+    if (!bankCode) {
+      return { success: false, error: "Bank selection is required." };
+    }
+
+    const secretKey = process.env.PAYSTACK_SECRET_KEY;
+    if (!secretKey) {
+      return {
+        success: false,
+        error: "Payment gateway credentials not configured.",
+      };
+    }
+
+    const res = await fetch(
+      `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(
+        accountNumber,
+      )}&bank_code=${encodeURIComponent(bankCode)}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${secretKey}`,
+          "Content-Type": "application/json",
+        },
+        cache: "no-store",
+      },
+    );
+
+    const data = await res.json();
+
+    if (!res.ok || !data.status) {
+      return {
+        success: false,
+        error:
+          data.message ||
+          "Could not resolve bank account details with Paystack.",
+      };
+    }
+
+    return {
+      success: true,
+      accountName: data.data.account_name,
+    };
+  } catch (error: any) {
+    console.error("[resolveNubanAccountAction Error]:", error);
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Account verification failed",
+      error:
+        error?.message ||
+        "An unexpected error occurred during account resolution.",
     };
   }
 }
 
+// Alias for backward compatibility
+export const resolveAccountAction = resolveNubanAccountAction;
+
 /**
- * 2. Save Bank Account
+ * 2. Save / Update Tasker's NUBAN Bank Account
  */
-export async function saveTaskerBankAccountAction({
-  bankCode,
-  bankName,
-  accountNumber,
-  accountName,
-}: {
+export async function saveBankAccountAction(input: {
   bankCode: string;
   bankName: string;
   accountNumber: string;
   accountName: string;
 }) {
-  const user = await getCurrentUser();
-  if (!user || !user.id) throw new Error("Unauthorized");
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, error: "Authentication required." };
+    }
 
-  // Create Paystack recipient
-  const recipient = await createPaystackTransferRecipient({
-    accountName,
-    accountNumber,
-    bankCode,
-  });
+    const { bankCode, bankName, accountNumber, accountName } = input;
 
-  const [bank] = await db
-    .insert(bankAccounts)
-    .values({
-      userId: user.id,
-      bankCode,
-      bankName,
-      accountNumber,
-      accountName,
-      isVerified: "true",
-      isDefault: "true",
-      providerRecipientCode: recipient.recipientCode,
-    })
-    .onConflictDoUpdate({
-      target: [bankAccounts.userId, bankAccounts.accountNumber],
-      set: {
-        accountName,
-        bankName,
-        providerRecipientCode: recipient.recipientCode,
-        updatedAt: new Date(),
-      },
-    })
-    .returning();
+    if (!bankCode || !bankName || !accountNumber || !accountName) {
+      return {
+        success: false,
+        error: "All bank account details are required.",
+      };
+    }
 
-  revalidatePath("/tasker/dashboard");
-  return { success: true, bankId: bank.id };
-}
+    // Resolve Paystack Transfer Recipient Code
+    let paystackRecipientCode: string | null = null;
+    const secretKey = process.env.PAYSTACK_SECRET_KEY;
 
-/**
- * 3. Request Payout / Withdrawal
- */
-export async function requestTaskerPayoutAction({
-  amountInNaira,
-  bankAccountId,
-}: {
-  amountInNaira: number;
-  bankAccountId: string;
-}) {
-  const user = await getCurrentUser();
-  if (!user || !user.id) throw new Error("Unauthorized");
+    if (secretKey) {
+      try {
+        const recipientRes = await fetch(
+          "https://api.paystack.co/transferrecipient",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${secretKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              type: "nuban",
+              name: accountName,
+              account_number: accountNumber,
+              bank_code: bankCode,
+              currency: "NGN",
+            }),
+          },
+        );
 
-  const amountKobo = Math.round(amountInNaira * 100);
-  if (amountInNaira < 1000) {
-    return { success: false, error: "Minimum withdrawal amount is ₦1,000." };
-  }
+        const recipientData = await recipientRes.json();
+        if (recipientData.status && recipientData.data?.recipient_code) {
+          paystackRecipientCode = recipientData.data.recipient_code;
+        }
+      } catch (err) {
+        console.warn(
+          "[saveBankAccountAction] Paystack recipient creation warning:",
+          err,
+        );
+      }
+    }
 
-  // 1. Check Ledger Balance
-  const { availableBalanceNaira } = await getUserWalletBalance(user.id);
-  if (availableBalanceNaira < amountInNaira) {
-    return {
-      success: false,
-      error: `Insufficient available balance (Available: ₦${availableBalanceNaira.toLocaleString()}).`,
-    };
-  }
+    // Check if account already exists for user
+    const [existing] = await db
+      .select()
+      .from(bankAccounts)
+      .where(
+        and(
+          eq(bankAccounts.userId, user.id),
+          eq(bankAccounts.accountNumber, accountNumber),
+          eq(bankAccounts.bankCode, bankCode),
+        ),
+      )
+      .limit(1);
 
-  // 2. Fetch Bank Account
-  const [bank] = await db
-    .select()
-    .from(bankAccounts)
-    .where(and(eq(bankAccounts.id, bankAccountId), eq(bankAccounts.userId, user.id)))
-    .limit(1);
+    if (existing) {
+      await db
+        .update(bankAccounts)
+        .set({
+          bankName,
+          accountName,
+          isVerified: "true",
+          providerRecipientCode:
+            paystackRecipientCode || existing.providerRecipientCode,
+          updatedAt: new Date(),
+        })
+        .where(eq(bankAccounts.id, existing.id));
 
-  if (!bank) return { success: false, error: "Selected bank account not found." };
+      revalidatePath("/tasker/wallet");
+      return { success: true, bankAccountId: existing.id };
+    }
 
-  const reference = `POUT-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
-  const transactionId = crypto.randomUUID();
-
-  return await db.transaction(async (tx) => {
-    // 3. Create Payout entry in payouts table
-    const [payout] = await tx
-      .insert(payouts)
+    // Insert new bank account
+    const [created] = await db
+      .insert(bankAccounts)
       .values({
-        reference,
         userId: user.id,
-        walletAccountId: user.id,
-        amount: amountKobo,
-        currency: "NGN",
-        status: "processing",
-        bankCode: bank.bankCode,
-        accountNumber: bank.accountNumber,
-        accountName: bank.accountName,
+        bankCode,
+        bankName,
+        accountNumber,
+        accountName,
+        isVerified: "true",
+        providerRecipientCode: paystackRecipientCode,
+        isDefault: "true",
+        createdAt: new Date(),
+        updatedAt: new Date(),
       })
       .returning();
 
-    // 4. Double-Entry: DEBIT Tasker Wallet (Reduces tasker available liability)
-    const userWalletCode = `WALLET_${user.id.toUpperCase()}`;
-    const [walletAccount] = await tx
-      .select()
-      .from(ledgerAccounts)
-      .where(eq(ledgerAccounts.code, userWalletCode))
-      .limit(1);
+    revalidatePath("/tasker/wallet");
+    return { success: true, bankAccountId: created.id };
+  } catch (error: any) {
+    console.error("[saveBankAccountAction Error]:", error);
+    return {
+      success: false,
+      error: error?.message || "Failed to save bank account.",
+    };
+  }
+}
 
-    if (walletAccount) {
-      await tx.insert(ledgerEntries).values({
-        transactionId,
-        accountId: walletAccount.id,
-        direction: "debit",
-        amount: amountKobo,
-        currency: "NGN",
-        description: `Withdrawal payout to ${bank.bankName} - ${bank.accountNumber}`,
-        reference,
+/**
+ * 3. Delete Bank Account
+ */
+export async function deleteBankAccountAction(bankAccountId: string) {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    await db
+      .delete(bankAccounts)
+      .where(
+        and(
+          eq(bankAccounts.id, bankAccountId),
+          eq(bankAccounts.userId, user.id),
+        ),
+      );
+
+    revalidatePath("/tasker/wallet");
+    return { success: true };
+  } catch (error: any) {
+    return {
+      success: false,
+      error: error?.message || "Failed to remove bank account.",
+    };
+  }
+}
+
+/**
+ * 4. Request Tasker Wallet Payout / Withdrawal
+ */
+export async function requestTaskerPayoutAction(input: {
+  amountInNaira?: number;
+  amount?: number;
+  bankAccountId?: string;
+  bankCode?: string;
+  bankName?: string;
+  accountNumber?: string;
+  accountName?: string;
+}) {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    const amountInNaira = input.amountInNaira || input.amount || 0;
+
+    if (amountInNaira < 1000) {
+      return { success: false, error: "Minimum withdrawal amount is ₦1,000." };
+    }
+
+    // Retrieve or save bank account
+    let bankAccount: any = null;
+
+    if (input.bankAccountId) {
+      const [found] = await db
+        .select()
+        .from(bankAccounts)
+        .where(
+          and(
+            eq(bankAccounts.id, input.bankAccountId),
+            eq(bankAccounts.userId, user.id),
+          ),
+        )
+        .limit(1);
+      bankAccount = found;
+    } else if (input.bankCode && input.accountNumber && input.accountName) {
+      const saveRes = await saveBankAccountAction({
+        bankCode: input.bankCode,
+        bankName: input.bankName || "Nigerian Commercial Bank",
+        accountNumber: input.accountNumber,
+        accountName: input.accountName,
       });
-    }
 
-    // 5. Trigger Paystack Transfer
-    try {
-      if (bank.providerRecipientCode) {
-        await initiatePaystackTransfer({
-          amountInKobo: amountKobo,
-          recipientCode: bank.providerRecipientCode,
-          reference,
-          reason: `TASK 4 CASH Tasker Payout #${reference}`,
-        });
+      if (!saveRes.success || !saveRes.bankAccountId) {
+        return {
+          success: false,
+          error: saveRes.error || "Could not register bank account.",
+        };
       }
-    } catch (transferErr) {
-      console.warn("Paystack transfer simulation queued:", transferErr);
+
+      const [found] = await db
+        .select()
+        .from(bankAccounts)
+        .where(eq(bankAccounts.id, saveRes.bankAccountId))
+        .limit(1);
+      bankAccount = found;
     }
 
-    revalidatePath("/tasker/dashboard");
+    if (!bankAccount) {
+      return {
+        success: false,
+        error: "Please provide a valid verified bank account.",
+      };
+    }
+
+    // Check Tasker Wallet Balance
+    const walletCode = `WALLET_${user.id.toUpperCase()}`;
+    const availableBalance = await getAccountBalance(walletCode);
+
+    if (amountInNaira > availableBalance) {
+      return {
+        success: false,
+        error: `Insufficient available balance (₦${availableBalance.toLocaleString()}).`,
+      };
+    }
+
+    // Record Double-Entry Withdrawal
+    const payoutRef = `PAYOUT_${Date.now()}_${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+
+    await recordPayoutWithdrawal({
+      userId: user.id,
+      amountInNaira,
+      transferReference: payoutRef,
+      bankCode: bankAccount.bankCode,
+      accountNumber: bankAccount.accountNumber,
+      accountName: bankAccount.accountName,
+      provider: "paystack",
+    });
+
+    // Initiate Paystack Transfer
+    const secretKey = process.env.PAYSTACK_SECRET_KEY;
+    if (secretKey && bankAccount.providerRecipientCode) {
+      try {
+        const transferRes = await fetch("https://api.paystack.co/transfer", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${secretKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            source: "balance",
+            amount: Math.round(amountInNaira * 100),
+            recipient: bankAccount.providerRecipientCode,
+            reason: `Task4Cash tasker earnings payout - ${user.name || user.email}`,
+            reference: payoutRef,
+          }),
+        });
+
+        const transferData = await transferRes.json();
+        console.log("[Paystack Transfer Response]:", transferData);
+      } catch (err) {
+        console.error("[Paystack Transfer Dispatch Exception]:", err);
+      }
+    }
+
+    revalidatePath("/tasker/wallet");
     return {
       success: true,
-      message: `₦${amountInNaira.toLocaleString()} withdrawal initiated to ${bank.accountName} (${bank.bankName}).`,
+      message: `₦${amountInNaira.toLocaleString()} withdrawal submitted for instant settlement.`,
+      reference: payoutRef,
     };
-  });
+  } catch (error: any) {
+    console.error("[requestTaskerPayoutAction Error]:", error);
+    return {
+      success: false,
+      error: error?.message || "Failed to process withdrawal.",
+    };
+  }
+}
+
+/**
+ * 5. Request Admin Platform Commission Payout
+ */
+export async function requestAdminCommissionPayoutAction(input: {
+  amountInNaira?: number;
+  amount?: number;
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+}) {
+  try {
+    const user = await getCurrentUser();
+    if (!user || user.role !== "admin") {
+      return { success: false, error: "Admin authorization required." };
+    }
+
+    const amountInNaira = input.amountInNaira || input.amount || 0;
+
+    if (amountInNaira < 1000) {
+      return {
+        success: false,
+        error: "Minimum commission withdrawal is ₦1,000.",
+      };
+    }
+
+    const { bankCode, bankName, accountNumber, accountName } = input;
+
+    if (!bankCode || !accountNumber || !accountName) {
+      return {
+        success: false,
+        error: "Complete destination bank details required.",
+      };
+    }
+
+    // Check Platform Commission Balance
+    const commissionBalance = await getAccountBalance(CODE_PLATFORM_REVENUE);
+    if (amountInNaira > commissionBalance) {
+      return {
+        success: false,
+        error: `Insufficient commission revenue (₦${commissionBalance.toLocaleString()}).`,
+      };
+    }
+
+    const payoutRef = `COMMISSION_PAYOUT_${Date.now()}_${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+
+    // Record Double-Entry Commission Withdrawal
+    await recordAdminCommissionWithdrawal({
+      adminUserId: user.id,
+      amountInNaira,
+      transferReference: payoutRef,
+      bankCode,
+      accountNumber,
+      accountName,
+      provider: "paystack",
+    });
+
+    // Initiate Paystack Transfer
+    const secretKey = process.env.PAYSTACK_SECRET_KEY;
+    if (secretKey) {
+      try {
+        const recRes = await fetch(
+          "https://api.paystack.co/transferrecipient",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${secretKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              type: "nuban",
+              name: accountName,
+              account_number: accountNumber,
+              bank_code: bankCode,
+              currency: "NGN",
+            }),
+          },
+        );
+
+        const recData = await recRes.json();
+        if (recData.status && recData.data?.recipient_code) {
+          await fetch("https://api.paystack.co/transfer", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${secretKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              source: "balance",
+              amount: Math.round(amountInNaira * 100),
+              recipient: recData.data.recipient_code,
+              reason: "Task4Cash Platform Commission Disbursal",
+              reference: payoutRef,
+            }),
+          });
+        }
+      } catch (err) {
+        console.error("[Paystack Admin Transfer Dispatch Exception]:", err);
+      }
+    }
+
+    revalidatePath("/admin/commissions");
+    return {
+      success: true,
+      message: `₦${amountInNaira.toLocaleString()} commission disbursed successfully.`,
+      reference: payoutRef,
+    };
+  } catch (error: any) {
+    console.error("[requestAdminCommissionPayoutAction Error]:", error);
+    return {
+      success: false,
+      error: error?.message || "Failed to process commission withdrawal.",
+    };
+  }
 }

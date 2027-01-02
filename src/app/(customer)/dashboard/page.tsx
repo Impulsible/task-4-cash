@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { desc, eq, and, sql, ilike, or, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -17,6 +18,7 @@ import { formatMoney } from "@/lib/payments/money";
 import { getClientTrustProfile } from "@/lib/clients/trust";
 import { ClientVerificationCard } from "@/components/clients/client-verification-card";
 import { ClientTrustBadge } from "@/components/clients/client-trust-badge";
+import { DeleteTaskButton } from "@/components/tasks/delete-task-button";
 import {
   Plus,
   Clock,
@@ -43,7 +45,8 @@ import {
   Phone,
   HardHat,
   Users,
-  ShieldAlert,
+  Receipt,
+  RotateCcw,
 } from "lucide-react";
 
 export const metadata = {
@@ -61,6 +64,7 @@ type StatusConfig = {
   accent: string;
   actionClass: string;
   guidance: string;
+  hoverClass: string;
 };
 
 const STATUS_CONFIG: Record<string, StatusConfig> = {
@@ -75,6 +79,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     actionClass:
       "bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 text-white",
     guidance: "Finish posting details to start receiving Tasker quotes.",
+    hoverClass: "group-hover:text-slate-900 dark:group-hover:text-white",
   },
   open: {
     label: "Accepting Quotes",
@@ -83,20 +88,22 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     dot: "bg-emerald-500 animate-pulse",
     actionLabel: "View Task",
     canEdit: true,
-    accent: "bg-emerald-500",
+    accent: "bg-[#087F5B]",
     actionClass: "bg-[#087F5B] hover:bg-[#066347] text-white shadow-xs",
-    guidance: "Verified Lagos Taskers can now submit quotes for your review.",
+    guidance: "Verified Lagos Taskers can submit quotes for your review.",
+    hoverClass: "group-hover:text-[#087F5B] dark:group-hover:text-emerald-400",
   },
   reviewing_applications: {
-    label: "Reviewing Quotes",
+    label: "Offers Received",
     badge:
-      "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800",
+      "bg-amber-50 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200 border-amber-300 dark:border-amber-700",
     dot: "bg-amber-500 animate-pulse",
-    actionLabel: "Review Quotes & Hire",
+    actionLabel: "Review Offers & Hire",
     canEdit: true,
     accent: "bg-amber-500",
     actionClass: "bg-amber-600 hover:bg-amber-500 text-white shadow-xs",
     guidance: "Quotes submitted. Compare Tasker profiles, ratings, and hire.",
+    hoverClass: "group-hover:text-amber-700 dark:group-hover:text-amber-300",
   },
   assigned: {
     label: "Tasker Assigned",
@@ -108,6 +115,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     accent: "bg-blue-500",
     actionClass: "bg-blue-600 hover:bg-blue-500 text-white shadow-xs",
     guidance: "Lock agreed funds in escrow to unlock phone calls and start work.",
+    hoverClass: "group-hover:text-blue-600 dark:group-hover:text-blue-400",
   },
   in_progress: {
     label: "In Progress",
@@ -119,6 +127,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     accent: "bg-indigo-500",
     actionClass: "bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs",
     guidance: "Funds locked in escrow. Tasker is currently working.",
+    hoverClass: "group-hover:text-indigo-600 dark:group-hover:text-indigo-400",
   },
   submitted_for_completion: {
     label: "Awaiting Your Approval",
@@ -130,18 +139,20 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     accent: "bg-purple-500",
     actionClass: "bg-purple-600 hover:bg-purple-500 text-white shadow-xs",
     guidance: "Work marked complete. Inspect deliverable and release payment.",
+    hoverClass: "group-hover:text-purple-600 dark:group-hover:text-purple-400",
   },
   completed: {
     label: "Completed & Paid",
     badge:
-      "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800",
-    dot: "bg-emerald-600",
+      "bg-teal-50 text-teal-800 dark:bg-teal-950/80 dark:text-teal-200 border-teal-200 dark:border-teal-800",
+    dot: "bg-teal-600",
     actionLabel: "View Receipt",
     canEdit: false,
-    accent: "bg-emerald-600",
+    accent: "bg-teal-600",
     actionClass:
-      "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-400 text-slate-900 dark:text-white",
+      "bg-teal-600 hover:bg-teal-500 text-white shadow-xs shadow-teal-950/20",
     guidance: "Escrow payment released. Job closed successfully.",
+    hoverClass: "group-hover:text-teal-700 dark:group-hover:text-teal-300",
   },
   disputed: {
     label: "Dispute in Review",
@@ -153,6 +164,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     accent: "bg-rose-500",
     actionClass: "bg-rose-600 hover:bg-rose-500 text-white shadow-xs",
     guidance: "Mediation team is reviewing this task within 48 hours.",
+    hoverClass: "group-hover:text-rose-600 dark:group-hover:text-rose-400",
   },
 };
 
@@ -183,14 +195,12 @@ const POPULAR_LAGOS_TEMPLATES = [
 function formatClientBudget(
   minVal?: number | string | null,
   maxVal?: number | string | null,
-  currency = "NGN",
+  currency = "NGN"
 ): string {
   const min = minVal != null && minVal !== "" ? Number(minVal) : null;
   const max = maxVal != null && maxVal !== "" ? Number(maxVal) : null;
-
   const validMin = min != null && !Number.isNaN(min) && min > 0 ? min : null;
   const validMax = max != null && !Number.isNaN(max) && max > 0 ? max : null;
-
   if (validMin != null && validMax != null && validMax > validMin) {
     return `${formatMoney(validMin, currency)} – ${formatMoney(validMax, currency)}`;
   }
@@ -199,8 +209,21 @@ function formatClientBudget(
   }
   if (validMin != null) return `From ${formatMoney(validMin, currency)}`;
   if (validMax != null) return `Up to ${formatMoney(validMax, currency)}`;
-
   return "Negotiable";
+}
+
+function timeAgo(date: Date | string | null): string {
+  if (!date) return "Recently";
+  const d = new Date(date);
+  const diffMs = Date.now() - d.getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
 function getCategoryColor(name?: string | null): string {
@@ -210,11 +233,7 @@ function getCategoryColor(name?: string | null): string {
   if (n.includes("clean") || n.includes("janitor")) {
     return "bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border-sky-200 dark:border-sky-800";
   }
-  if (
-    n.includes("electric") ||
-    n.includes("generator") ||
-    n.includes("power")
-  ) {
+  if (n.includes("electric") || n.includes("generator") || n.includes("power")) {
     return "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800";
   }
   if (n.includes("plumb") || n.includes("pipe") || n.includes("water")) {
@@ -273,20 +292,33 @@ interface DashboardPageProps {
 }
 
 async function DashboardContent({ searchParams }: DashboardPageProps) {
+  await connection();
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
   const { tab = "all", q = "" } = await searchParams;
 
+  // Base Condition: Only tasks belonging to the current client
   const conditions = [eq(tasks.customerId, user.id)];
 
-  if (tab === "open") {
+  if (tab === "offers") {
     conditions.push(
-      or(eq(tasks.status, "open"), eq(tasks.status, "reviewing_applications"))!,
+      and(
+        inArray(tasks.status, ["open", "reviewing_applications"]),
+        sql`EXISTS (
+          SELECT 1 FROM ${applications}
+          WHERE ${applications.taskId} = ${tasks.id}
+            AND ${applications.status} = 'pending'
+        )`
+      )!
+    );
+  } else if (tab === "open") {
+    conditions.push(
+      or(eq(tasks.status, "open"), eq(tasks.status, "reviewing_applications"))!
     );
   } else if (tab === "in_progress") {
     conditions.push(
-      or(eq(tasks.status, "assigned"), eq(tasks.status, "in_progress"))!,
+      or(eq(tasks.status, "assigned"), eq(tasks.status, "in_progress"))!
     );
   } else if (tab === "approval") {
     conditions.push(eq(tasks.status, "submitted_for_completion"));
@@ -298,8 +330,8 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
     conditions.push(
       or(
         ilike(tasks.title, `%${q.trim()}%`),
-        ilike(tasks.city, `%${q.trim()}%`),
-      )!,
+        ilike(tasks.city, `%${q.trim()}%`)
+      )!
     );
   }
 
@@ -317,7 +349,54 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
   const isDualRoleUser =
     Boolean(existingTaskerProfile) || user.role === "tasker";
 
-  // 2. Fetch Client Tasks
+  // 2. Fetch truly ACTIONABLE received offers for open/reviewing tasks
+  const allReceivedOffers = await db
+    .select({
+      id: applications.id,
+      taskId: applications.taskId,
+      taskTitle: tasks.title,
+      taskStatus: tasks.status,
+      proposedPrice: applications.proposedPrice,
+      currency: applications.currency,
+      proposal: applications.proposal,
+      estimatedDuration: applications.estimatedDuration,
+      status: applications.status,
+      createdAt: applications.createdAt,
+      taskerId: applications.taskerId,
+      taskerName: users.name,
+      taskerImage: users.image,
+      taskerHeadline: taskerProfiles.headline,
+      taskerVerified: taskerProfiles.isVerified,
+    })
+    .from(applications)
+    .innerJoin(tasks, eq(applications.taskId, tasks.id))
+    .leftJoin(users, eq(applications.taskerId, users.id))
+    .leftJoin(taskerProfiles, eq(applications.taskerId, taskerProfiles.userId))
+    .where(
+      and(
+        eq(tasks.customerId, user.id),
+        inArray(tasks.status, ["open", "reviewing_applications"]),
+        eq(applications.status, "pending")
+      )
+    )
+    .orderBy(desc(applications.createdAt));
+
+  // Group all offers by their task ID
+  const offersByTaskId = new Map<string, typeof allReceivedOffers>();
+  for (const offer of allReceivedOffers) {
+    const existing = offersByTaskId.get(offer.taskId);
+    if (existing) {
+      existing.push(offer);
+    } else {
+      offersByTaskId.set(offer.taskId, [offer]);
+    }
+  }
+
+  const totalOffersCount = allReceivedOffers.length;
+  const tasksWithOffersCount = offersByTaskId.size;
+  const offerGroups = Array.from(offersByTaskId.entries());
+
+  // 3. Fetch Client Tasks
   const myTasks = await db
     .select({
       id: tasks.id,
@@ -345,40 +424,15 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
     .orderBy(desc(tasks.createdAt))
     .limit(50);
 
-  // 3. Optimized Application Counts for Client's tasks only
-  const quotesCountMap = new Map<string, number>();
-  const userTaskIds = myTasks.map((t) => t.id);
-
-  if (userTaskIds.length > 0) {
-    try {
-      const quotesCounts = await db
-        .select({
-          taskId: applications.taskId,
-          count: sql<number>`count(${applications.id})::int`,
-        })
-        .from(applications)
-        .where(inArray(applications.taskId, userTaskIds))
-        .groupBy(applications.taskId);
-
-      for (const row of quotesCounts) {
-        if (row.taskId) {
-          quotesCountMap.set(row.taskId, Number(row.count) || 0);
-        }
-      }
-    } catch {
-      // Graceful fallback
-    }
-  }
-
-  // 4. Status counts aggregation
-  const counts = await db
+  // Status counts aggregation
+  const statusCounts = await db
     .select({ status: tasks.status, count: sql<number>`count(*)::int` })
     .from(tasks)
     .where(eq(tasks.customerId, user.id))
     .groupBy(tasks.status);
 
   const countMap: Record<string, number> = {};
-  counts.forEach((c) => {
+  statusCounts.forEach((c) => {
     countMap[c.status] = c.count;
   });
 
@@ -389,20 +443,6 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
     (countMap["assigned"] ?? 0) + (countMap["in_progress"] ?? 0);
   const approvalCount = countMap["submitted_for_completion"] ?? 0;
   const completedCount = countMap["completed"] ?? 0;
-
-  // Filter tasks that have pending proposals awaiting review
-  const tasksWithOffers = myTasks.filter(
-    (t) =>
-      (!t.assignedToId ||
-        t.status === "open" ||
-        t.status === "reviewing_applications") &&
-      (quotesCountMap.get(t.id) || 0) > 0,
-  );
-
-  const totalQuotesAwaiting = tasksWithOffers.reduce(
-    (acc, t) => acc + (quotesCountMap.get(t.id) || 0),
-    0,
-  );
 
   const firstName = user.name ? user.name.split(" ")[0] : "Client";
   const greeting = getLagosGreeting();
@@ -416,37 +456,44 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
     return `${base}${sep}q=${encodeURIComponent(q.trim())}`;
   };
 
-  const clearSearchHref =
-    tab === "all" ? "/dashboard" : `/dashboard?tab=${tab}`;
+  const clearSearchHref = tab === "all" ? "/dashboard" : `/dashboard?tab=${tab}`;
 
   const TABS = [
     { id: "all", label: "All Tasks", count: totalTasks },
+    {
+      id: "offers",
+      label: "Offers Received",
+      count: totalOffersCount,
+      badgeColor:
+        totalOffersCount > 0
+          ? "bg-amber-500 text-white dark:bg-amber-500 dark:text-slate-950 font-black animate-pulse"
+          : undefined,
+    },
     { id: "open", label: "Accepting Quotes", count: openCount },
     { id: "in_progress", label: "Active Taskers", count: inProgressCount },
     { id: "approval", label: "Approval Needed", count: approvalCount },
-    { id: "completed", label: "Completed", count: completedCount },
+    { id: "completed", label: "Completed & Paid", count: completedCount },
   ];
 
   const KPIS = [
     {
-      id: "all",
-      label: "Total Posted",
-      value: totalTasks,
-      sub: "All-time listings",
-      icon: Briefcase,
-      iconCls:
-        "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300",
-      valueCls: "text-slate-900 dark:text-white",
-      barCls: "bg-slate-400",
-      href: "/dashboard",
-      active: tab === "all",
-      ring: "border-slate-900 dark:border-white ring-2 ring-slate-900/10 dark:ring-white/10",
+      id: "offers",
+      label: "Offers Received",
+      value: totalOffersCount,
+      sub: `${tasksWithOffersCount} task${tasksWithOffersCount === 1 ? "" : "s"} awaiting hire`,
+      icon: Users,
+      iconCls: "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400",
+      valueCls: "text-amber-600 dark:text-amber-400",
+      barCls: "bg-amber-500",
+      href: "/dashboard?tab=offers",
+      active: tab === "offers",
+      ring: "border-amber-500 ring-2 ring-amber-500/20",
     },
     {
       id: "open",
       label: "Accepting Quotes",
       value: openCount,
-      sub: "Awaiting hire",
+      sub: "Awaiting tasker bids",
       icon: Clock,
       iconCls:
         "bg-emerald-50 dark:bg-emerald-950/60 text-[#087F5B] dark:text-emerald-400",
@@ -472,17 +519,17 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
     },
     {
       id: "completed",
-      label: "Completed",
+      label: "Completed & Paid",
       value: completedCount,
-      sub: "Closed & released",
+      sub: "Closed & funds released",
       icon: CheckCircle2,
       iconCls:
-        "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300",
-      valueCls: "text-slate-900 dark:text-white",
-      barCls: "bg-emerald-600",
+        "bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300",
+      valueCls: "text-teal-700 dark:text-teal-300",
+      barCls: "bg-teal-600",
       href: "/dashboard?tab=completed",
       active: tab === "completed",
-      ring: "border-emerald-600 ring-2 ring-emerald-600/20",
+      ring: "border-teal-600 ring-2 ring-teal-600/20",
     },
   ];
 
@@ -501,13 +548,12 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                   <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                     You are in Client View
                   </h3>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200">
+                  <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200">
                     Tasker Account
                   </span>
                 </div>
-                <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 mt-0.5 line-clamp-2">
-                  Looking to review bids you submitted or find new jobs in
-                  Lagos?
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 line-clamp-2">
+                  Looking to review bids you submitted or find new jobs in Lagos?
                 </p>
               </div>
             </div>
@@ -539,20 +585,18 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
             </div>
           ) : (
             <div
-              aria-hidden
+              aria-hidden="true"
               className="flex h-11 w-11 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-sm sm:text-xl font-black text-white shadow-xs dark:bg-[#087F5B]"
             >
               {initial}
             </div>
           )}
-
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] sm:text-[11px] font-bold text-[#087F5B] dark:text-emerald-300">
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-xs font-bold text-[#087F5B] dark:text-emerald-300">
                 <ShieldCheck className="h-3 w-3 shrink-0" />
                 <span>100% Escrow Protected</span>
               </span>
-
               {clientTrust && (
                 <ClientTrustBadge
                   trustTier={
@@ -563,23 +607,19 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                   size="sm"
                 />
               )}
-
-              <span className="text-[10px] sm:text-[11px] font-medium text-slate-400 truncate">
+              <span className="text-xs font-medium text-slate-400 truncate">
                 {todayLabel}
               </span>
             </div>
-
             <h1 className="text-lg sm:text-2xl lg:text-3xl font-black tracking-tight text-slate-900 dark:text-white truncate">
               {greeting}, {firstName}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 sm:line-clamp-none max-w-2xl leading-relaxed">
               Review quotes, track active Taskers, and release escrow payments
-              only when you approve the delivered work.
+              only when you inspect and approve the delivered work.
             </p>
           </div>
         </div>
-
-        {/* Dashboard Actions */}
         <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 shrink-0 w-full lg:w-auto">
           <Link
             href="/tasks"
@@ -598,98 +638,40 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
         </div>
       </header>
 
-      {/* ── 2. EXECUTIVE PROPOSALS ALERT NOTIFICATION ── */}
-      {tasksWithOffers.length > 0 && (
-        <div className="rounded-2xl sm:rounded-3xl border border-emerald-200/90 dark:border-emerald-800/60 bg-linear-to-r from-emerald-50/90 via-white to-emerald-50/40 dark:from-emerald-950/40 dark:via-slate-900 dark:to-emerald-950/20 p-4 sm:p-5 shadow-xs">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5 min-w-0">
-              <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl bg-[#087F5B] text-white shadow-xs">
-                <Users className="h-5 w-5" />
-              </div>
-
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#087F5B] dark:text-emerald-400 bg-emerald-100/80 dark:bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Action Recommended
-                  </span>
-                </div>
-
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight">
-                  {tasksWithOffers.length === 1
-                    ? `${totalQuotesAwaiting} Tasker ${totalQuotesAwaiting === 1 ? "Quote" : "Quotes"} Ready for Review`
-                    : `${totalQuotesAwaiting} Quotes Received Across ${tasksWithOffers.length} Tasks`}
-                </h3>
-
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {tasksWithOffers.length === 1 ? (
-                    <>
-                      Taskers are ready to work on{" "}
-                      <strong className="text-slate-900 dark:text-white">
-                        &ldquo;{tasksWithOffers[0].title}&rdquo;
-                      </strong>
-                      . Compare proposals, verified credentials, and hire.
-                    </>
-                  ) : (
-                    <>
-                      You have pending quotes on{" "}
-                      <strong className="text-slate-900 dark:text-white">
-                        &ldquo;{tasksWithOffers[0].title}&rdquo;
-                      </strong>
-                      {tasksWithOffers.length > 1 && (
-                        <span>
-                          {" "}
-                          and {tasksWithOffers.length - 1} other{" "}
-                          {tasksWithOffers.length - 1 === 1 ? "task" : "tasks"}
-                        </span>
-                      )}
-                      .
-                    </>
-                  )}
-                </p>
-
-                {/* Quick Task Switcher Chips */}
-                {tasksWithOffers.length > 1 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
-                    {tasksWithOffers.slice(0, 3).map((task) => {
-                      const count = quotesCountMap.get(task.id) || 1;
-                      return (
-                        <Link
-                          key={task.id}
-                          href={`/my-tasks/${task.id}/applicants`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-emerald-400 hover:text-[#087F5B] transition-colors shadow-2xs"
-                        >
-                          <span className="truncate max-w-40">
-                            {task.title}
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950 text-[#087F5B] dark:text-emerald-400 font-bold text-[10px]">
-                            {count}
-                          </span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+      {/* ── 2. DISTINCT AMBER/GOLD OFFERS ALERT BANNER ── */}
+      {totalOffersCount > 0 && (
+        <div className="rounded-2xl sm:rounded-3xl border border-amber-300 dark:border-amber-700 bg-linear-to-r from-amber-50 via-white to-amber-50/70 dark:from-amber-950/40 dark:via-slate-900 dark:to-amber-950/20 p-4 sm:p-5 shadow-xs ring-1 ring-amber-500/20">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-xs">
+              <Users className="h-5 w-5" />
             </div>
-
-            {/* Main Action Button */}
-            <div className="shrink-0 flex items-center">
-              <Link
-                href={
-                  tasksWithOffers.length === 1
-                    ? `/my-tasks/${tasksWithOffers[0].id}/applicants`
-                    : `/dashboard?tab=open`
-                }
-                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#087F5B] hover:bg-[#066347] active:scale-[0.98] px-5 py-3 text-xs sm:text-sm font-bold text-white shadow-xs shadow-emerald-950/20 transition-all min-h-11"
-              >
-                <span>
-                  {tasksWithOffers.length === 1
-                    ? `Review Offers (${totalQuotesAwaiting})`
-                    : `View All ${tasksWithOffers.length} Active Tasks`}
-                </span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/60 px-2.5 py-0.5 rounded-full border border-amber-300 dark:border-amber-700">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                Offers Awaiting Action
+              </span>
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight">
+                {totalOffersCount} {totalOffersCount === 1 ? "Offer" : "Offers"} Received Across {tasksWithOffersCount} {tasksWithOffersCount === 1 ? "Task" : "Tasks"}
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Verified Lagos Taskers have placed competitive bids on your active tasks. Click a task below to compare proposals and hire:
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {offerGroups.map(([taskId, taskOffers]) => (
+                  <Link
+                    key={taskId}
+                    href={`/my-tasks/${taskId}/applicants`}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border-2 border-amber-300 dark:border-amber-700/80 text-xs font-bold text-slate-800 dark:text-slate-100 hover:border-amber-500 hover:bg-amber-50/80 dark:hover:bg-amber-950/50 hover:text-amber-900 dark:hover:text-amber-200 transition-all shadow-xs active:scale-95"
+                  >
+                    <span className="truncate max-w-56 sm:max-w-xs">
+                      {taskOffers[0]?.taskTitle ?? "Task"}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white font-black text-xs">
+                      {taskOffers.length}
+                    </span>
+                  </Link>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -708,7 +690,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                 <AlertTriangle className="h-4 w-4 sm:h-5 sm:w-5 text-amber-300" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-purple-200">
+                <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-200">
                   <span>Action required</span>
                   <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-amber-400" />
                 </p>
@@ -716,8 +698,8 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                   {approvalCount} task{approvalCount > 1 ? "s" : ""} submitted
                   for completion
                 </p>
-                <p className="mt-0.5 text-[11px] sm:text-xs leading-relaxed text-purple-200/80">
-                  Inspect the work and release escrow directly to your Tasker.
+                <p className="mt-0.5 text-xs leading-relaxed text-purple-200/80">
+                  Inspect the delivered work and release escrow safely to your Tasker.
                 </p>
               </div>
             </div>
@@ -732,12 +714,12 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
         </div>
       )}
 
-      {/* ── 4. KPI GRID ── */}
+      {/* ── 4. EXECUTIVE KPI GRID ── */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
         {KPIS.map((kpi) => {
           const pct =
             totalTasks > 0
-              ? Math.max(6, Math.round((kpi.value / totalTasks) * 100))
+              ? Math.min(100, Math.max(6, Math.round((kpi.value / totalTasks) * 100)))
               : 0;
           return (
             <Link
@@ -751,7 +733,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
               }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="truncate text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span className="truncate text-xs font-semibold text-slate-500 dark:text-slate-400">
                   {kpi.label}
                 </span>
                 <span
@@ -765,7 +747,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
               >
                 {kpi.value}
               </p>
-              <p className="truncate text-[10px] sm:text-[11px] font-medium text-slate-400">
+              <p className="truncate text-xs font-medium text-slate-400">
                 {kpi.sub}
               </p>
               <div className="mt-2 sm:mt-3 h-1 sm:h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -782,10 +764,8 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
       {/* ── 5. MAIN FEED + SIDEBAR ── */}
       <div className="grid items-start gap-4 sm:gap-6 lg:grid-cols-12">
         <div className="space-y-3.5 sm:space-y-4 lg:col-span-8 min-w-0">
-          {/* Filter Card */}
           <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-4">
             <div className="flex flex-col gap-3">
-              {/* Tab Bar */}
               <div
                 role="tablist"
                 aria-label="Filter tasks by status"
@@ -799,7 +779,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                       role="tab"
                       aria-selected={active}
                       href={tabHref(t.id)}
-                      className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-bold whitespace-nowrap transition-all ${
+                      className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-bold whitespace-nowrap transition-all min-h-9 ${
                         active
                           ? "bg-slate-900 text-white shadow-xs dark:bg-slate-800 dark:text-white"
                           : "bg-slate-100/70 text-slate-600 hover:text-slate-900 dark:bg-slate-800/50 dark:text-slate-400 dark:hover:text-white sm:bg-transparent"
@@ -807,8 +787,10 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                     >
                       <span>{t.label}</span>
                       <span
-                        className={`rounded-md px-1.5 py-0.2 text-[10px] font-black tabular-nums ${
-                          active
+                        className={`rounded-md px-1.5 py-0.5 text-xs font-black tabular-nums ${
+                          t.badgeColor && !active
+                            ? t.badgeColor
+                            : active
                             ? "bg-white/20 text-white dark:bg-[#087F5B]"
                             : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
                         }`}
@@ -820,7 +802,6 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                 })}
               </div>
 
-              {/* Search Box */}
               <form
                 method="GET"
                 action="/dashboard"
@@ -850,7 +831,6 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                 </button>
               </form>
 
-              {/* Active Search Meta */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
                 <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   <span className="font-bold text-slate-900 dark:text-white">
@@ -862,9 +842,9 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                 {q.trim() && (
                   <Link
                     href={clearSearchHref}
-                    className="group inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 py-1 pl-3 pr-2 text-[11px] font-bold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    className="group inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 py-1 pl-3 pr-2 text-xs font-bold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                   >
-                    <span className="max-w-35 truncate">Clear: {q.trim()}</span>
+                    <span className="max-w-36 truncate">Clear: {q.trim()}</span>
                     <X className="h-3 w-3 text-slate-400 group-hover:text-red-500" />
                   </Link>
                 )}
@@ -872,43 +852,55 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
             </div>
           </div>
 
-          {/* Feed Container */}
           {myTasks.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center shadow-xs dark:border-slate-700 dark:bg-slate-900 sm:px-6 sm:py-14">
               <div className="mx-auto flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300">
                 <Briefcase className="h-6 w-6 sm:h-7 sm:w-7" />
               </div>
               <h3 className="mt-3.5 text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                {q ? "No matching tasks found" : "No tasks in this view yet"}
+                {tab === "offers"
+                  ? "No active offers awaiting review"
+                  : q
+                  ? "No matching tasks found"
+                  : "No tasks in this view yet"}
               </h3>
               <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                Post an electrical, plumbing, or cleaning job in minutes.
-                Payment stays protected in escrow.
+                {tab === "offers"
+                  ? "When Taskers place bids on your tasks, they will appear here in Amber alert status for your review."
+                  : "Post an electrical, plumbing, or cleaning job in minutes. Payment stays protected in escrow."}
               </p>
-              <div className="mx-auto mt-5 flex max-w-xs flex-col sm:flex-row sm:justify-center">
-                <Link
-                  href="/tasks/create"
-                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#087F5B] px-5 text-xs font-bold text-white shadow-xs transition hover:bg-[#066347]"
-                >
-                  <Plus className="h-4 w-4 stroke-[2.5]" />
-                  <span>Post a Task Now</span>
-                </Link>
+              <div className="mx-auto mt-5 flex max-w-xs flex-col sm:flex-row sm:justify-center gap-2">
+                {tab === "offers" ? (
+                  <Link
+                    href="/dashboard?tab=open"
+                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-900 dark:bg-slate-800 px-5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800"
+                  >
+                    <span>View Open Tasks</span>
+                  </Link>
+                ) : (
+                  <Link
+                    href="/tasks/create"
+                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#087F5B] px-5 text-xs font-bold text-white shadow-xs transition hover:bg-[#066347]"
+                  >
+                    <Plus className="h-4 w-4 stroke-[2.5]" />
+                    <span>Post a Task Now</span>
+                  </Link>
+                )}
               </div>
             </div>
           ) : (
             <div className="space-y-3">
               {myTasks.map((t) => {
-                const quotesCount = quotesCountMap.get(t.id) || 0;
+                const taskOffers = offersByTaskId.get(t.id) ?? [];
+                const quotesCount = taskOffers.length;
                 const hasAssignedTasker = Boolean(
-                  t.assignedToId && t.taskerName,
+                  t.assignedToId && t.taskerName
                 );
                 const hasOffers = quotesCount > 0 && !hasAssignedTasker;
-
-                // Escrow is only funded once task moves to in_progress or completion
+                const isCompleted = t.status === "completed";
                 const isEscrowFunded = [
                   "in_progress",
                   "submitted_for_completion",
-                  "completed",
                 ].includes(t.status);
 
                 let config = STATUS_CONFIG[t.status] ?? STATUS_CONFIG.draft;
@@ -916,19 +908,23 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                   config = STATUS_CONFIG.reviewing_applications;
                 }
 
-                // Target link for client management flow
+                const canDeleteTask =
+                  !hasAssignedTasker &&
+                  ["draft", "open", "reviewing_applications"].includes(t.status);
+
                 const targetClientHref =
                   hasOffers || t.status === "reviewing_applications"
                     ? `/my-tasks/${t.id}/applicants`
                     : t.status === "draft"
-                      ? `/my-tasks/${t.id}/edit`
-                      : `/my-tasks/${t.id}`;
+                    ? `/my-tasks/${t.id}/edit`
+                    : `/my-tasks/${t.id}`;
 
                 const budgetText = formatClientBudget(
                   t.budgetMin,
                   t.budgetMax,
-                  "NGN",
+                  "NGN"
                 );
+
                 const postedDate = t.createdAt
                   ? new Date(t.createdAt).toLocaleDateString("en-GB", {
                       day: "numeric",
@@ -943,32 +939,55 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
 
                 const categoryBadgeClass = getCategoryColor(t.categoryName);
 
+                const assignedPanelTheme = isCompleted
+                  ? "border-teal-500/30 bg-teal-50/60 dark:border-teal-800/50 dark:bg-teal-950/25"
+                  : t.status === "submitted_for_completion"
+                  ? "border-purple-500/25 bg-purple-50/50 dark:border-purple-800/40 dark:bg-purple-950/25"
+                  : t.status === "in_progress"
+                  ? "border-indigo-500/25 bg-indigo-50/50 dark:border-indigo-800/40 dark:bg-indigo-950/25"
+                  : t.status === "assigned"
+                  ? "border-blue-500/25 bg-blue-50/50 dark:border-blue-800/40 dark:bg-blue-950/25"
+                  : "border-emerald-500/20 bg-emerald-50/50 dark:border-emerald-800/40 dark:bg-emerald-950/30";
+
+                const workspaceBtnClass = isCompleted
+                  ? "bg-teal-600 hover:bg-teal-500 text-white"
+                  : "bg-[#087F5B] hover:bg-[#066347] text-white";
+
                 return (
                   <article
                     key={t.id}
-                    className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+                    className={`group relative overflow-hidden rounded-2xl shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md ${
+                      hasOffers
+                        ? "border-2 border-amber-400 dark:border-amber-500/80 bg-linear-to-br from-amber-50/40 via-white to-amber-50/15 dark:from-amber-950/25 dark:via-slate-900 dark:to-slate-900 ring-2 ring-amber-500/20"
+                        : isCompleted
+                        ? "border border-teal-300/80 dark:border-teal-800/70 bg-linear-to-br from-teal-50/40 via-white to-teal-50/10 dark:from-teal-950/20 dark:via-slate-900 dark:to-slate-900 ring-1 ring-teal-500/15"
+                        : "border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900"
+                    }`}
                   >
                     <div
-                      aria-hidden
-                      className={`absolute bottom-0 left-0 top-0 w-1 ${config.accent}`}
+                      aria-hidden="true"
+                      className={`absolute bottom-0 left-0 top-0 w-1.5 ${
+                        hasOffers ? "bg-amber-500" : config.accent
+                      }`}
                     />
-
                     <div className="p-3.5 pl-4 sm:p-5 sm:pl-6 space-y-2.5">
                       <div className="flex flex-col gap-2.5 md:flex-row md:items-start md:justify-between">
-                        {/* Scope & Meta */}
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                             {hasOffers ? (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200 animate-pulse">
-                                <Sparkles className="h-3 w-3 text-[#087F5B]" />
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-950/80 dark:text-amber-200 shadow-xs">
+                                <span className="relative flex h-2 w-2">
+                                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
+                                  <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-600 dark:bg-amber-400" />
+                                </span>
                                 <span>
-                                  {quotesCount}{" "}
-                                  {quotesCount === 1 ? "Offer" : "Offers"}
+                                  ✦ {quotesCount}{" "}
+                                  {quotesCount === 1 ? "Offer" : "Offers"} Received
                                 </span>
                               </span>
                             ) : (
                               <span
-                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${config.badge}`}
+                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold ${config.badge}`}
                               >
                                 <span
                                   className={`h-1.5 w-1.5 rounded-full ${config.dot}`}
@@ -977,9 +996,16 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                               </span>
                             )}
 
+                            {isCompleted && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-teal-300 bg-teal-100 px-2 py-0.5 text-xs font-bold text-teal-800 dark:border-teal-700 dark:bg-teal-950/80 dark:text-teal-200 shadow-xs">
+                                <Receipt className="h-3 w-3" />
+                                <span>Paid in Full</span>
+                              </span>
+                            )}
+
                             {t.categoryName && (
                               <span
-                                className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold ${categoryBadgeClass}`}
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-bold ${categoryBadgeClass}`}
                               >
                                 {t.categoryName}
                               </span>
@@ -988,7 +1014,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                             <span className="text-slate-300 dark:text-slate-700">
                               •
                             </span>
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-400">
                               <Calendar className="h-3 w-3 shrink-0" />
                               <span>{postedDate}</span>
                             </span>
@@ -996,7 +1022,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
 
                           <Link
                             href={targetClientHref}
-                            className="block text-sm sm:text-base font-bold text-slate-900 transition-colors group-hover:text-[#087F5B] dark:text-white dark:group-hover:text-emerald-400 line-clamp-2 leading-snug"
+                            className={`block text-sm sm:text-base font-bold text-slate-900 transition-colors dark:text-white line-clamp-2 leading-snug ${config.hoverClass}`}
                           >
                             {t.title}
                           </Link>
@@ -1004,7 +1030,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs pt-0.5">
                             <span className="inline-flex items-center gap-1 font-medium text-slate-500 dark:text-slate-400">
                               <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                              <span className="truncate max-w-32.5 sm:max-w-none">
+                              <span className="truncate max-w-32 sm:max-w-none">
                                 {locationLabel}
                               </span>
                             </span>
@@ -1017,7 +1043,6 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                           </div>
                         </div>
 
-                        {/* Action Buttons */}
                         <div className="flex items-center gap-2 shrink-0 pt-1 md:pt-0">
                           {config.canEdit && !hasAssignedTasker && (
                             <Link
@@ -1029,11 +1054,17 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                               <span className="hidden sm:inline">Edit</span>
                             </Link>
                           )}
+                          {canDeleteTask && (
+                            <DeleteTaskButton
+                              taskId={t.id}
+                              taskTitle={t.title}
+                            />
+                          )}
                           <Link
                             href={targetClientHref}
-                            className={`inline-flex min-h-11 flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition active:scale-[0.98] ${
+                            className={`inline-flex min-h-11 flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold transition active:scale-[0.98] ${
                               hasOffers
-                                ? "bg-[#087F5B] hover:bg-[#066347] text-white shadow-xs"
+                                ? "bg-amber-600 hover:bg-amber-500 text-white shadow-xs shadow-amber-950/20"
                                 : config.actionClass
                             }`}
                           >
@@ -1047,77 +1078,179 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                         </div>
                       </div>
 
-                      {/* ── ASSIGNED TASKER VISIBILITY (ESCROW GATED) ── */}
+                      {/* ── ALL RECEIVED OFFERS LIST FOR THIS TASK ── */}
+                      {hasOffers && (
+                        <div className="overflow-hidden rounded-xl border border-amber-300/80 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/25">
+                          <div className="divide-y divide-amber-200/70 dark:divide-amber-800/40">
+                            {taskOffers.map((o) => (
+                              <Link
+                                key={o.id}
+                                href={`/my-tasks/${t.id}/applicants`}
+                                className="flex items-center gap-3 p-2.5 sm:p-3 transition hover:bg-amber-100/70 dark:hover:bg-amber-900/40 min-h-11"
+                              >
+                                {o.taskerImage ? (
+                                  <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-amber-500/30 shadow-xs">
+                                    <Image
+                                      src={o.taskerImage}
+                                      alt={o.taskerName ?? "Tasker"}
+                                      width={36}
+                                      height={36}
+                                      className="h-full w-full object-cover"
+                                    />
+                                  </div>
+                                ) : (
+                                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-xs font-bold text-white shadow-xs">
+                                    {(o.taskerName ?? "T").charAt(0).toUpperCase()}
+                                  </div>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                                      {o.taskerName ?? "Lagos Tasker"}
+                                    </span>
+                                    {o.taskerVerified && (
+                                      <BadgeCheck className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
+                                    )}
+                                    <span className="text-slate-300 dark:text-slate-700">•</span>
+                                    <span className="text-xs text-slate-400 dark:text-slate-500">
+                                      {timeAgo(o.createdAt)}
+                                    </span>
+                                  </div>
+                                  <p className="truncate text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                                    {o.proposal || o.taskerHeadline || "Ready to execute this task"}
+                                  </p>
+                                </div>
+                                <div className="shrink-0 text-right">
+                                  <span className="block text-xs sm:text-sm font-black tabular-nums text-amber-900 dark:text-amber-300">
+                                    {formatMoney(o.proposedPrice, o.currency)}
+                                  </span>
+                                  {o.estimatedDuration && (
+                                    <span className="text-xs text-slate-400 dark:text-slate-500 block">
+                                      {o.estimatedDuration}
+                                    </span>
+                                  )}
+                                </div>
+                                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                              </Link>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* ── ASSIGNED TASKER PANEL (WITH ANTI-DISINTERMEDIATION RE-HIRE PATTERN) ── */}
                       {hasAssignedTasker ? (
-                        <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-50/50 p-2.5 sm:p-3 dark:border-emerald-800/40 dark:bg-emerald-950/30">
+                        <div
+                          className={`mt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border p-2.5 sm:p-3 ${assignedPanelTheme}`}
+                        >
                           <div className="flex items-center gap-2.5 min-w-0">
                             {t.taskerImage ? (
-                              <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-emerald-500/30 shadow-xs">
+                              <div
+                                className={`relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border shadow-xs ${
+                                  isCompleted
+                                    ? "border-teal-500/40"
+                                    : "border-emerald-500/30"
+                                }`}
+                              >
                                 <Image
                                   src={t.taskerImage}
-                                  alt={t.taskerName ?? "Tasker profile photo"}
+                                  alt={t.taskerName ?? "Tasker"}
                                   width={36}
                                   height={36}
                                   className="h-full w-full object-cover"
                                 />
                               </div>
                             ) : (
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#087F5B] text-xs font-bold text-white shadow-xs">
+                              <div
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white shadow-xs ${
+                                  isCompleted ? "bg-teal-600" : "bg-[#087F5B]"
+                                }`}
+                              >
                                 {t.taskerName?.charAt(0).toUpperCase()}
                               </div>
                             )}
-
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
                                   {t.taskerName}
                                 </span>
                                 {t.taskerVerified && (
-                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.2 text-[9px] font-bold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
-                                    <BadgeCheck className="h-3 w-3 text-[#087F5B]" />
+                                  <span
+                                    className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-bold ${
+                                      isCompleted
+                                        ? "bg-teal-100 text-teal-800 dark:bg-teal-900/60 dark:text-teal-300"
+                                        : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300"
+                                    }`}
+                                  >
+                                    <BadgeCheck
+                                      className={`h-3 w-3 ${
+                                        isCompleted
+                                          ? "text-teal-600"
+                                          : "text-[#087F5B]"
+                                      }`}
+                                    />
                                     <span>Verified</span>
                                   </span>
                                 )}
                               </div>
-                              <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
-                                {t.taskerHeadline || "Hired Tasker"}
+                              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                                {isCompleted
+                                  ? t.taskerHeadline || "Job completed & funds released"
+                                  : t.taskerHeadline || "Hired Tasker"}
                               </p>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
-                            {/* ANTI-CIRCUMVENTION LOCK: Phone calls are only available AFTER escrow is funded */}
-                            {isEscrowFunded && t.taskerPhone ? (
-                              <a
-                                href={`tel:${t.taskerPhone}`}
-                                className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 shadow-xs hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 min-h-11"
+                          {/* Action Bar: Re-Hire vs In-Progress Contact */}
+                          {isCompleted ? (
+                            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                              <Link
+                                href={`/my-tasks/${t.id}`}
+                                className="inline-flex flex-1 sm:flex-initial min-h-11 items-center justify-center gap-1.5 rounded-xl border border-teal-300 bg-white dark:border-teal-800 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold text-teal-800 dark:text-teal-200 shadow-xs hover:bg-teal-50 dark:hover:bg-teal-950/40 active:scale-[0.98] transition"
                               >
-                                <Phone className="h-3 w-3 text-[#087F5B]" />
-                                <span>Call</span>
-                              </a>
-                            ) : (
-                              <div
-                                title="Fund escrow to unlock direct phone calls & off-app contact"
-                                className="inline-flex items-center gap-1 rounded-lg border border-amber-200/80 bg-amber-50/80 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300"
+                                <Receipt className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+                                <span>Receipt</span>
+                              </Link>
+                              <Link
+                                href={`/tasks/create?directTaskerId=${t.assignedToId}&category=${encodeURIComponent(t.categoryName || "")}`}
+                                className="inline-flex flex-1 sm:flex-initial min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#087F5B] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#066347] active:scale-[0.98] transition"
                               >
-                                <Lock className="h-3 w-3 text-amber-600 dark:text-amber-400" />
-                                <span>Phone locked until funded</span>
-                              </div>
-                            )}
-
-                            <Link
-                              href={`/my-tasks/${t.id}`}
-                              className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1 rounded-lg bg-[#087F5B] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#066347] shadow-xs min-h-11"
-                            >
-                              <MessagesSquare className="h-3 w-3" />
-                              <span>Workspace</span>
-                            </Link>
-                          </div>
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                <span>Book {t.taskerName?.split(" ")[0] ?? "Tasker"} Again</span>
+                              </Link>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                              {isEscrowFunded && t.taskerPhone ? (
+                                <a
+                                  href={`tel:${t.taskerPhone}`}
+                                  className="inline-flex flex-1 sm:flex-initial min-h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-slate-800 dark:text-emerald-300 dark:hover:bg-emerald-950/40 shadow-xs transition active:scale-[0.98]"
+                                >
+                                  <Phone className="h-3.5 w-3.5 text-[#087F5B]" />
+                                  <span>Call Tasker</span>
+                                </a>
+                              ) : (
+                                <div
+                                  title="Fund escrow to unlock direct phone calls & off-app contact"
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/80 px-2.5 py-1.5 text-xs font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300"
+                                >
+                                  <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                                  <span>Phone locked until funded</span>
+                                </div>
+                              )}
+                              <Link
+                                href={`/my-tasks/${t.id}`}
+                                className={`inline-flex flex-1 sm:flex-initial min-h-11 items-center justify-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shadow-xs active:scale-[0.98] transition ${workspaceBtnClass}`}
+                              >
+                                <MessagesSquare className="h-3.5 w-3.5" />
+                                <span>Workspace</span>
+                              </Link>
+                            </div>
+                          )}
                         </div>
                       ) : (
-                        <p className="text-[10px] sm:text-[11px] font-medium text-slate-400 dark:text-slate-500 pt-0.5">
+                        <p className="text-xs font-medium text-slate-400 dark:text-slate-500 pt-0.5">
                           {hasOffers
-                            ? "Taskers have placed competitive quotes. Tap 'Review Offers' to compare."
+                            ? "⭐ Review the submitted proposals above to select and hire your Tasker."
                             : config.guidance}
                         </p>
                       )}
@@ -1129,12 +1262,10 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
           )}
         </div>
 
-        {/* ── RIGHT COLUMN: Trust Hub, Templates & Escrow ── */}
+        {/* ── SIDEBAR: TRUST & TEMPLATES ── */}
         <aside className="space-y-4 lg:sticky lg:top-20 lg:col-span-4 min-w-0">
-          {/* 1. PROGRESSIVE CLIENT VERIFICATION HUB */}
           {clientTrust && <ClientVerificationCard profile={clientTrust} />}
 
-          {/* 2. INSTANT TASK TEMPLATES */}
           <div className="overflow-hidden rounded-2xl border border-slate-800 bg-linear-to-br from-slate-900 via-slate-900 to-indigo-950 p-4 sm:p-6 text-white shadow-xl">
             <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
               <Sparkles className="h-3.5 w-3.5" />
@@ -1144,9 +1275,8 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
               Need another tasker in Lagos?
             </h3>
             <p className="mt-1 text-xs text-slate-300 leading-relaxed">
-              Pre-filled scopes with standard Lekki, Ikeja & Yaba rates.
+              Pre-filled scopes with standard Lekki, Ikeja & Yaba market rates.
             </p>
-
             <div className="mt-3.5 space-y-2">
               {POPULAR_LAGOS_TEMPLATES.map((tmpl) => {
                 const Icon = tmpl.icon;
@@ -1163,7 +1293,7 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                       <span className="block truncate text-xs font-bold text-white group-hover:text-emerald-300">
                         {tmpl.title}
                       </span>
-                      <span className="mt-0.5 block truncate text-[10px] sm:text-[11px] font-medium text-slate-400">
+                      <span className="mt-0.5 block truncate text-xs font-medium text-slate-400">
                         {tmpl.area} • {tmpl.price}
                       </span>
                     </span>
@@ -1172,7 +1302,6 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                 );
               })}
             </div>
-
             <Link
               href="/tasks/create"
               className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#087F5B] px-4 text-xs font-bold text-white shadow-xs transition hover:bg-[#066347]"
@@ -1182,7 +1311,6 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
             </Link>
           </div>
 
-          {/* 3. ESCROW EXPLAINER */}
           <div className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center gap-2">
               <span className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-[#087F5B]">
@@ -1207,18 +1335,18 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
                 {
                   icon: BadgeCheck,
                   title: "Approve & release",
-                  desc: "Pay only when you are satisfied.",
+                  desc: "Pay only when you inspect and are satisfied.",
                 },
               ].map((s, i) => (
                 <li key={s.title} className="flex items-start gap-2.5">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[10px] font-black text-slate-600 dark:bg-slate-800 dark:text-slate-300 mt-0.5">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-black text-slate-600 dark:bg-slate-800 dark:text-slate-300 mt-0.5">
                     {i + 1}
                   </span>
                   <div className="min-w-0">
                     <span className="block text-xs font-bold text-slate-900 dark:text-white">
                       {s.title}
                     </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                    <span className="text-xs text-slate-500 dark:text-slate-400 block mt-0.5">
                       {s.desc}
                     </span>
                   </div>
@@ -1234,7 +1362,11 @@ async function DashboardContent({ searchParams }: DashboardPageProps) {
 
 function DashboardSkeleton() {
   return (
-    <div className="mx-auto max-w-7xl w-full animate-pulse space-y-4 sm:space-y-6 lg:space-y-8 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8">
+    <div
+      aria-busy="true"
+      aria-label="Loading client dashboard"
+      className="mx-auto max-w-7xl w-full animate-pulse space-y-4 sm:space-y-6 lg:space-y-8 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8"
+    >
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between bg-white dark:bg-slate-900 p-4 sm:p-6 lg:p-8 rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-slate-800">
         <div className="flex items-start gap-3.5 sm:gap-4">
           <div className="h-11 w-11 sm:h-14 sm:w-14 rounded-2xl bg-slate-200 dark:bg-slate-800" />

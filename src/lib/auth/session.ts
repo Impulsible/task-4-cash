@@ -35,7 +35,9 @@ function isNextInternalError(error: unknown): boolean {
     message.includes("cookies()") ||
     message.includes("headers()") ||
     message.includes("Dynamic server usage") ||
-    message.includes("prerender")
+    message.includes("prerender") ||
+    message.includes("NEXT_REDIRECT") ||
+    message.includes("NEXT_NOT_FOUND")
   );
 }
 
@@ -108,8 +110,9 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   try {
     const cookieStore = await cookies();
 
-    // Check standard session cookie keys
+    // Check all standard session cookie keys
     const cookieValue =
+      cookieStore.get("auth_token")?.value ||
       cookieStore.get("session_user_id")?.value ||
       cookieStore.get("user_id")?.value ||
       cookieStore.get("userId")?.value ||
@@ -117,6 +120,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
       cookieStore.get("session_token")?.value ||
       cookieStore.get("session")?.value ||
       cookieStore.get("task4cash_session")?.value ||
+      cookieStore.get("token")?.value ||
       cookieStore.get("next-auth.session-token")?.value ||
       cookieStore.get("__Secure-next-auth.session-token")?.value ||
       cookieStore.get("authjs.session-token")?.value ||
@@ -131,49 +135,34 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
       return null;
     }
 
-    // Query user data safely
-    const [foundUser] = await db
+    // Atomic Single Query with LEFT JOIN to fetch user + tasker profile in 1 roundtrip
+    const [row] = await db
       .select({
         id: users.id,
         email: users.email,
         name: users.name,
         phone: users.phone,
         image: users.image,
+        taskerProfileId: taskerProfiles.id,
       })
       .from(users)
+      .leftJoin(taskerProfiles, eq(taskerProfiles.userId, users.id))
       .where(eq(users.id, userId))
       .limit(1);
 
-    if (!foundUser) {
+    if (!row) {
       return null;
     }
 
     // 1. Check if Super Admin
     const isSuperAdmin =
-      foundUser.email?.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      row.email?.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase();
 
-    // 2. Check if tasker profile exists (DB authoritative source)
-    let taskerProfileId: string | null = null;
-    let isTaskerByDb = false;
+    // 2. Tasker Profile check from the joined query
+    const taskerProfileId = row.taskerProfileId ?? null;
+    const isTaskerByDb = Boolean(taskerProfileId);
 
-    if (!isSuperAdmin) {
-      try {
-        const [profile] = await db
-          .select({ id: taskerProfiles.id })
-          .from(taskerProfiles)
-          .where(eq(taskerProfiles.userId, foundUser.id))
-          .limit(1);
-
-        if (profile) {
-          taskerProfileId = profile.id;
-          isTaskerByDb = true;
-        }
-      } catch {
-        // Fallback smoothly if query fails
-      }
-    }
-
-    // 3. Fallback to cookie role
+    // 3. Fallback to cookie role if set
     const roleCookie =
       cookieStore.get("session_user_role")?.value?.toLowerCase() ||
       cookieStore.get("task4cash_role")?.value?.toLowerCase();
@@ -188,14 +177,14 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     const isTasker = finalRole === "tasker";
 
     return {
-      id: foundUser.id,
+      id: row.id,
       name:
-        foundUser.name ??
-        (foundUser.email ? foundUser.email.split("@")[0] : "User"),
-      email: foundUser.email ?? null,
-      phone: foundUser.phone ?? null,
+        row.name ??
+        (row.email ? row.email.split("@")[0] : "User"),
+      email: row.email ?? null,
+      phone: row.phone ?? null,
       role: finalRole,
-      image: foundUser.image ?? null,
+      image: row.image ?? null,
       isTasker,
       taskerProfileId,
     };
@@ -204,7 +193,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
       throw error;
     }
 
-    console.error("[getCurrentUser Error]:", error);
+    console.error("[getCurrentUser Warning]:", error instanceof Error ? error.message : error);
     return null;
   }
 });

@@ -8,11 +8,14 @@ import { getBookingDetail } from "@/modules/bookings/service";
 import { formatMoney } from "@/lib/payments/money";
 import { CancelBookingButton } from "@/components/shared/cancel-booking-button";
 import { BookingWorkspaceChat } from "@/components/bookings/booking-workspace-chat";
-import { confirmWorkDoneAction } from "@/modules/bookings/actions";
+import {
+  confirmWorkDoneAction,
+  requestTaskRevisionAction,
+} from "@/modules/bookings/actions";
 import { DisputeModal } from "@/components/bookings/dispute-modal";
 import { BookingReviewCard } from "@/components/bookings/booking-review-card";
 import { db } from "@/db";
-import { disputes, reviews } from "@/db/schema";
+import { disputes, reviews, bookingEvents } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import {
   ShieldCheck,
@@ -29,10 +32,15 @@ import {
   ShieldAlert,
   ArrowUpRight,
   Sparkles,
+  Lock,
+  FileText,
+  ChevronRight,
+  RotateCcw,
+  Send,
 } from "lucide-react";
 
 export const metadata = {
-  title: "Booking Workspace | TASK 4 CASH Lagos",
+  title: "Booking Workspace | Task4Cash Lagos",
   description:
     "Manage booking timeline, fund escrow, and communicate with your assigned tasker.",
 };
@@ -43,42 +51,54 @@ interface BookingPageProps {
 
 const STATUS_MAP: Record<
   string,
-  { label: string; badge: string; step: number; description: string }
+  {
+    label: string;
+    badge: string;
+    step: number;
+    description: string;
+    dotColor: string;
+  }
 > = {
   awaiting_payment: {
-    label: "Awaiting Escrow",
+    label: "Awaiting Escrow Deposit",
     badge:
-      "bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-300 border-amber-300 dark:border-amber-800",
+      "bg-amber-50 text-amber-800 border-amber-200/90 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/80",
     step: 1,
     description: "Deposit funds into escrow so the tasker can begin safely.",
+    dotColor: "bg-amber-500",
   },
   confirmed: {
-    label: "Escrow Funded",
+    label: "Escrow Funded & Locked",
     badge:
-      "bg-blue-100 text-blue-900 dark:bg-blue-950/70 dark:text-blue-300 border-blue-300 dark:border-blue-800",
+      "bg-blue-50 text-blue-700 border-blue-200/90 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/80",
     step: 2,
-    description: "Funds securely locked. Tasker is authorized to commence work.",
+    description:
+      "Funds securely locked. Tasker is authorized to commence work.",
+    dotColor: "bg-blue-500",
   },
   in_progress: {
-    label: "In Progress",
+    label: "Work in Progress",
     badge:
-      "bg-indigo-100 text-indigo-900 dark:bg-indigo-950/70 dark:text-indigo-300 border-indigo-300 dark:border-indigo-800",
+      "bg-indigo-50 text-indigo-700 border-indigo-200/90 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/80",
     step: 2,
     description: "Tasker is currently executing the agreed job scope.",
+    dotColor: "bg-indigo-500",
   },
   completed: {
     label: "Completed & Paid",
     badge:
-      "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800",
+      "bg-emerald-50 text-emerald-700 border-emerald-200/90 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/80",
     step: 3,
     description: "Escrow payout released to tasker. Job closed successfully.",
+    dotColor: "bg-emerald-500",
   },
   cancelled: {
     label: "Cancelled",
     badge:
-      "bg-rose-100 text-rose-900 dark:bg-rose-950/70 dark:text-rose-300 border-rose-300 dark:border-rose-800",
+      "bg-rose-50 text-rose-700 border-rose-200/90 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/80",
     step: 0,
     description: "This booking has been cancelled.",
+    dotColor: "bg-rose-500",
   },
 };
 
@@ -98,7 +118,7 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
   }
 
   // ─────────────────────────────────────────────────────────────
-  // 🛡️ ENFORCE "PAY FIRST" BEFORE WORKSPACE CHAT
+  // 🛡️ ENFORCE "PAY FIRST" BEFORE ACCESSING WORKSPACE
   // ─────────────────────────────────────────────────────────────
   if (isClient && booking.status === "awaiting_payment") {
     redirect(`/checkout/escrow?bookingId=${booking.id}`);
@@ -106,27 +126,82 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
 
   if (isTasker && booking.status === "awaiting_payment") {
     return (
-      <main className="mx-auto flex min-h-[60dvh] max-w-md flex-col items-center justify-center px-4 py-12 text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 shadow-sm dark:bg-amber-950/80 dark:text-amber-400">
-          <Clock className="h-7 w-7" aria-hidden="true" />
+      <main className="mx-auto flex min-h-[65dvh] max-w-lg flex-col items-center justify-center px-4 py-12 text-center">
+        <div className="relative flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-3xl bg-amber-50 text-amber-600 shadow-md ring-8 ring-amber-50/50 dark:bg-amber-950/50 dark:text-amber-400 dark:ring-amber-950/30">
+          <Clock
+            className="h-8 w-8 sm:h-10 sm:w-10 animate-pulse"
+            aria-hidden="true"
+          />
+          <div className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-white shadow-xs">
+            <Lock className="h-3.5 w-3.5" />
+          </div>
         </div>
-        <h1 className="mt-4 text-xl font-black text-slate-900 dark:text-white">
+
+        <h1 className="mt-6 text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
           Awaiting Client Escrow Deposit
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          The client has booked this task, but escrow payment is pending. For
-          your protection, do not travel to the site or begin work until deposit
-          confirmation.
+
+        <p className="mt-2.5 text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+          The client has accepted your quote, but payment is not secured in
+          escrow yet. For your protection,{" "}
+          <strong>
+            do not travel to the site, buy materials, or begin work
+          </strong>{" "}
+          until funds are confirmed.
         </p>
-        <Link
-          href="/dashboard"
-          className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
-        >
-          Return to Dashboard
-        </Link>
+
+        <div className="mt-8 flex w-full flex-col sm:flex-row items-center justify-center gap-2.5">
+          <Link
+            href="/tasker/dashboard"
+            className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 active:scale-[0.98] dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
+          >
+            <span>Return to Workspace</span>
+            <ChevronRight className="h-4 w-4" />
+          </Link>
+
+          <Link
+            href="/tasks"
+            className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 active:scale-[0.98] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <span>Explore Other Tasks</span>
+          </Link>
+        </div>
       </main>
     );
   }
+
+  // Fetch audit events to determine live confirmation states
+  const bookingEventsList = await db
+    .select({
+      eventType: bookingEvents.eventType,
+      description: bookingEvents.description,
+      createdAt: bookingEvents.createdAt,
+    })
+    .from(bookingEvents)
+    .where(eq(bookingEvents.bookingId, booking.id))
+    .orderBy(desc(bookingEvents.createdAt));
+
+  const taskerSubmittedEvent = bookingEventsList.find(
+    (e) =>
+      e.eventType === "work.tasker_confirmed" ||
+      e.eventType === "booking.tasker_marked_completed",
+  );
+
+  const clientConfirmedEvent = bookingEventsList.find(
+    (e) =>
+      e.eventType === "work.client_confirmed" ||
+      e.eventType === "booking.client_confirmed" ||
+      e.eventType === "booking.payout_released",
+  );
+
+  const latestRevisionEvent = bookingEventsList.find(
+    (e) => e.eventType === "work.revision_requested",
+  );
+
+  const hasTaskerConfirmed =
+    Boolean(booking.hasTaskerConfirmed) || Boolean(taskerSubmittedEvent);
+  const hasClientConfirmed =
+    Boolean(booking.hasClientConfirmed) || Boolean(clientConfirmedEvent);
 
   // Check for active dispute
   const [activeDispute] = await db
@@ -150,9 +225,11 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
 
   const currentStatus = STATUS_MAP[booking.status] ?? {
     label: booking.status.replace(/_/g, " "),
-    badge: "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200",
+    badge:
+      "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300",
     step: 1,
     description: "",
+    dotColor: "bg-slate-400",
   };
 
   const currency = booking.currency || "NGN";
@@ -184,9 +261,6 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
   const isCancelled = booking.status === "cancelled";
   const isWorkCompleted = booking.status === "completed";
 
-  const hasTaskerConfirmed = Boolean(booking.hasTaskerConfirmed);
-  const hasClientConfirmed = Boolean(booking.hasClientConfirmed);
-
   // Counterpart Profile Data
   const counterpartName = isClient
     ? booking.tasker?.name || "Assigned Tasker"
@@ -204,8 +278,8 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
 
   const counterpartHeadline = isClient
     ? booking.tasker?.headline ||
-      (isCounterpartVerified ? "Verified Lagos Tasker" : "Lagos Tasker")
-    : "Task Client";
+      (isCounterpartVerified ? "Verified Lagos Pro" : "Lagos Tasker")
+    : "Verified Task Poster";
 
   const counterpartPhone = isEscrowFunded
     ? isClient
@@ -216,142 +290,162 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
   const lifecycleSteps = [
     {
       step: 1,
-      title: "1. Deposit",
-      desc: isEscrowFunded ? "Escrow funded" : "Deposit pending",
+      title: "1. Escrow Lock",
+      desc: isEscrowFunded ? "Funds Locked" : "Deposit Pending",
       isPassed: isEscrowFunded,
       isCurrent: booking.status === "awaiting_payment",
     },
     {
       step: 2,
-      title: "2. Work",
+      title: "2. Work in Progress",
       desc: isWorkCompleted
-        ? "Work finished"
-        : isCancelled
-          ? "Cancelled"
-          : hasDisputeOpen
-            ? "In Dispute"
-            : "Task execution",
-      isPassed: isWorkCompleted,
-      isCurrent: isActive,
+        ? "Work Finished"
+        : hasTaskerConfirmed
+          ? "Submitted for Review"
+          : isCancelled
+            ? "Cancelled"
+            : hasDisputeOpen
+              ? "In Dispute"
+              : "Execution",
+      isPassed: isWorkCompleted || hasTaskerConfirmed,
+      isCurrent: isActive && !hasTaskerConfirmed,
     },
     {
       step: 3,
-      title: "3. Release",
+      title: "3. Payout Release",
       desc: isWorkCompleted
-        ? "Payout released"
+        ? "Earnings Released"
         : isCancelled
-          ? "No payout"
-          : "Dual confirmation",
+          ? "No Payout"
+          : hasTaskerConfirmed
+            ? "Awaiting Client Approval"
+            : "Dual Approval",
       isPassed: isWorkCompleted,
-      isCurrent: booking.status === "completed",
+      isCurrent: isActive && hasTaskerConfirmed,
     },
   ];
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      {/* ── BREADCRUMB & HEADER ── */}
-      <header className="space-y-3">
-        <div>
+    <div className="space-y-4 sm:space-y-6 lg:space-y-8">
+      {/* ── 1. TOP HEADER & BREADCRUMBS ── */}
+      <header className="space-y-3 sm:space-y-4">
+        <div className="flex items-center justify-between">
           <Link
-            href="/dashboard"
-            className="group inline-flex min-h-11 items-center gap-2 text-xs font-bold text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white sm:min-h-0 sm:py-1"
+            href={isClient ? "/dashboard" : "/tasker/dashboard"}
+            className="group inline-flex min-h-11 items-center gap-2 text-xs font-bold text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
           >
             <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
-            <span>Back to {isClient ? "Client" : "Tasker"} Dashboard</span>
+            <span>Back to {isClient ? "Client" : "Tasker"} Workspace</span>
           </Link>
+
+          <span className="font-mono text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
+            ID: #{booking.id.slice(0, 8).toUpperCase()}
+          </span>
         </div>
 
-        <div className="flex flex-col gap-4 border-b border-slate-200 pb-4 dark:border-slate-800 md:flex-row md:items-center md:justify-between">
-          <div className="min-w-0 space-y-2">
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <span className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                #{booking.id.slice(0, 8).toUpperCase()}
-              </span>
-              <span
-                className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-bold uppercase tracking-wider ${currentStatus.badge}`}
-              >
-                {currentStatus.label}
-              </span>
-              {!isCancelled && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  <span>10% Escrow Protected</span>
+        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 lg:p-7 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="pointer-events-none absolute -right-16 -top-16 h-60 w-60 rounded-full bg-emerald-500/10 blur-3xl dark:bg-emerald-500/15" />
+          <div className="pointer-events-none absolute -left-16 -bottom-16 h-60 w-60 rounded-full bg-blue-500/10 blur-3xl dark:bg-blue-500/10" />
+
+          <div className="relative flex flex-col gap-4 sm:gap-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0 space-y-2 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] sm:text-xs font-bold ${currentStatus.badge}`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${currentStatus.dotColor} ${isActive ? "animate-pulse" : ""}`}
+                  />
+                  {hasTaskerConfirmed && isActive
+                    ? "Work Submitted — Under Client Review"
+                    : currentStatus.label}
                 </span>
-              )}
+
+                {!isCancelled && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] sm:text-xs font-bold text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300 shadow-2xs">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>100% Escrow Protected</span>
+                  </span>
+                )}
+              </div>
+
+              <h1 className="text-lg sm:text-2xl lg:text-3xl font-black tracking-tight text-slate-900 dark:text-white line-clamp-2">
+                {booking.taskTitle ?? "Lagos Task Workspace"}
+              </h1>
+
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {hasTaskerConfirmed && isActive
+                  ? "Tasker has marked work as complete. Awaiting client inspection to release funds."
+                  : currentStatus.description}
+              </p>
             </div>
 
-            <h1 className="text-xl font-black text-slate-900 dark:text-white sm:text-2xl lg:text-3xl line-clamp-2 sm:line-clamp-none">
-              {booking.taskTitle ?? "Task Booking"}
-            </h1>
-          </div>
-
-          {/* Pricing Box */}
-          <div
-            className={`flex flex-col justify-center rounded-2xl border p-3.5 sm:p-4 md:min-w-60 md:text-right ${
-              isCancelled
-                ? "border-rose-200 bg-rose-50/70 dark:border-rose-900/40 dark:bg-rose-950/20"
-                : "border-emerald-500/30 bg-emerald-50/70 dark:border-emerald-800/50 dark:bg-emerald-950/20"
-            }`}
-          >
-            <span
-              className={`text-xs font-bold uppercase tracking-wider ${
+            {/* Elevated Financial Summary Card */}
+            <div
+              className={`flex flex-col justify-center rounded-2xl border p-3.5 sm:p-5 lg:min-w-64 shrink-0 shadow-2xs ${
                 isCancelled
-                  ? "text-rose-700 dark:text-rose-400"
-                  : "text-emerald-800 dark:text-emerald-300"
+                  ? "border-rose-200 bg-rose-50/70 dark:border-rose-900/40 dark:bg-rose-950/20"
+                  : isWorkCompleted
+                    ? "border-emerald-500/40 bg-linear-to-br from-emerald-50/80 to-teal-50/40 dark:border-emerald-800/50 dark:from-slate-900 dark:to-emerald-950/30"
+                    : "border-slate-200/90 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/50"
               }`}
             >
-              {isCancelled
-                ? "Agreed Amount"
-                : isTasker
-                  ? "Your Take-Home (90%)"
-                  : "Total Escrow Protected"}
-            </span>
+              <span
+                className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wider ${
+                  isCancelled
+                    ? "text-rose-700 dark:text-rose-400"
+                    : isWorkCompleted
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-slate-500 dark:text-slate-400"
+                }`}
+              >
+                {isCancelled
+                  ? "Cancelled Amount"
+                  : isTasker
+                    ? "Your Guaranteed Payout (90%)"
+                    : "Total Escrow Locked"}
+              </span>
 
-            <span
-              className={`mt-0.5 text-xl font-black sm:text-2xl ${
-                isCancelled
-                  ? "text-rose-800 dark:text-rose-300"
-                  : "text-emerald-700 dark:text-emerald-400"
-              }`}
-            >
-              {isCancelled
-                ? formattedAgreedPrice
-                : isTasker
-                  ? formattedNetPayout
-                  : formattedAgreedPrice}
-            </span>
+              <div
+                className={`mt-1 text-xl sm:text-2xl lg:text-3xl font-black tracking-tight tabular-nums ${
+                  isCancelled
+                    ? "text-rose-800 dark:text-rose-300"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                {isCancelled
+                  ? formattedAgreedPrice
+                  : isTasker
+                    ? formattedNetPayout
+                    : formattedAgreedPrice}
+              </div>
 
-            <span
-              className={`mt-1 text-xs font-medium ${
-                isCancelled
-                  ? "text-rose-600 dark:text-rose-400"
-                  : "text-emerald-800/80 dark:text-emerald-300/80"
-              }`}
-            >
-              {isCancelled
-                ? "Booking Cancelled • No payout active"
-                : isTasker
-                  ? `Total: ${formattedAgreedPrice} (-10% Fee)`
-                  : `Tasker Net: ${formattedNetPayout} | Fee: ${formattedEscrowFee}`}
-            </span>
+              <span className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {isCancelled
+                  ? "Booking terminated • No payout released"
+                  : isTasker
+                    ? `Gross: ${formattedAgreedPrice} (10% platform fee: ${formattedEscrowFee})`
+                    : `Net to Tasker: ${formattedNetPayout} (10% platform escrow fee: ${formattedEscrowFee})`}
+              </span>
+            </div>
           </div>
         </div>
       </header>
 
-      {/* ── ESCROW LIFECYCLE BAR ── */}
+      {/* ── 2. ESCROW LIFECYCLE PROGRESS BAR ── */}
       <nav
-        aria-label="Escrow Lifecycle Progress"
-        className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-4.5"
+        aria-label="Escrow Lifecycle Steps"
+        className="rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
       >
         <ol className="grid grid-cols-3 gap-2.5 sm:gap-4">
           {lifecycleSteps.map((s) => (
             <li
               key={s.step}
               aria-current={s.isCurrent ? "step" : undefined}
-              className="space-y-1.5"
+              className="space-y-1.5 sm:space-y-2"
             >
               <div
-                className={`h-2 rounded-full transition-colors ${
+                className={`h-2 sm:h-2.5 rounded-full transition-colors ${
                   isCancelled
                     ? "bg-slate-200 dark:bg-slate-800"
                     : s.isPassed
@@ -365,7 +459,7 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
               />
               <div className="flex flex-col">
                 <span
-                  className={`text-xs font-bold leading-tight ${
+                  className={`text-[11px] sm:text-xs font-bold leading-tight ${
                     isCancelled
                       ? "text-slate-400 dark:text-slate-500"
                       : s.isPassed
@@ -379,7 +473,7 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
                 >
                   {s.title}
                 </span>
-                <span className="hidden text-xs text-slate-500 dark:text-slate-400 sm:inline mt-0.5">
+                <span className="hidden text-[11px] text-slate-500 dark:text-slate-400 sm:inline mt-0.5">
                   {s.desc}
                 </span>
               </div>
@@ -388,72 +482,74 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
         </ol>
       </nav>
 
-      {/* ── ACTIVE DISPUTE BANNER (Vault Frozen) ── */}
+      {/* ── 3. ACTIVE DISPUTE BANNER (Escrow Frozen) ── */}
       {hasDisputeOpen && (
         <section
           role="alert"
-          className="rounded-2xl border-2 border-amber-300 bg-amber-50/90 p-4 shadow-xs dark:border-amber-800/80 dark:bg-amber-950/40 sm:p-5 space-y-2"
+          className="rounded-2xl sm:rounded-3xl border-2 border-amber-400 bg-amber-50/95 p-4 sm:p-5 shadow-sm dark:border-amber-700 dark:bg-amber-950/50 space-y-2"
         >
-          <div className="flex items-center gap-2.5 text-amber-900 dark:text-amber-200">
-            <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600 animate-pulse dark:text-amber-400" />
-            <h2 className="text-xs font-black uppercase tracking-wider sm:text-sm">
+          <div className="flex items-center gap-2.5 text-amber-950 dark:text-amber-100">
+            <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400 animate-pulse" />
+            <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider">
               Escrow Vault Frozen — Under Admin Review
             </h2>
           </div>
-          <p className="text-xs leading-relaxed text-amber-800/90 dark:text-amber-300/90 sm:text-sm">
-            A dispute has been raised for reason:{" "}
+          <p className="text-xs sm:text-sm leading-relaxed text-amber-900/90 dark:text-amber-200/90">
+            A formal dispute has been opened for category:{" "}
             <strong className="underline underline-offset-2">
               &quot;{activeDispute?.category}&quot;
             </strong>
-            . Payout releases and cancellations are temporarily suspended while
-            support at <strong>admin@task4cash.com.ng</strong> reviews the
-            evidence and issues a binding resolution.
+            . Payout releases and voluntary cancellations are paused while
+            Task4Cash Nigeria support reviews the evidence. For assistance,
+            reach out to <strong>admin@task4cash.com.ng</strong>.
           </p>
         </section>
       )}
 
-      {/* ── WORKSPACE RESPONSIVE 2-COL GRID ── */}
+      {/* ── 4. MAIN WORKSPACE 2-COLUMN GRID ── */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-        {/* Left Column: Task Specifications & Actions */}
-        <main className="space-y-4 lg:col-span-7 min-w-0">
+        {/* LEFT COLUMN: Actions & Specifications */}
+        <main className="space-y-4 sm:space-y-5 lg:col-span-7 min-w-0">
           {/* CANCELLED BANNER */}
           {isCancelled && (
             <section
               role="alert"
-              className="rounded-2xl border border-rose-200 bg-rose-50/90 p-4 text-rose-900 shadow-xs dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200"
+              className="rounded-2xl border border-rose-200 bg-rose-50/90 p-4 sm:p-5 text-rose-900 shadow-xs dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200"
             >
               <div className="flex items-start gap-3">
                 <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
-                <div>
-                  <h2 className="text-xs font-bold sm:text-sm">
+                <div className="space-y-1">
+                  <h2 className="text-xs sm:text-sm font-bold">
                     This Booking Has Been Cancelled
                   </h2>
-                  <p className="mt-1 text-xs leading-relaxed text-rose-800/90 dark:text-rose-300/90">
+                  <p className="text-xs leading-relaxed text-rose-800/90 dark:text-rose-300/90">
                     {booking.cancellationReason
                       ? `Reason: "${booking.cancellationReason}"`
-                      : "This task was cancelled before completion. Escrow funds will not be disbursed."}
+                      : "This booking was cancelled before final milestone completion. Escrow funds will not be disbursed."}
                   </p>
                 </div>
               </div>
             </section>
           )}
 
-          {/* TASKER DUAL-CONFIRMATION ACTION */}
+          {/* TASKER COMPLETION ACTION CARD */}
           {isTasker && isActive && !hasDisputeOpen && (
-            <section className="rounded-2xl border border-indigo-200 bg-indigo-50/80 p-4 shadow-xs dark:border-indigo-800/80 dark:bg-indigo-950/40 sm:p-5">
+            <section className="rounded-2xl sm:rounded-3xl border border-indigo-200 bg-indigo-50/80 p-4 sm:p-6 shadow-xs dark:border-indigo-800/80 dark:bg-indigo-950/40">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
-                  <h2 className="text-sm font-bold text-indigo-950 dark:text-indigo-200 sm:text-base">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider">
+                    <Clock className="h-3.5 w-3.5" />
+                    <span>Tasker Milestone Action</span>
+                  </div>
+                  <h2 className="text-base sm:text-lg font-black text-indigo-950 dark:text-indigo-100">
                     {hasTaskerConfirmed
-                      ? "You marked this task as complete"
-                      : "Finished with the job?"}
+                      ? "You Marked Work as Complete"
+                      : "Finished Executing the Job?"}
                   </h2>
-                  <p className="text-xs leading-relaxed text-indigo-800 dark:text-indigo-300">
+                  <p className="text-xs sm:text-sm leading-relaxed text-indigo-900/80 dark:text-indigo-200/80">
                     {hasTaskerConfirmed
-                      ? hasClientConfirmed
-                        ? "Both confirmed. Escrow payout has settled."
-                        : `Awaiting ${counterpartName}'s inspection to release ${formattedNetPayout}.`
-                      : `Confirm completion to request inspection and authorize ${formattedNetPayout} payout.`}
+                      ? `Awaiting ${counterpartName}'s inspection to release your ${formattedNetPayout} (90%) payout.`
+                      : `Once you have finished the agreed work, submit for client inspection to release your ${formattedNetPayout} payout.`}
                   </p>
                 </div>
 
@@ -467,42 +563,58 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
                   >
                     <button
                       type="submit"
-                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white shadow-xs transition hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:w-auto cursor-pointer"
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xs transition hover:bg-indigo-700 active:scale-[0.98] sm:w-auto cursor-pointer"
                     >
                       <Check className="h-4 w-4" />
-                      <span>Confirm Done</span>
+                      <span>Mark Work Complete</span>
                     </button>
                   </form>
                 ) : (
-                  <div className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-100 px-4 text-xs font-bold text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-300 sm:w-auto shrink-0">
-                    <Hourglass className="h-4 w-4 animate-spin" />
+                  <div className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-100 px-5 text-xs font-bold text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-200 sm:w-auto shrink-0">
+                    <Hourglass className="h-4 w-4 animate-spin text-indigo-600 dark:text-indigo-400" />
                     <span>Awaiting Client</span>
                   </div>
                 )}
               </div>
+
+              {/* Revision feedback note if client previously requested adjustments */}
+              {latestRevisionEvent && !hasTaskerConfirmed && (
+                <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                  <strong>Client Requested Revision:</strong>{" "}
+                  {latestRevisionEvent.description}
+                </div>
+              )}
             </section>
           )}
 
-          {/* CLIENT DUAL-CONFIRMATION ACTION */}
+          {/* CLIENT APPROVAL & ESCROW RELEASE CARD */}
           {isClient && isActive && !hasDisputeOpen && (
-            <section className="rounded-2xl border-2 border-emerald-500 bg-emerald-50/90 p-4 shadow-xs dark:bg-emerald-950/40 sm:p-5">
+            <section
+              className={`rounded-2xl sm:rounded-3xl border-2 p-4 sm:p-6 shadow-xs ${
+                hasTaskerConfirmed
+                  ? "border-emerald-500 bg-emerald-50/95 dark:bg-emerald-950/40"
+                  : "border-slate-200 bg-slate-50/90 dark:border-slate-800 dark:bg-slate-900/40"
+              }`}
+            >
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
-                  <h2 className="text-sm font-bold text-emerald-950 dark:text-emerald-100 sm:text-base">
-                    {hasClientConfirmed
-                      ? "You approved task completion"
-                      : "Inspect & Release Payout"}
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>Escrow Release Inspection</span>
+                  </div>
+                  <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                    {hasTaskerConfirmed
+                      ? "Tasker Submitted Work — Please Inspect"
+                      : "Tasker Is Currently Executing the Job"}
                   </h2>
-                  <p className="text-xs leading-relaxed text-emerald-800 dark:text-emerald-300">
-                    {hasClientConfirmed
-                      ? hasTaskerConfirmed
-                        ? "Both parties confirmed. Payout has released."
-                        : `Awaiting ${counterpartName}'s confirmation.`
-                      : `Has ${counterpartName} satisfied all requirements? Approve to release ${formattedNetPayout}.`}
+                  <p className="text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                    {hasTaskerConfirmed
+                      ? `Inspect ${counterpartName}'s work. If satisfied, click below to release ${formattedNetPayout} (90%) to their bank account.`
+                      : `Once ${counterpartName} completes the job, you will inspect their work here to authorize payout release.`}
                   </p>
                 </div>
 
-                {!hasClientConfirmed ? (
+                {hasTaskerConfirmed && !hasClientConfirmed && (
                   <form
                     action={async () => {
                       "use server";
@@ -512,41 +624,93 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
                   >
                     <button
                       type="submit"
-                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 text-sm font-bold text-white shadow-xs transition hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:w-auto cursor-pointer"
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xs transition hover:bg-emerald-800 active:scale-[0.98] sm:w-auto cursor-pointer"
                     >
                       <CheckCircle2 className="h-4 w-4" />
-                      <span>Approve ({formattedNetPayout})</span>
+                      <span>Approve &amp; Release ({formattedNetPayout})</span>
                     </button>
                   </form>
-                ) : (
-                  <div className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-100 px-4 text-xs font-bold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300 sm:w-auto shrink-0">
-                    <CheckCircle2 className="h-4 w-4" />
-                    <span>Approved by You</span>
-                  </div>
                 )}
               </div>
+
+              {/* REVISION REQUEST OPTION FOR CLIENT */}
+              {hasTaskerConfirmed && !hasClientConfirmed && (
+                <details className="group mt-4 border-t border-emerald-200/70 pt-3 dark:border-emerald-900/60">
+                  <summary className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer select-none">
+                    <RotateCcw className="h-3.5 w-3.5 text-amber-600" />
+                    <span>
+                      Need adjustments? Request a revision from tasker
+                    </span>
+                  </summary>
+
+                  <form
+                    action={async (formData: FormData) => {
+                      "use server";
+                      const notes = String(
+                        formData.get("revisionNotes") || "",
+                      ).trim();
+                      if (notes) {
+                        await requestTaskRevisionAction(booking.id, notes);
+                      }
+                    }}
+                    className="mt-3 space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 dark:border-amber-900/40 dark:bg-amber-950/20"
+                  >
+                    <label
+                      htmlFor="revisionNotes"
+                      className="block text-xs font-bold text-amber-950 dark:text-amber-200"
+                    >
+                      What needs adjustment before payout can be released?
+                    </label>
+                    <textarea
+                      id="revisionNotes"
+                      name="revisionNotes"
+                      rows={3}
+                      required
+                      placeholder="E.g., The surface hasn't been properly wiped down, please complete that before I release funds..."
+                      className="w-full rounded-lg border border-amber-300 bg-white p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 dark:border-amber-800 dark:bg-slate-900 dark:text-white"
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-600 px-4 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700 active:scale-[0.98] cursor-pointer"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        <span>Send Revision Request</span>
+                      </button>
+                    </div>
+                  </form>
+                </details>
+              )}
             </section>
           )}
 
           {/* COMPLETED BANNER + WITHDRAW ACTION FOR TASKER */}
           {isWorkCompleted && (
-            <section className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 shadow-xs dark:border-emerald-800 dark:bg-emerald-950/40 sm:p-5 space-y-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <h2 className="text-sm font-bold text-emerald-950 dark:text-emerald-200">
-                  Job Completed & Escrow Payout Released Successfully!
-                </h2>
+            <section className="rounded-2xl sm:rounded-3xl border border-emerald-300 bg-emerald-50/90 p-4 sm:p-6 shadow-xs dark:border-emerald-800 dark:bg-emerald-950/40 space-y-3 sm:space-y-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                  <Sparkles className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm sm:text-base font-black text-emerald-950 dark:text-emerald-100">
+                    Job Completed &amp; Escrow Payout Released!
+                  </h2>
+                  <p className="text-xs text-emerald-800 dark:text-emerald-300">
+                    Milestone dual-verified. Escrow funds have been successfully
+                    settled.
+                  </p>
+                </div>
               </div>
 
               {isTasker && (
-                <div className="flex flex-col gap-3 border-t border-emerald-200/60 pt-3 dark:border-emerald-800/60 sm:flex-row sm:items-center sm:justify-between">
-                  <span className="text-xs text-emerald-800 dark:text-emerald-300 sm:text-sm">
+                <div className="flex flex-col gap-3 border-t border-emerald-200/80 pt-3 dark:border-emerald-800/80 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="text-xs sm:text-sm font-medium text-emerald-900 dark:text-emerald-200">
                     <strong>{formattedNetPayout}</strong> has been credited to
-                    your available earnings.
+                    your verified wallet balance.
                   </span>
                   <Link
-                    href="/dashboard/wallet"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:w-auto shrink-0"
+                    href="/tasker/dashboard"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-800 active:scale-[0.98] sm:w-auto shrink-0"
                   >
                     <Wallet className="h-4 w-4" />
                     <span>Withdraw to Bank</span>
@@ -557,7 +721,7 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
             </section>
           )}
 
-          {/* REVIEW CARD (Shown upon completion) */}
+          {/* REVIEW CARD (Rendered on completed tasks) */}
           {isWorkCompleted && (
             <BookingReviewCard
               bookingId={booking.id}
@@ -567,49 +731,51 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
             />
           )}
 
-          {/* Scope & Metadata Card */}
-          <article className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-5 space-y-4">
-            <div>
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Agreed Scope of Work
+          {/* SCOPE OF WORK & METADATA CARD */}
+          <article className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-4 sm:space-y-5">
+            <div className="flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+              <FileText className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                Agreed Scope &amp; Job Specifications
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-line">
-                {booking.agreedScope ||
-                  "Standard task specification agreed during quote acceptance."}
-              </p>
             </div>
 
-            <dl className="grid grid-cols-1 gap-3.5 border-t border-slate-100 pt-4 dark:border-slate-800 sm:grid-cols-2">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            <p className="text-xs sm:text-sm leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-line">
+              {booking.agreedScope ||
+                "Standard task specification agreed during quote acceptance."}
+            </p>
+
+            <dl className="grid grid-cols-1 gap-3 sm:gap-4 border-t border-slate-100 pt-4 dark:border-slate-800 sm:grid-cols-2">
+              <div className="flex items-center gap-3 rounded-xl bg-slate-50/70 p-3 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-slate-600 shadow-2xs dark:bg-slate-800 dark:text-slate-300">
                   <Calendar className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <dt className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                    Schedule
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    Scheduled Due Date
                   </dt>
-                  <dd className="text-xs font-bold text-slate-800 dark:text-white sm:text-sm truncate">
+                  <dd className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
                     {scheduledDateFormatted}
                   </dd>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+              <div className="flex items-center gap-3 rounded-xl bg-emerald-50/50 p-3 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 shadow-2xs dark:bg-emerald-950/80 dark:text-emerald-400">
                   <Wallet className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <dt className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-emerald-800/70 dark:text-emerald-400/70">
                     Net Take-Home (90%)
                   </dt>
-                  <dd className="text-xs font-bold text-slate-800 dark:text-white sm:text-sm truncate">
+                  <dd className="text-xs sm:text-sm font-black text-emerald-700 dark:text-emerald-300 truncate tabular-nums">
                     {formattedNetPayout}
                   </dd>
                 </div>
               </div>
             </dl>
 
-            {/* ACTION BAR: Cancel & Dispute Triggers */}
+            {/* ACTION BAR: Dispute & Cancellation Trigger Buttons */}
             {isActive && !hasDisputeOpen && (
               <div className="flex flex-col gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
                 <DisputeModal bookingId={booking.id} />
@@ -618,49 +784,49 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
             )}
           </article>
 
-          {/* Escrow Guarantee Card */}
-          <section className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-4 dark:border-emerald-800/60 dark:bg-emerald-950/20 sm:p-5">
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-900 dark:text-emerald-200 sm:text-sm">
+          {/* ESCROW GUARANTEE CALLOUT */}
+          <section className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-4 sm:p-5 dark:border-emerald-800/60 dark:bg-emerald-950/20 space-y-1.5">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-emerald-950 dark:text-emerald-200">
               <ShieldCheck className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <span>10% Escrow Protection Guarantee</span>
+              <span>Fintech Escrow Vault Protection</span>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-emerald-800/90 dark:text-emerald-300/90 sm:text-sm">
-              Funds stay securely in escrow until both parties confirm
-              completion. Full refund protection applies if the task is
-              abandoned or unresolved.
+            <p className="text-xs leading-relaxed text-emerald-800/90 dark:text-emerald-300/90">
+              Funds remain securely locked until work completion is inspected
+              and approved. Full refund protection applies if the task cannot be
+              delivered as specified.
             </p>
           </section>
         </main>
 
-        {/* Right Column: Counterpart Details & Embedded Chat */}
-        <aside className="space-y-4 lg:col-span-5 min-w-0 lg:sticky lg:top-6">
+        {/* RIGHT COLUMN: Counterpart Details & Embedded Chat */}
+        <aside className="space-y-4 sm:space-y-5 lg:col-span-5 min-w-0 lg:sticky lg:top-6">
           {/* Counterpart Card */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-4.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          <section className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               {isClient ? "Assigned Tasker" : "Task Client"}
             </h2>
 
             <div className="mt-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 {counterpartImage ? (
-                  <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-slate-200 shadow-2xs dark:border-slate-700">
+                  <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl border border-slate-200 shadow-2xs dark:border-slate-700">
                     <Image
                       src={counterpartImage}
                       alt={counterpartName}
-                      width={44}
-                      height={44}
-                      className="h-full w-full object-cover"
+                      fill
+                      className="object-cover"
+                      sizes="48px"
                     />
                   </div>
                 ) : (
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-sm font-bold text-white shadow-2xs">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-600 to-teal-800 text-base font-black text-white shadow-2xs">
                     {counterpartInitial}
                   </div>
                 )}
 
-                <div className="min-w-0">
+                <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-1.5">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                       {counterpartName}
                     </h3>
                     {isCounterpartVerified && (
@@ -676,7 +842,7 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
               {counterpartPhone && (
                 <a
                   href={`tel:${counterpartPhone}`}
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-bold text-emerald-900 shadow-xs transition hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-bold text-emerald-900 shadow-xs transition hover:bg-emerald-100 active:scale-95 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200 shrink-0"
                   aria-label={`Call ${counterpartName}`}
                 >
                   <Phone className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
@@ -689,7 +855,7 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
           {/* Embedded Real-Time Chat Workspace */}
           <section
             aria-label="Workspace Chat"
-            className="rounded-2xl border border-slate-200/80 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900 overflow-hidden"
+            className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900 overflow-hidden"
           >
             <BookingWorkspaceChat
               bookingId={booking.id}
@@ -707,34 +873,22 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
 
 function BookingSkeleton() {
   return (
-    <div className="animate-pulse space-y-5" aria-busy="true" aria-label="Loading booking workspace">
-      {/* Back button skeleton */}
-      <div className="h-5 w-36 rounded-md bg-slate-200 dark:bg-slate-800" />
-
-      {/* Header skeleton */}
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-4 dark:border-slate-800 md:flex-row md:items-center md:justify-between">
-        <div className="space-y-2">
-          <div className="flex gap-2">
-            <div className="h-6 w-20 rounded-md bg-slate-200 dark:bg-slate-800" />
-            <div className="h-6 w-28 rounded-full bg-slate-200 dark:bg-slate-800" />
-          </div>
-          <div className="h-8 w-64 rounded-md bg-slate-200 dark:bg-slate-800 sm:w-96" />
-        </div>
-        <div className="h-20 w-full rounded-2xl bg-slate-200 dark:bg-slate-800 md:w-60" />
-      </div>
-
-      {/* Lifecycle bar skeleton */}
+    <div
+      className="animate-pulse space-y-4 sm:space-y-6"
+      aria-busy="true"
+      aria-label="Loading booking workspace"
+    >
+      <div className="h-5 w-40 rounded-md bg-slate-200 dark:bg-slate-800" />
+      <div className="h-40 sm:h-48 rounded-2xl sm:rounded-3xl bg-slate-200 dark:bg-slate-800" />
       <div className="h-16 rounded-2xl bg-slate-200 dark:bg-slate-800" />
-
-      {/* 2-col Grid skeleton */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">
-          <div className="h-44 rounded-2xl bg-slate-200 dark:bg-slate-800" />
-          <div className="h-24 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+          <div className="h-48 rounded-2xl sm:rounded-3xl bg-slate-200 dark:bg-slate-800" />
+          <div className="h-32 rounded-2xl sm:rounded-3xl bg-slate-200 dark:bg-slate-800" />
         </div>
         <div className="space-y-4 lg:col-span-5">
-          <div className="h-24 rounded-2xl bg-slate-200 dark:bg-slate-800" />
-          <div className="h-96 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+          <div className="h-28 rounded-2xl sm:rounded-3xl bg-slate-200 dark:bg-slate-800" />
+          <div className="h-96 rounded-2xl sm:rounded-3xl bg-slate-200 dark:bg-slate-800" />
         </div>
       </div>
     </div>
@@ -743,7 +897,7 @@ function BookingSkeleton() {
 
 export default function BookingPage({ params }: BookingPageProps) {
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+    <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 py-4 sm:py-6 lg:px-8 lg:py-8">
       <Suspense fallback={<BookingSkeleton />}>
         <BookingContent params={params} />
       </Suspense>

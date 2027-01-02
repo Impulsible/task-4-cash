@@ -35,7 +35,7 @@ export default async function AdminPaymentDetailsPage({
     })
     .from(payments)
     .leftJoin(bookings, eq(payments.bookingId, bookings.id))
-    .leftJoin(users, eq(payments.CustomerId, users.id))
+    .leftJoin(users, eq(payments.customerId, users.id))
     .where(eq(payments.id, paymentId))
     .limit(1)
     .catch(() => []);

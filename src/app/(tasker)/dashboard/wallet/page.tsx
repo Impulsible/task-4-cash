@@ -1,3 +1,4 @@
+// src/app/(tasker)/tasker/wallet/page.tsx
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -8,7 +9,7 @@ import { getUserWalletBalance } from "@/modules/ledger/service";
 import { formatMoney } from "@/lib/payments/money";
 import { db } from "@/db";
 import { bookings, ledgerEntries, ledgerAccounts, taskerProfiles } from "@/db/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, inArray } from "drizzle-orm";
 import { TaskerPayoutModal } from "@/components/tasker/tasker-payout-modal";
 import {
   Wallet,
@@ -56,6 +57,8 @@ async function WalletContent() {
     redirect(`/login?callbackUrl=${encodeURIComponent("/dashboard/wallet")}`);
   }
 
+  const userWalletCode = `WALLET_${user.id.toUpperCase()}`;
+
   // Parallelize all independent database calls to eliminate waterfalls
   const [walletBalanceResult, profileResult, activeBookingsResult, userAccountResult] =
     await Promise.allSettled([
@@ -75,7 +78,7 @@ async function WalletContent() {
         .where(
           and(
             eq(bookings.taskerId, user.id),
-            eq(bookings.status, "confirmed")
+            inArray(bookings.status, ["confirmed", "in_progress"])
           )
         ),
       db
@@ -83,7 +86,7 @@ async function WalletContent() {
           id: ledgerAccounts.id,
         })
         .from(ledgerAccounts)
-        .where(eq(ledgerAccounts.userId, user.id))
+        .where(eq(ledgerAccounts.code, userWalletCode))
         .limit(1),
     ]);
 

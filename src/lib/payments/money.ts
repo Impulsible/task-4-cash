@@ -1,4 +1,6 @@
-﻿/**
+﻿// src/lib/payments/money.ts
+
+/**
  * Universal Naira Formatter
  * Formats 1:1 without arbitrary division or multiplication.
  * Example: 500000 -> ₦500,000
@@ -60,8 +62,52 @@ export function formatTaskBudget(
 export const formatBudgetRange = formatTaskBudget;
 
 /**
- * Gateway helper only for raw payment webhook callbacks (Paystack/Flutterwave)
+ * Convert Kobo (minor units) to Naira
+ */
+export function koboToNaira(kobo: number | string | null | undefined): number {
+  const num = Number(kobo || 0);
+  return isNaN(num) ? 0 : Math.round(num) / 100;
+}
+
+/**
+ * Convert Naira to Kobo (minor units)
+ */
+export function nairaToKobo(naira: number | string | null | undefined): number {
+  const num = Number(naira || 0);
+  return isNaN(num) ? 0 : Math.round(num * 100);
+}
+
+/**
+ * Gateway helper for raw payment webhook callbacks (Paystack/Flutterwave)
  */
 export function formatKoboToNaira(kobo: number): string {
-  return formatMoney(kobo / 100);
+  return formatMoney(koboToNaira(kobo));
+}
+
+/**
+ * Single Source of Truth for Escrow Math (10% Admin Fee / 90% Tasker Payout)
+ */
+export function calculateEscrowSplit(totalNaira: number) {
+  const cleanNaira = Math.max(0, normalizeNaira(totalNaira));
+  const totalKobo = nairaToKobo(cleanNaira);
+
+  // 10% Platform Commission
+  const platformFeeKobo = Math.round(totalKobo * 0.10);
+  const platformFeeNaira = koboToNaira(platformFeeKobo);
+
+  // 90% Net Tasker Payout
+  const taskerNetKobo = totalKobo - platformFeeKobo;
+  const taskerNetNaira = koboToNaira(taskerNetKobo);
+
+  return {
+    totalNaira: cleanNaira,
+    totalKobo,
+    platformFeeNaira,
+    platformFeeKobo,
+    taskerNetNaira,
+    taskerNetKobo,
+    formattedTotal: formatMoney(cleanNaira),
+    formattedPlatformFee: formatMoney(platformFeeNaira),
+    formattedTaskerNet: formatMoney(taskerNetNaira),
+  };
 }

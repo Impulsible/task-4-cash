@@ -88,7 +88,7 @@ export default async function AdminPaymentsPage({ searchParams }: AdminPaymentsP
     })
     .from(payments)
     .leftJoin(bookings, eq(payments.bookingId, bookings.id))
-    .leftJoin(users, eq(payments.CustomerId, users.id))
+    .leftJoin(users, eq(payments.customerId, users.id))
     .where(whereClause)
     .orderBy(desc(payments.createdAt))
     .limit(100)
